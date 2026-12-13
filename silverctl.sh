@@ -217,8 +217,10 @@ need_prefix() { need_wine; [ -d "$DRIVE_C" ] || die "Windows 환경이 없어요
 
 # 이슈 #6: 같은 맥이 macOS 26.2에서는 창 없이 메모리만 늘고, 27로 올리니 켜졌어요. 이슈 #7의 맥(26.6.2)은 게임 창까지 떴어요.
 # 확인된 맥이 한 대라 막지는 않고 알리기만 해요. 런처 자체는 macOS 14부터 돌아요.
-MACOS_GAME_MIN="26 3"   # 이 버전(26.3)부터는 알리지 않아요. Features.swift의 MacNotice.needed와 같은 값
+MACOS_GAME_MIN="26 3"   # 이 버전(26.3)보다 낮으면 '안 켜졌다는 보고'를 알려요. Features.swift의 MacNotice.needed와 같은 값
+MACOS_RECOMMENDED=27    # 이 버전보다 낮으면 점검에서 업데이트를 권해요. MacNotice.recommended와 같은 값
 macos_version() { sw_vers -productVersion 2>/dev/null || echo 0; }
+macos_below_recommended() { local M; M="$(macos_version)"; M="${M%%.*}"; [[ "$M" =~ ^[0-9]+$ ]] && [ "$M" -gt 0 ] && [ "$M" -lt $MACOS_RECOMMENDED ]; }
 macos_old() { # 모르는 버전이면 거짓
   local v M m rest
   v="$(macos_version)"; M="${v%%.*}"; rest="${v#*.}"
@@ -1429,7 +1431,7 @@ cmd_diagnose() {
   else diag runtime ok "$(runtime_active)"; fi
   if [ -d "$DRIVE_C" ]; then diag prefix ok ""; else diag prefix fail ""; fi
   if rosetta_ok; then diag rosetta ok ""; else diag rosetta fail ""; fi
-  if macos_old; then diag macos warn "$(macos_version)"; else diag macos ok "$(macos_version)"; fi
+  if macos_old || macos_below_recommended; then diag macos warn "$(macos_version)"; else diag macos ok "$(macos_version)"; fi
   v="$(cat "$ENGINE_DIR/d3dmetal/VERSION" 2>/dev/null || true)"
   if [ -n "$v" ]; then diag graphics ok "D3DMetal $v"; else diag graphics warn "DXMT"; fi
   if [ -d "$DRIVE_C" ]; then g="$(exe_of game)"; l="$(exe_of launcher)"; fi
