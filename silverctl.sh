@@ -778,23 +778,18 @@ LAUNCHER_CLOSE_MIN_UP=120
 DL_SAMPLE="$CACHE_DIR/download-sample"
 DL_RESULT="$CACHE_DIR/game-update.result"
 LAUNCHER_PAT='SilverPalace(Launcher|Monitor)Global\.exe|SilverPalaceLauncherGlobal.Launcher\.exe'
-spwin_exe() {
+res_exe() { # <이름>  앱에 함께 든 Windows 도우미 (앱 안에서는 이 스크립트 옆, 저장소에서는 build/ 아래)
   local d f; d="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  for f in "$d/spwin.exe" "$d/build/Silver Palace Launcher.app/Contents/Resources/spwin.exe"; do
+  for f in "$d/$1" "$d/build/Silver Palace Launcher.app/Contents/Resources/$1"; do
     [ -f "$f" ] && { echo "$f"; return 0; }
   done
   return 1
 }
+spwin_exe() { res_exe spwin.exe; }
 # 그래픽 점검 (spgfx.exe): 게임 없이 Wine 안에서, 지금 그래픽 엔진(DXMT나 D3DMetal)이 게임에게 알려 주는 값과 GPU 시계가
 # 언리얼 엔진이 묻는 방식에 답하는지를 찍어요. "ZERO"로 시작하는 줄이 문제예요. 창을 띄우지 않고 아무것도 바꾸지 않아요.
 # 스스로 25초 안에 끝나고, 여기서도 40초까지만 기다려요. 결과는 logs/gfx-probe-*.txt에 남고 문제 보고에 들어가요.
-gfx_probe_exe() {
-  local d f; d="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  for f in "$d/spgfx.exe" "$d/build/Silver Palace Launcher.app/Contents/Resources/spgfx.exe"; do
-    [ -f "$f" ] && { echo "$f"; return 0; }
-  done
-  return 1
-}
+gfx_probe_exe() { res_exe spgfx.exe; }
 gfx_probe_run() { w "$1" 2>&1 | tr -d '\r'; return "${PIPESTATUS[0]}"; }
 cmd_gfx_probe() {
   local e f rc=0 p lw
@@ -807,9 +802,10 @@ cmd_gfx_probe() {
     echo "exit=$rc"
   } > "$f" 2>/dev/null
   if [ "$rc" = 124 ]; then   # 시간 안에 안 끝났어요: 이 런처의 Wine으로 확인된 점검 프로세스만 꺼요
-    lw="$(wine_pids_lsof)"
+    # shellcheck disable=SC2046
+    lw=" $(echo $(wine_pids_lsof)) "
     for p in $(pgrep -f 'spgfx\.exe' 2>/dev/null || true); do
-      case " $(echo $lw | tr '\n' ' ') " in *" $p "*) kill -KILL "$p" 2>/dev/null || true ;; esac
+      case "$lw" in *" $p "*) kill -KILL "$p" 2>/dev/null || true ;; esac
     done
   fi
   echo "probe=$f"
@@ -1116,10 +1112,13 @@ WINE_LOG_PART=12582912   # 그 뒤는 <로그>.tail-a와 .tail-b에 12MB씩 번�
 # 표준 입력을 받아 위 크기대로 나눠 적어요. 디스크를 채우지 않으면서 처음과 마지막(되풀이되는 부분)을 남겨요.
 wine_log_writer() { # <로그>
   rm -f "$1.tail-a" "$1.tail-b"
+  # 오류, 빠진 기능, 예외, DLL 줄은 줄마다 바로 디스크에 적어요 (멈추기 직전 줄이 중요해요). 메모리 할당 줄(2단계)은 아주
+  # 많아서 256줄씩 모아 적어요. 파일은 처음 열 때 비워져서 꼬리는 돌아올 때마다 새로 시작해요.
   LC_ALL=C awk -v f="$1" -v head="$WINE_LOG_HEAD" -v part="$WINE_LOG_PART" '
-    BEGIN { out = f; lim = head; printf "" > out; close(out) }
-    { if (n >= lim) { close(out); k++; out = f (k % 2 ? ".tail-a" : ".tail-b"); printf "" > out; close(out); n = 0; lim = part }
-      print >> out; fflush(out); n += length($0) + 1 }' 2>/dev/null || true   # 줄마다 바로 적어요: 멈추기 직전 줄이 중요해요
+    BEGIN { out = f; lim = head; printf "" > out }
+    { if (n >= lim) { close(out); out = f (++k % 2 ? ".tail-a" : ".tail-b"); n = 0; lim = part }
+      print > out; n += length($0) + 1
+      if (++c >= 256 || $0 !~ /:trace:virtual:/) { fflush(out); c = 0 } }' 2>/dev/null || true
 }
 # 진단 기록의 조각들을 적힌 순서대로: 앞부분, 더 오래된 꼬리, 새 꼬리
 wine_log_parts() { # <로그>
@@ -1131,19 +1130,20 @@ wine_log_parts() { # <로그>
 }
 # 보고서용: 가장 많이 되풀이된 줄의 종류(등급:채널:함수)와 예외 코드, 마지막 줄들. 진단 기록이 아니면 아무것도 찍지 않아요.
 wine_log_digest() { # <로그> [꼬리 줄 수]
-  local a b
+  local parts a b p
   [ -f "$1" ] && grep -aE -m1 ':(trace|fixme|err|warn):' "$1" >/dev/null 2>&1 || return 0
   # 마지막 두 조각을 이어서 봐요 (꼬리가 막 바뀐 직후에는 새 조각이 거의 비어 있어요)
-  a="$(wine_log_parts "$1" | tail -n 2 | head -n 1)"; b="$(wine_log_parts "$1" | tail -n 1)"
+  parts="$(wine_log_parts "$1")"
+  b="$(printf '%s\n' "$parts" | tail -n 1)"; a="$(printf '%s\n' "$parts" | tail -n 2 | head -n 1)"
   [ "$a" != "$b" ] || a=/dev/null
-  echo "Parts: $(wine_log_parts "$1" | while IFS= read -r p; do printf '%s %s KB; ' "$(basename "$p")" "$(kb_of "$p")"; done)"
+  echo "Parts: $(printf '%s\n' "$parts" | while IFS= read -r p; do printf '%s %s KB; ' "$(basename "$p")" "$(kb_of "$p")"; done)"
   echo "Most repeated kinds of lines in the last 20000 lines (count, class:channel:function):"
-  cat "$a" "$b" 2>/dev/null | tail -n 20000 | LC_ALL=C awk -F: '
+  { tail -n 20000 "$a"; tail -n 20000 "$b"; } 2>/dev/null | tail -n 20000 | LC_ALL=C awk -F: '
     { for (i = 1; i < NF; i++) if ($i == "trace" || $i == "fixme" || $i == "err" || $i == "warn") { k = $i ":" $(i + 1) ":" $(i + 2); sub(/ .*/, "", k); n[k]++; break }
       if (match($0, /code=[0-9a-fA-F]+/)) e[substr($0, RSTART, RLENGTH)]++ }
     END { for (k in n) printf "%8d %s\n", n[k], k; for (k in e) printf "%8d exception %s\n", e[k], k }' | sort -rn | head -n 18 || true
   echo "Last lines:"
-  cat "$a" "$b" 2>/dev/null | tail -n "${2:-30}" | tr -d '\r' | LC_ALL=C cut -c1-220
+  { tail -n "${2:-30}" "$a"; tail -n "${2:-30}" "$b"; } 2>/dev/null | tail -n "${2:-30}" | tr -d '\r' | LC_ALL=C cut -c1-220
 }
 need_launcher() { [ -f "$(exe_of launcher)" ] || die "공식 실행기가 없어요. 먼저 설치 파일로 설치해 주세요."; }
 game_update_start() { # <1이면 실행기 창을 보여요>  공간 검사 없이 공식 실행기를 띄워요 (게임시작과 다운로드 단추도 써요)
@@ -1671,17 +1671,18 @@ wine_mem_sample() { # [pid …]
 # 쓴 CPU 시간, 스레드 수, 페이지 폴트, 이름. MEM이 ps의 RSS + CMPRS보다 훨씬 크면 그 차이는 그래픽(Metal) 메모리예요.
 # 이 열들을 모르는 top이면 예전 열로 다시 찍어요.
 wine_mem_table() { # <pid들>
-  local args=() p out
+  local args=() p s out
   for p in $1; do args+=(-pid "$p"); done
   [ ${#args[@]} -gt 0 ] || return 0
-  out="$(timed 10 top -l 1 "${args[@]}" -stats pid,mem,cmprs,purg,time,threads,faults,command 2>/dev/null | awk '$1 == "PID" { f = 1 } f' || true)"
-  [ -n "$out" ] || out="$(timed 10 top -l 1 "${args[@]}" -stats pid,mem,threads,command 2>/dev/null | awk '$1 == "PID" { f = 1 } f' || true)"
-  if [ -n "$out" ]; then printf '%s\n' "$out"; fi
+  for s in pid,mem,cmprs,purg,time,threads,faults,command pid,mem,threads,command; do
+    out="$(timed 10 top -l 1 "${args[@]}" -stats "$s" 2>/dev/null | awk '$1 == "PID" { f = 1 } f' || true)"
+    if [ -n "$out" ]; then printf '%s\n' "$out"; return 0; fi
+  done
 }
 # 게임 프로세스가 지금까지 쓴 CPU 시간 (ps의 [시:]분:초.백분초, 없으면 -). 메모리가 늘 때 계산하며 도는지 기다리는지 알려 줘요.
-game_cpu_time() {
-  local p t=""; p="$(game_pid)"
-  if [ -n "$p" ]; then t="$(ps -o time= -p "$p" 2>/dev/null | tr -d ' ' || true)"; fi
+game_cpu_time() { # <게임 pid>
+  local t=""
+  if [ -n "${1:-}" ]; then t="$(ps -o time= -p "$1" 2>/dev/null | tr -d ' ' || true)"; fi
   echo "${t:--}"
 }
 mac_memory_mb() { echo $(( $(sysctl -n hw.memsize 2>/dev/null || echo 17179869184) / 1048576 )); }
@@ -1766,13 +1767,13 @@ mem_guard_quit() { # <Wine 전체 MB> <게임 MB> <압박 단계> <Wine pid들> 
 #   3. 게임 창이 있으면 (이번 판에 본 적이 있거나 지금 있으면) 다시 돌게 놓아주고, 이 판에서는 더 재지 않아요.
 #      창이 있는 게임은 메모리를 많이 써도 끄지 않아요.
 #   4. 창이 없으면 꺼요 (mem_guard_quit).
-mem_guard_check() {
+mem_guard_check() { # <게임 pid (CPU 시간을 적을 프로세스)>
   local lw pids mb gmb np lvl gp p tag
   lw="$(wine_pids_lsof)"; gp="$(game_pids_wine "$lw")"; pids="$(wine_pids_all "$lw" "$gp")"
   for tag in "" " (checked again)"; do
     # shellcheck disable=SC2086
     read -r mb gmb np <<< "$(wine_mem_sample $pids)"; lvl="$(mem_pressure)"
-    echo "$(date +%H:%M:%S) $mb $gmb $np $lvl $(game_cpu_time)$tag" >> "$MEM_SERIES"
+    echo "$(date +%H:%M:%S) $mb $gmb $np $lvl $(game_cpu_time "${1:-}")$tag" >> "$MEM_SERIES"
     mem_guard_over "$mb" "$lvl" || return 1
   done
   for p in $gp; do kill -STOP "$p" 2>/dev/null || true; done
@@ -1838,7 +1839,7 @@ cmd_play_watch() {
     if [ "$armed" = 1 ]; then
       if [ $((now - mc)) -ge $MEM_GUARD_EVERY ]; then
         mc=$now
-        if mem_guard_check; then break; fi
+        if mem_guard_check "$pid"; then break; fi
       fi
       if [ $((now - wc)) -ge 30 ] && ! play_starting && { [ -z "$wp" ] || ! kill -0 "$wp" 2>/dev/null; }; then
         wc=$now; ( if gamewin_now; then : > "$GAMEWIN_FLAG"; fi ) & wp=$!
@@ -1927,8 +1928,8 @@ newest() { ls -t "$@" 2>/dev/null | head -1 || true; }
 # 보고서 맨 앞에 넣는 짧은 요약. 앱이 GitHub 주소에 넣을 때 긴 보고서는 뒤가 잘려서 (주소 길이 제한), 원인을 찾는 데 가장
 # 쓸모 있는 것만 몇 줄씩 먼저 적어요: 메모리 지킴이 기록(하루 안의 것), 그래픽 점검의 ZERO 줄, 진단 기록에서 가장 많이
 # 되풀이된 줄, 게임 로그와 DXMT 로그의 끝. 전체는 아래 절들에 그대로 있어요.
-report_short() { # <메모리 보고서 파일> <그 시각 epoch> <그래픽 점검 파일> <실행기 로그>
-  local mq="$1" t="${2:-0}" gfx="$3" ll="$4" f
+report_short() { # <메모리 보고서 파일> <그 시각 epoch> <그래픽 점검 파일> <진단 기록 요약> <게임 로그> <DXMT 로그>
+  local mq="$1" t="${2:-0}" gfx="$3" dg="$4" gl="$5" dl="$6"
   echo; echo "### Short view (a long report is cut in the GitHub link; everything is repeated in full below)"
   echo '```'
   if [ -n "$mq" ] && [ -f "$mq" ] && [ $(( $(date +%s) - t )) -lt 86400 ]; then
@@ -1947,15 +1948,17 @@ report_short() { # <메모리 보고서 파일> <그 시각 epoch> <그래픽 �
     grep '^ZERO' "$gfx" | head -n 6 | LC_ALL=C cut -c1-160 || true
     grep -E 'gpu clock: (frequency|stamp 3)' "$gfx" | LC_ALL=C cut -c1-200 || true
   fi
-  if [ -n "$ll" ]; then wine_log_digest "$ll" 3 | awk '/^Last lines/ { l = 1 } l || NR <= 8' | LC_ALL=C cut -c1-170 || true; fi
-  f="$(game_log)"
-  if [ -n "$f" ] && [ -f "$f" ]; then echo "Game log, last lines:"; tail -n 6 "$f" | tr -d '\r' | LC_ALL=C cut -c1-170; fi
-  f="$(newest "$LOG_DIR"/SilverPalaceClient*_d3d11.log)"
-  if [ -n "$f" ] && [ -f "$f" ]; then echo "DXMT log, last lines:"; tail -n 4 "$f" | tr -d '\r' | LC_ALL=C cut -c1-170; fi
+  # 진단 기록 요약에서는 조각 크기, 가장 많이 되풀이된 여섯 가지, 마지막 세 줄만
+  if [ -n "$dg" ]; then
+    printf '%s\n' "$dg" | awk '/^Last lines/ { l = NR } !l && NR <= 8 { print } { t[NR] = $0 }
+      END { if (l) { print t[l]; for (i = (NR - 2 > l ? NR - 2 : l + 1); i <= NR; i++) print t[i] } }' | LC_ALL=C cut -c1-170 || true
+  fi
+  if [ -n "$gl" ] && [ -f "$gl" ]; then echo "Game log, last lines:"; tail -n 6 "$gl" | tr -d '\r' | LC_ALL=C cut -c1-170; fi
+  if [ -n "$dl" ] && [ -f "$dl" ]; then echo "DXMT log, last lines:"; tail -n 4 "$dl" | tr -d '\r' | LC_ALL=C cut -c1-170; fi
   echo '```'
 }
 cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<경로>를 찍어요
-  local app="" f ver gv="" hung="" aq="" mq="" mqt="" mqe=0 sl="" gfx="" ll=""
+  local app="" f ver gv="" hung="" aq="" mq="" mqt="" mqe=0 sl="" gfx="" ll="" gl="" dl="" dg=""
   [ "${1:-}" = --app ] && app="${2:-}"
   mkdir -p "$LOG_DIR"; f="$LOG_DIR/report-$(date +%Y%m%d-%H%M%S).txt"
   ver="?"; [ -n "$app" ] && ver="$(plist_get "$app" CFBundleShortVersionString)"
@@ -1966,10 +1969,17 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
     [[ "$mqe" =~ ^[0-9]+$ ]] || mqe=0
   fi
   # 그래픽 점검: 게임이 꺼져 있고 Wine이 준비돼 있으면 지금 한 번 돌려요 (몇 초, 길어야 40초). 아니면 가장 최근 것을 써요.
+  # 같은 엔진과 런타임으로 하루 안에 돌린 결과가 있으면 그걸 써요.
+  gfx="$(newest "$LOG_DIR"/gfx-probe-*.txt)"
   if ! game_up && [ -x "$WINE_DIR/bin/wine" ] && [ -d "$DRIVE_C" ] && gfx_probe_exe >/dev/null; then
-    ( cmd_gfx_probe ) >/dev/null 2>&1 || true
+    if [ -z "$gfx" ] || [ -n "$(find "$gfx" -mmin +1440 2>/dev/null)" ] ||
+       ! head -n 1 "$gfx" | grep -F "engine=$(engine_current) runtime=$(runtime_active) " >/dev/null; then
+      ( cmd_gfx_probe ) >/dev/null 2>&1 || true
+    fi
   fi
   gfx="$(newest "$LOG_DIR"/gfx-probe-*.txt)"; ll="$(newest "$LOG_DIR"/launcher-*.log)"
+  gl="$(game_log)"; dl="$(newest "$LOG_DIR"/SilverPalaceClient*_d3d11.log)"
+  dg="$(wine_log_digest "$ll" 60 2>/dev/null || true)"
   [ -f "$AUTOQUIT_FLAG" ] && aq="$(date -r "$(cat "$AUTOQUIT_FLAG")" '+%Y-%m-%d %H:%M' 2>/dev/null || true)"
   {
     # 무슨 일이 있었는지, 다시 생기게 하는 법, 언제는 앱의 문제 보고 창이 GitHub 이슈 양식(.github/ISSUE_TEMPLATE/bug_report.yml)
@@ -1995,23 +2005,23 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
     echo "- Memory guard: $(if [ -n "$mq" ]; then echo "last quit a game with no window at ${mqt:-?}, see $(basename "$mq")"; else echo "never quit a game"; fi)"
     echo "- Memory now: $(cmd_memory --short | grep -E '^(guard|mac_mb|pressure|wine_procs|wine_mb|game_mb)=' | tr '\n' ' ')"
     echo "- Download: $(cmd_download_status 2>/dev/null | awk -F= '$1=="state" || $1=="gb" || $1=="last_result" {printf "%s=%s ", $1, $2}')"
-    report_short "$mq" "$mqe" "$gfx" "$ll"
+    report_short "$mq" "$mqe" "$gfx" "$dg" "$gl" "$dl"
     report_tail "Hang report" "$hung" 30
     report_tail "Memory guard report" "$mq" 120
     if [ -s "$MEM_SERIES" ]; then report_tail "Memory before the game window, last game start (time, all Wine MB, game MB, processes, pressure)" "$MEM_SERIES" 30; fi
     report_tail "Launcher play log" "$(newest "$LOG_DIR"/play-*.log)" 30
-    report_tail "Official launcher log" "$(newest "$LOG_DIR"/launcher-*.log)" 20
+    report_tail "Official launcher log" "$ll" 20
     # 실버 와인이 스스로 남기는 줄 (silver-dxmt-vram: 그래픽 메모리 값, silver-tzpoll: …). 게임은 공식 실행기의 자식이라
     # 이 줄들은 실행기 로그에 찍혀요. 로그 끝에 없을 수 있어서 따로 뽑아요 (같은 줄은 한 번만, 12줄까지).
-    sl="$(grep -aE 'silver-[a-z-]+:' "$(newest "$LOG_DIR"/launcher-*.log)" 2>/dev/null | tr -d '\r' | LC_ALL=C cut -c1-300 | awk '!seen[$0]++ && ++n <= 12' || true)"
+    sl="$(grep -aE 'silver-[a-z-]+:' "$ll" 2>/dev/null | tr -d '\r' | LC_ALL=C cut -c1-300 | awk '!seen[$0]++ && ++n <= 12' || true)"
     if [ -n "$sl" ]; then printf '\n### Silver Wine notes in the official launcher log\n```\n%s\n```\n' "$sl"; fi
-    report_tail "Game log" "$(game_log)" 60
+    report_tail "Game log" "$gl" 60
     if [ -n "$gfx" ] && [ -f "$gfx" ]; then report_tail "Graphics check-up (./silverctl.sh gfx-probe)" "$gfx" 120; fi
-    if [ -n "$ll" ] && [ -n "$(wine_log_digest "$ll" 1)" ]; then
-      printf '\n### Diagnostic log (%s)\n```\n' "$(basename "$ll")"; wine_log_digest "$ll" 60; printf '```\n'
+    if [ -n "$dg" ]; then
+      printf '\n### Diagnostic log (%s)\n```\n%s\n```\n' "$(basename "$ll")" "$dg"
       printf '\n### Diagnostic log, first lines\n```\n'; head -n 40 "$ll" | tr -d '\r' | LC_ALL=C cut -c1-220; printf '```\n'
     fi
-    report_tail "DXMT log" "$(newest "$LOG_DIR"/SilverPalaceClient*_d3d11.log)" 30
+    report_tail "DXMT log" "$dl" 30
     report_tail "DXMT DXGI log" "$(newest "$LOG_DIR"/SilverPalaceClient*_dxgi.log)" 20
   } 2>/dev/null | redact > "$f"
   echo "report=$f"
