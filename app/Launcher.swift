@@ -492,8 +492,8 @@ final class Runner: ObservableObject {
         guard ["downloading", "installing", "stalled", "done"].contains(st), !(st == "done" && dlLogged.state.isEmpty) else {
             dlLogged.state = st; return
         }
-        guard st != dlLogged.state || (st != "done" && dlLogged.at.timeIntervalSinceNow < -30) else { return }
-        if st == "done" && dlLogged.state == "done" { return }
+        // 상태가 바뀔 때마다, 받는 중에는 30초마다 한 줄
+        guard st != dlLogged.state || (st == "downloading" && dlLogged.at.timeIntervalSinceNow < -30) else { return }
         let gb = dl["gb"] ?? "0", rate = dl["rate_mb"] ?? "0", parts = dl["parts"] ?? "0"
         switch st {
         case "installing": logLine(String(localized: "받은 \(parts)개 조각을 게임 폴더로 옮기고 있어요 · 남은 조각 \(gb)GB"))
@@ -505,48 +505,71 @@ final class Runner: ObservableObject {
     }
 
     /// Watching the game after Game Start: some Macs report the bar reaching 100 % with no game on screen. The first
-    /// start can spend minutes building shaders (memory slowly grows), or the window can open on another Space. For up to
-    /// 10 minutes it logs every 15 s whether the window is on screen, with the game's memory and CPU, and after 60 s
-    /// without a window on screen it explains what is going on, once.
+    /// start can spend minutes building shaders (memory slowly grows), or the window can open on another Space. Every 5 s
+    /// (pgrep and the window list run off the main thread) it notes where the game window is; every 15 s it logs that with
+    /// the game's memory and CPU. Without a window on screen after 60 s it explains what may be going on, once. It ends
+    /// 60 s after the window is on screen, when the game quits, or after 10 minutes.
     @Published var gameWatch = false
     private var gameWatchTimer: Timer?
+    private var gameWatchGen = 0   // 끝난 감시의 늦은 결과는 버려요
+    private var gameWatchBusy = false
+    private var gameWatchStart = Date(), gameWatchLine = Date(), gameWatchSeen: Date?, gameWatchHinted = false
+    private let gameWatchQueue = DispatchQueue(label: "silver.gamewatch")
     private func startGameWatch() {
-        gameWatchTimer?.invalidate()
-        let t0 = Date()
-        var lastLine = t0, hinted = false   // 첫 줄은 15초 뒤 (그때까지 CPU를 재 둬요)
+        stopGameWatch()
         gameWatch = true
+        gameWatchStart = Date(); gameWatchLine = Date(); gameWatchSeen = nil; gameWatchHinted = false
+        let gen = gameWatchGen, usage = GameUsage()
         gameWatchTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in
             MainActor.assumeIsolated {
-                let r = Runner.shared, secs = Int(-t0.timeIntervalSinceNow)
-                let pids = Screenshot.gamePIDs()
-                if pids.isEmpty {
-                    r.logLine(String(localized: "게임이 꺼졌어요 (\(String(secs))초)"))
-                    r.stopGameWatch(); return
+                let r = Runner.shared
+                guard !r.gameWatchBusy else { return }
+                r.gameWatchBusy = true
+                r.gameWatchQueue.async {
+                    let pids = Screenshot.gamePIDs()
+                    let place = Screenshot.gameWindowPlace(pids)
+                    let use = usage.sample(pids)   // 5초마다 재서 CPU는 지난 5초 몫이에요
+                    DispatchQueue.main.async {
+                        MainActor.assumeIsolated {
+                            Runner.shared.gameWatchBusy = false
+                            Runner.shared.gameWatchTick(gen: gen, running: !pids.isEmpty, place: place, use: use)
+                        }
+                    }
                 }
-                if Screenshot.gameWindowAndOwner() != nil {
-                    r.logLine(String(localized: "게임 창이 화면에 떴어요 (\(String(secs))초)"))
-                    r.stopGameWatch(); return
-                }
-                let elsewhere = Screenshot.gameWindowAndOwner(anySpace: true) != nil
-                let use = GameUsage.of(pids)   // 5초마다 재서 CPU는 지난 5초 몫이에요
-                if lastLine.timeIntervalSinceNow < -14 {
-                    lastLine = Date()
-                    let mem = Fmt.bytes(use.memory), cpu = String(use.cpu) + "%"
-                    r.logLine(elsewhere
-                        ? String(localized: "게임 창이 다른 데스크톱이나 전체 화면에 있어요 · 메모리 \(mem) · CPU \(cpu)")
-                        : String(localized: "게임은 켜져 있고 창을 준비하는 중이에요 · 메모리 \(mem) · CPU \(cpu)"))
-                }
-                if secs >= 60 && !hinted {
-                    hinted = true
-                    r.logLine(elsewhere
-                        ? String(localized: "Mission Control(F3)이나 Dock의 게임 아이콘으로 게임 창을 찾을 수 있어요.")
-                        : String(localized: "처음 켤 때는 그래픽 셰이더를 만드느라 몇 분 걸릴 수 있어요. 메모리나 CPU가 움직이고 있으면 조금 더 기다려 주세요."))
-                }
-                if secs >= 600 { r.stopGameWatch() }
             }
         }
     }
-    func stopGameWatch() { gameWatchTimer?.invalidate(); gameWatchTimer = nil; gameWatch = false }
+    private func gameWatchTick(gen: Int, running: Bool, place: (onScreen: Bool, elsewhere: Bool), use: (memory: Int64, cpu: Int)) {
+        guard gen == gameWatchGen, gameWatch else { return }
+        let secs = Int(-gameWatchStart.timeIntervalSinceNow)
+        guard running else {
+            logLine(String(localized: "게임이 꺼졌어요 (\(String(secs))초)")); stopGameWatch(); return
+        }
+        if place.onScreen && gameWatchSeen == nil {
+            gameWatchSeen = Date()
+            logLine(String(localized: "게임 창이 화면에 떴어요 (\(String(secs))초)"))
+        }
+        if gameWatchLine.timeIntervalSinceNow < -14 {   // 첫 줄은 15초 뒤 (그때까지 CPU를 재 둬요)
+            gameWatchLine = Date()
+            let mem = Fmt.bytes(use.memory), cpu = String(use.cpu) + "%"
+            logLine(place.onScreen
+                ? String(localized: "게임 창이 화면에 있어요 · 메모리 \(mem) · CPU \(cpu)")
+                : place.elsewhere
+                ? String(localized: "게임 창이 다른 데스크톱이나 전체 화면에 있거나 Dock에 내려가 있어요 · 메모리 \(mem) · CPU \(cpu)")
+                : String(localized: "게임은 켜져 있고 창을 준비하는 중이에요 · 메모리 \(mem) · CPU \(cpu)"))
+        }
+        if secs >= 60 && !place.onScreen && !gameWatchHinted {
+            gameWatchHinted = true
+            logLine(place.elsewhere
+                ? String(localized: "Mission Control(F3)이나 Dock의 게임 아이콘으로 게임 창을 찾을 수 있어요.")
+                : String(localized: "처음 켤 때는 그래픽 셰이더를 만드느라 몇 분 걸릴 수 있어요. 메모리나 CPU가 움직이고 있으면 조금 더 기다려 주세요."))
+        }
+        if secs >= 600 || (gameWatchSeen.map { $0.timeIntervalSinceNow < -60 } ?? false) { stopGameWatch() }
+    }
+    func stopGameWatch() {
+        gameWatchTimer?.invalidate(); gameWatchTimer = nil
+        gameWatchGen += 1; gameWatchBusy = false; gameWatch = false
+    }
 
     // MARK: 게임시작 자동 재시도
     static let playRetryKey = "autoPlayRetry"
@@ -1563,7 +1586,12 @@ struct ContentView: View {
                 firstRunSteps
             } else {
                 // 메인 화면에는 쉬운 말만: 자세한 이름(Wine 판, D3DMetal 판, 게임 경로)은 마우스를 올리면 보여요
-                Text("준비 상태").font(.system(size: 14, weight: .bold)).padding(.bottom, 1)
+                HStack {
+                    Text("준비 상태").font(.system(size: 14, weight: .bold))
+                    Spacer()
+                    if r.gameWatch { showLogLink }   // 게임을 켠 뒤 창을 지켜보는 동안에도 숨긴 로그를 다시 열 수 있게
+                }
+                .padding(.bottom, 1)
                 row(r.wineReady ? .ready : .next, "실행 환경", r.wineReady ? String(localized: "준비됨") : String(localized: "준비 전"),
                     help: r.status["runtime"])
                 row(r.gptkOK ? .ready : .warn, "그래픽", r.gptkOK ? String(localized: "준비됨") : String(localized: "기본 모드 · 설정 > 그래픽"),

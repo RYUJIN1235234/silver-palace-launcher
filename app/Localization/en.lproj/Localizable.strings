@@ -515,7 +515,6 @@
 "게임을 다 받았어요" = "The game is downloaded";
 "게임이 꺼졌어요 (%@초)" = "The game closed (%@ s)";
 "게임 창이 화면에 떴어요 (%@초)" = "The game window is on screen (%@ s)";
-"게임 창이 다른 데스크톱이나 전체 화면에 있어요 · 메모리 %@ · CPU %@" = "The game window is on another desktop or in full screen · memory %@ · CPU %@";
 "게임은 켜져 있고 창을 준비하는 중이에요 · 메모리 %@ · CPU %@" = "The game is running and preparing its window · memory %@ · CPU %@";
 "Mission Control(F3)이나 Dock의 게임 아이콘으로 게임 창을 찾을 수 있어요." = "Mission Control (F3) or the game's Dock icon takes you to the game window.";
 "처음 켤 때는 그래픽 셰이더를 만드느라 몇 분 걸릴 수 있어요. 메모리나 CPU가 움직이고 있으면 조금 더 기다려 주세요." = "The first start can take a few minutes while graphics shaders are built. If memory or CPU keeps moving, please wait a little longer.";
@@ -523,3 +522,5 @@
 "실시간 로그" = "Live log";
 "전체 보기" = "Show All";
 "숨기기" = "Hide";
+"게임 창이 다른 데스크톱이나 전체 화면에 있거나 Dock에 내려가 있어요 · 메모리 %@ · CPU %@" = "The game window is on another desktop, in full screen or minimized to the Dock · memory %@ · CPU %@";
+"게임 창이 화면에 있어요 · 메모리 %@ · CPU %@" = "The game window is on screen · memory %@ · CPU %@";

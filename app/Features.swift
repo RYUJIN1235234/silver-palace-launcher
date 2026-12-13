@@ -188,7 +188,7 @@ enum Screenshot {
     }
 
     /// Process ids of the game (the Shipping exe owns the window; the bootstrap exe only when it is alone).
-    static func gamePIDs() -> [pid_t] {
+    nonisolated static func gamePIDs() -> [pid_t] {
         for pattern in ["SilverPalaceClient-Win64-Shipping\\.exe", "SilverPalaceClient\\.exe"] {
             let p = Process(), pipe = Pipe()
             p.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
@@ -228,6 +228,24 @@ enum Screenshot {
         return (onScreen ?? elsewhere).map { ($0.0, $0.1) }
     }
     static func gameWindow() -> CGWindowID? { gameWindowAndOwner()?.window }
+    /// For the game watch (runs off the main thread): does one of these processes have a game-sized (640x360 or more)
+    /// normal window on screen, or only elsewhere (another Space, full screen, minimized, hidden)?
+    nonisolated static func gameWindowPlace(_ pids: [pid_t]) -> (onScreen: Bool, elsewhere: Bool) {
+        let ids = Set(pids)
+        guard !ids.isEmpty,
+              let list = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+        else { return (false, false) }
+        var on = false, off = false
+        for w in list {
+            guard let pid = (w[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value, ids.contains(pid),
+                  ((w[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 0) == 0,
+                  let bd = w[kCGWindowBounds as String] as? NSDictionary,
+                  let rect = CGRect(dictionaryRepresentation: bd as CFDictionary),
+                  rect.width >= 640, rect.height >= 360 else { continue }
+            if (w[kCGWindowIsOnscreen as String] as? Bool) == true { on = true } else { off = true }
+        }
+        return (on, off)
+    }
 
     static func take() {
         let r = Runner.shared
@@ -1005,24 +1023,27 @@ struct DiagnosisSection: View {
 // MARK: - Game memory and CPU (live log)
 
 /// Memory and CPU of the game's processes, for the live log after Game Start. Reads them with proc_pidinfo, which
-/// needs no permission for the user's own processes. CPU is the share since the last call (100 = one core).
-@MainActor enum GameUsage {
-    private static var last: (time: UInt64, cpu: UInt64)?
-    static func of(_ pids: [pid_t]) -> (memory: Int64, cpu: Int) {
-        var mem: UInt64 = 0, ticks: UInt64 = 0
+/// needs no permission for the user's own processes. CPU is the share since the last sample (100 = one core), counted
+/// per process so a process that starts or ends between samples doesn't skew it. One instance per watch, used only on
+/// the watch's own queue.
+final class GameUsage: @unchecked Sendable {
+    private var prev: [pid_t: UInt64] = [:], prevAt: UInt64 = 0
+    func sample(_ pids: [pid_t]) -> (memory: Int64, cpu: Int) {
+        var mem: UInt64 = 0, delta: UInt64 = 0, now: [pid_t: UInt64] = [:]
+        var tb = mach_timebase_info_data_t(); mach_timebase_info(&tb)
         let size = Int32(MemoryLayout<proc_taskinfo>.size)
         for pid in pids {
             var info = proc_taskinfo()
             guard proc_pidinfo(pid, PROC_PIDTASKINFO, 0, &info, size) == size else { continue }
             mem += info.pti_resident_size
-            ticks += info.pti_total_user + info.pti_total_system   // Mach time units on Apple silicon
+            // Mach time units on Apple silicon -> ns
+            let ns = (info.pti_total_user + info.pti_total_system) * UInt64(tb.numer) / UInt64(max(tb.denom, 1))
+            now[pid] = ns
+            if let p = prev[pid], ns >= p { delta += ns - p }
         }
-        var tb = mach_timebase_info_data_t(); mach_timebase_info(&tb)
-        let cpuNs = ticks * UInt64(tb.numer) / UInt64(max(tb.denom, 1))
-        let now = DispatchTime.now().uptimeNanoseconds
-        var pct = 0
-        if let l = last, now > l.time, cpuNs >= l.cpu { pct = Int((cpuNs - l.cpu) * 100 / (now - l.time)) }
-        last = (now, cpuNs)
+        let at = DispatchTime.now().uptimeNanoseconds
+        let pct = prevAt > 0 && at > prevAt ? Int(delta * 100 / (at - prevAt)) : 0
+        prev = now; prevAt = at
         return (Int64(mem), pct)
     }
 }
