@@ -265,6 +265,7 @@ final class Runner: ObservableObject {
                 continue
             }
             guard !quiet else { continue }
+            if l.hasPrefix("game_kb=") { verifyTotal = (UInt64(l.dropFirst(8)) ?? 0) * 1024; continue }
             var shown = L10n.message(l)
             if l.hasPrefix("==> ") {
                 stage = L10n.message(String(l.dropFirst(4))); stageDetail = ""; progress = nil
@@ -584,6 +585,46 @@ final class Runner: ObservableObject {
         gameWatchGen += 1; gameWatchBusy = false; gameWatch = false
     }
 
+    // MARK: 공식 실행기 검증 진행 (게임시작 중)
+    /// While Game Start waits for the game, the official launcher may first verify the game files ("검증 중" on its own
+    /// button, which we can't read: its window is hidden and draws its own text). Every 2 s it samples how much the
+    /// official launcher has read from disk; reading faster than 50 MB/s with no game yet counts as verifying, and the
+    /// amount read since Game Start against the game folder size (silverctl game_kb) gives a rough percentage.
+    @Published var verifyPercent: Int?   // 검증 중이면 어림한 %, 아니면 nil
+    private var verifyTotal: UInt64 = 0
+    private var verifyTimer: Timer?
+    private var verifyGen = 0
+    private func startVerifyWatch() {
+        stopVerifyWatch()
+        let gen = verifyGen, queue = gameWatchQueue   // 첫 표본은 기준만 잡아요 (verifySample)
+        verifyTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
+            queue.async {
+                let read = LauncherIO.bytesRead()
+                DispatchQueue.main.async { MainActor.assumeIsolated { Runner.shared.verifySample(gen: gen, read: read) } }
+            }
+        }
+    }
+    private var verifyBase: UInt64?, verifyLast: UInt64 = 0
+    private func verifySample(gen: Int, read: UInt64) {
+        guard gen == verifyGen else { return }
+        guard let base = verifyBase else { verifyBase = read; verifyLast = read; return }
+        let rate = read >= verifyLast ? (read - verifyLast) / 2 : 0   // 바이트/초
+        verifyLast = read
+        if gameRunning { stopVerifyWatch(); return }
+        if rate > 50_000_000 {
+            let pct = verifyTotal > 0 ? min(99, Int((read - min(read, base)) * 100 / verifyTotal)) : 0
+            if verifyPercent == nil { logLine(String(localized: "공식 실행기가 게임 파일을 검증하는 중이에요")) }
+            verifyPercent = pct
+        } else if verifyPercent != nil && rate < 5_000_000 {
+            verifyPercent = nil
+            logLine(String(localized: "공식 실행기가 검증을 마쳤어요. 게임 시작을 누르는 중이에요"))
+        }
+    }
+    private func stopVerifyWatch() {
+        verifyTimer?.invalidate(); verifyTimer = nil
+        verifyGen += 1; verifyBase = nil; verifyPercent = nil
+    }
+
     // MARK: 게임시작 자동 재시도
     static let playRetryKey = "autoPlayRetry"
     static let playRetryDelays = [5, 10, 20]   // 1, 2, 3번째 다시 시도 전에 기다리는 초
@@ -597,7 +638,10 @@ final class Runner: ObservableObject {
     /// again: a queue inside the game is the game's.
     private func playAttempt(_ n: Int) {
         warmBlocked = false
+        verifyTotal = 0
+        startVerifyWatch()
         run(["play"]) { out, ok in
+            self.stopVerifyWatch()
             let res = Runner.parse(out)["play_result"] ?? ""
             if ok && (res == "ok" || res == "nogamewin") { self.startGameWatch() }
             if res == "download" {
@@ -1593,7 +1637,8 @@ struct ContentView: View {
                     if let p = r.progress { ProgressView(value: p) } else { ProgressView() }
                 }
                 .progressViewStyle(.linear).tint(.white)
-                Text(verbatim: r.stageDetail.isEmpty ? String(localized: "자세한 진행은 ‘기록’에서 볼 수 있어요") : r.stageDetail)
+                Text(verbatim: r.verifyPercent.map { String(localized: "공식 실행기가 게임 파일을 검증하는 중 · 약 \(String($0))%") }
+                     ?? (r.stageDetail.isEmpty ? String(localized: "자세한 진행은 ‘기록’에서 볼 수 있어요") : r.stageDetail))
                     .font(.system(size: 11)).foregroundStyle(.white.opacity(0.65)).lineLimit(2)
                 Spacer(minLength: 0)
             } else if r.game.isEmpty {
@@ -1697,7 +1742,8 @@ struct ContentView: View {
         switch primary {
         case .loading: String(localized: "확인 중…")
         case .missing: String(localized: "디스크 없음")
-        case .busy: r.progress.map { String(localized: "작업 중 \(Int($0 * 100))%") } ?? String(localized: "작업 중…")
+        case .busy: r.verifyPercent.map { String(localized: "검증 중 \(String($0))%") }
+            ?? r.progress.map { String(localized: "작업 중 \(Int($0 * 100))%") } ?? String(localized: "작업 중…")
         case .setup: String(localized: "준비 시작")
         case .install: r.installer.isEmpty ? String(localized: "다운로드") : String(localized: "게임 설치")
         case .download: String(localized: "게임 받기")

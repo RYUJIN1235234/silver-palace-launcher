@@ -530,3 +530,7 @@
 "실행기 도우미(spwin.exe)가 없어요." = "L'assistant du lanceur (spwin.exe) est absent.";
 "이어 받지 못했어요. ‘실행기 보기’로 공식 실행기에서 계속 다운로드를 눌러 주세요." = "Impossible de reprendre. Ouvrez le lanceur officiel avec Afficher le lanceur et appuyez sur Continuer le téléchargement.";
 "새 버전 %@ · %@GB 받음 (1GB 조각 %@개 완료) · %@MB/s" = "Nouvelle version %@ · %@ Go téléchargés (%@ parties de 1 Go terminées) · %@ Mo/s";
+"공식 실행기가 게임 파일을 검증하는 중이에요" = "Le lanceur officiel vérifie les fichiers du jeu";
+"공식 실행기가 검증을 마쳤어요. 게임 시작을 누르는 중이에요" = "Le lanceur officiel a fini de vérifier. Appui sur Jouer";
+"공식 실행기가 게임 파일을 검증하는 중 · 약 %@%%" = "Le lanceur officiel vérifie les fichiers du jeu · environ %@ %%";
+"검증 중 %@%%" = "Vérification %@ %%";

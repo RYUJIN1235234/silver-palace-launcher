@@ -668,6 +668,8 @@ cmd_play_official() {
     game_update_start 0 >/dev/null
   fi
   watch_start
+  # 공식 실행기가 게임 시작 전에 파일을 검증하면 앱이 그 진행을 어림해요 (실행기가 읽은 양 ÷ 게임 폴더 크기)
+  echo "game_kb=$(du -sk "$(game_dir)" 2>/dev/null | awk '{print $1 + 0}')"
   e="$(spwin_exe)"
   while IFS= read -r line; do
     line="${line%$'\r'}"; echo "$line" >> "$log"
@@ -680,8 +682,8 @@ cmd_play_official() {
       event=gamewin*) tgw="$ms"; progress 100 "게임 창까지 %s초 걸렸어요" "$(secs_since "$tgw" "$t0")" ;;
       result=*) res="${line#result=}" ;;
     esac
-  # 게임시작 중에 ‘실행기 보기’를 누르면 spwin이 그동안 숨기지도 누르지도 않게 표시 파일 경로를 넘겨요
-  done < <(SPWIN_SHOW_FLAG="$(winpath "$SHOW_FLAG")" w "$e" /start "${START_AT[@]}" "${DIALOG_OK_AT[@]}" 180 "$(winpath "$(game_dir)/Downloading")" 2>/dev/null)
+  # 게임시작 중에 ‘실행기 보기’를 누르면 spwin이 그동안 숨기지 않게 표시 파일 경로를 넘겨요 (게임 시작은 느린 간격으로 계속 눌러요)
+  done < <(SPWIN_SHOW_FLAG="$(winpath "$SHOW_FLAG")" w "$e" /start "${START_AT[@]}" "${DIALOG_OK_AT[@]}" 300 "$(winpath "$(game_dir)/Downloading")" 2>/dev/null)
   # 실행기가 받다 만 업데이트를 이어 받느라 게임을 켜지 않았으면 받는 중이라고 알려요
   case "$res" in nogame|nowindow) if launcher_downloading; then res=download; fi ;; esac
   echo "play_result=${res:-none}"

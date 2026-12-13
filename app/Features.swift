@@ -1039,3 +1039,29 @@ final class GameUsage: @unchecked Sendable {
         return (Int64(mem), pct)
     }
 }
+
+// MARK: - Official launcher disk reads (verify progress)
+
+/// How many bytes the official launcher processes have read from disk in their lifetime (proc_pid_rusage, same user,
+/// no permission needed). While Game Start waits, a fast climb with no game yet means the official launcher is
+/// verifying the game files; the share of the game folder read so far gives a rough percentage.
+enum LauncherIO {
+    nonisolated static func bytesRead() -> UInt64 {
+        let p = Process(), pipe = Pipe()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
+        p.arguments = ["-f", "SilverPalaceLauncherGlobal\\.exe"]
+        p.standardOutput = pipe; p.standardError = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return 0 }
+        p.waitUntilExit()
+        let out = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        var total: UInt64 = 0
+        for pid in out.split(separator: "\n").compactMap({ pid_t($0.trimmingCharacters(in: .whitespaces)) }) {
+            var info = rusage_info_v2()
+            let rc = withUnsafeMutablePointer(to: &info) {
+                $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V2, $0) }
+            }
+            if rc == 0 { total += info.ri_diskio_bytesread }
+        }
+        return total
+    }
+}
