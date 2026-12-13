@@ -2252,6 +2252,7 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
     echo "- Data folder: $([ -L "$APP_HOME" ] && echo "moved ($(fs_type "$(home_real)"))" || echo default)"
     echo "- Settings: $(cmd_settings | tr '\n' ' ')"
     echo "- Main display: ${SILVER_DISPLAY:-unknown} (points@scale), Wine Retina mode: $(retina_yn)"
+    echo "- Default browser (game login opens there): ${SILVER_BROWSER:-unknown}"
     echo
     echo "### State"
     echo "- Game running: $(game_up && echo yes || echo no), official launcher running: $(launcher_up && echo yes || echo no)"

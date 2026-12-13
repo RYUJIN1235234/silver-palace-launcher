@@ -811,6 +811,21 @@ enum MacNotice {
     }
 }
 
+/// 게임 로그인은 기본 브라우저에 뜨는 웹사이트에서 하고, 그 결과를 게임으로 돌려줘요. 기본 브라우저가 사파리면 로그인 뒤
+/// "인증 실패"가 떴고 크롬으로 바꾸니 됐어요 (이슈 #7, 2026-12-13). 사파리에서 왜 막히는지는 아직 몰라요.
+enum BrowserNotice {
+    static var defaultBrowserID: String? {
+        guard let u = URL(string: "https://example.com"),
+              let app = NSWorkspace.shared.urlForApplication(toOpen: u) else { return nil }
+        return Bundle(url: app)?.bundleIdentifier
+    }
+    static var isSafari: Bool { defaultBrowserID?.hasPrefix("com.apple.Safari") ?? false }
+    static var text: String { String(localized: "게임 로그인은 기본 브라우저에서 열려요. 기본 브라우저가 사파리면 로그인한 뒤 ‘인증 실패’가 뜬다는 보고가 있어요. 크롬 같은 다른 브라우저를 기본으로 바꾸면 돼요.") }
+    @MainActor static func openSettings() {
+        if let u = URL(string: "x-apple.systempreferences:com.apple.Desktop-Settings.extension") { NSWorkspace.shared.open(u) }
+    }
+}
+
 /// One line of `silverctl diagnose`: "check=<id>|<ok|warn|fail>|<value>"
 struct DiagItem: Identifiable {
     let id: String

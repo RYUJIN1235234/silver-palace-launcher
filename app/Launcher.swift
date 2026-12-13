@@ -219,6 +219,7 @@ final class Runner: ObservableObject {
         if let s = NSScreen.screens.first {
             env["SILVER_DISPLAY"] = "\(Int(s.frame.width))x\(Int(s.frame.height))@\(Int(s.backingScaleFactor.rounded()))"
         }
+        if let b = BrowserNotice.defaultBrowserID { env["SILVER_BROWSER"] = b }   // 보고서에 적어요 (게임 로그인이 기본 브라우저에서 열려요)
         p.environment = env
         let pipe = Pipe()
         p.standardOutput = pipe; p.standardError = pipe
@@ -520,6 +521,17 @@ final class Runner: ObservableObject {
             showNotice(MacNotice.ramText, actions: [
                 (title: String(localized: "그래도 게임시작"), run: {
                     UserDefaults.standard.set(true, forKey: "lowRamAck")
+                    self.play()
+                }),
+            ])
+            return
+        }
+        // 기본 브라우저가 사파리면 처음 한 번 알려요 (게임 로그인이 사파리에서 실패했어요, 이슈 #7)
+        if BrowserNotice.isSafari, !UserDefaults.standard.bool(forKey: "safariAck") {
+            showNotice(BrowserNotice.text, actions: [
+                (title: String(localized: "기본 브라우저 설정 열기"), run: { BrowserNotice.openSettings() }),
+                (title: String(localized: "그래도 게임시작"), run: {
+                    UserDefaults.standard.set(true, forKey: "safariAck")
                     self.play()
                 }),
             ])
