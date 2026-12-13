@@ -1111,12 +1111,14 @@ WINE_LOG_HEAD=8388608    # 로그 앞부분 8MB는 <로그>에
 WINE_LOG_PART=12582912   # 그 뒤는 <로그>.tail-a와 .tail-b에 12MB씩 번갈아 (늘 마지막 12MB 넘게 남아요)
 # 표준 입력을 받아 위 크기대로 나눠 적어요. 디스크를 채우지 않으면서 처음과 마지막(되풀이되는 부분)을 남겨요.
 wine_log_writer() { # <로그>
-  rm -f "$1.tail-a" "$1.tail-b"
+  rm -f "$1.tail-a" "$1.tail-b" "$1.tail-cur"
   # 오류, 빠진 기능, 예외, DLL 줄은 줄마다 바로 디스크에 적어요 (멈추기 직전 줄이 중요해요). 메모리 할당 줄(2단계)은 아주
   # 많아서 256줄씩 모아 적어요. 파일은 처음 열 때 비워져서 꼬리는 돌아올 때마다 새로 시작해요.
   LC_ALL=C awk -v f="$1" -v head="$WINE_LOG_HEAD" -v part="$WINE_LOG_PART" '
     BEGIN { out = f; lim = head; printf "" > out }
-    { if (n >= lim) { close(out); out = f (++k % 2 ? ".tail-a" : ".tail-b"); n = 0; lim = part }
+    { if (n >= lim) {   # 다음 꼬리로 넘어가고, 지금 쓰는 꼬리가 어느 쪽인지 .tail-cur에 적어 둬요 (파일 시각은 초 단위라 못 믿어요)
+        close(out); cur = (++k % 2 ? "a" : "b"); out = f ".tail-" cur; n = 0; lim = part
+        print cur > (f ".tail-cur"); close(f ".tail-cur") }
       print > out; n += length($0) + 1
       if (++c >= 256 || $0 !~ /:trace:virtual:/) { fflush(out); c = 0 } }' 2>/dev/null || true
 }
@@ -1125,7 +1127,7 @@ wine_log_parts() { # <로그>
   local a="$1.tail-a" b="$1.tail-b"
   echo "$1"
   if [ -f "$a" ] && [ -f "$b" ]; then
-    if [ "$a" -nt "$b" ]; then echo "$b"; echo "$a"; else echo "$a"; echo "$b"; fi
+    if [ "$(cat "$1.tail-cur" 2>/dev/null || true)" = a ]; then echo "$b"; echo "$a"; else echo "$a"; echo "$b"; fi
   elif [ -f "$a" ]; then echo "$a"; fi
 }
 # 보고서용: 가장 많이 되풀이된 줄의 종류(등급:채널:함수)와 예외 코드, 마지막 줄들. 진단 기록이 아니면 아무것도 찍지 않아요.
