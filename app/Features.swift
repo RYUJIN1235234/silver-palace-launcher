@@ -948,8 +948,7 @@ struct DiagItem: Identifiable {
             }
         case "download":
             switch value {
-            case "stalled": return String(localized: "받기가 멈춘 것 같아요. 실행기 보기로 확인해 주세요.")
-            case "paused": return String(localized: "받다 만 업데이트가 있어요. 게임시작을 누르면 이어 받아요.")
+            case "stalled", "paused": return String(localized: "받다 멈춘 업데이트가 있어요. 이어 받기를 누르면 공식 실행기에서 계속 받아요.")
             case "downloading": return String(localized: "받는 중이에요")
             case "installing": return String(localized: "설치하는 중이에요")
             default: return String(localized: "받을 게 없어요")
@@ -1006,8 +1005,7 @@ struct DiagnosisSection: View {
         case ("runtime", "warn"): Button("바꾸기") { recheck = true; r.updateRuntime() }.disabled(r.maintenanceBlocked)
         case ("runtime", "fail"), ("prefix", "fail"): Button("Wine 준비하기") { recheck = true; r.run(["setup"]) }.disabled(r.busy)
         case ("leftovers", "warn"): Button("런처 고치기") { recheck = true; r.repair() }.disabled(r.busy || r.gameRunning)
-        case ("download", "warn"):
-            if d.value == "stalled" { Button("실행기 보기") { r.launcherWindow(true) } }
+        case ("download", "warn"): Button("이어 받기") { recheck = true; r.resumeDownload() }.disabled(r.busy || r.gameRunning)
         default: EmptyView()
         }
     }

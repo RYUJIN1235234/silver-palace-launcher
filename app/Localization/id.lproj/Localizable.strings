@@ -54,7 +54,6 @@
 "게임 파일을 푸는 중" = "Mengekstrak file game";
 "받기가 멈췄어요" = "Unduhan macet";
 "게임 받는 중" = "Mengunduh game";
-"%@GB에서 2분 넘게 그대로예요. ‘실행기 보기’로 공식 실행기를 확인해 주세요." = "Tertahan di %@ GB lebih dari 2 menit. Gunakan ‘Tampilkan launcher’ untuk memeriksa launcher resmi.";
 "받은 %@개 조각을 게임 폴더로 옮기고 있어요 · 남은 조각 %@GB" = "Memindahkan %1$@ bagian yang sudah diunduh ke folder game · sisa %2$@ GB";
 "%@GB 받음 · %@MB/s · 조각 %@개 · 공식 실행기가 뒤에서 받아요" = "%1$@ GB terunduh · %2$@ MB/dtk · %3$@ bagian · launcher resmi mengunduh di latar belakang";
 "커널 안티치트" = "Anti-cheat kernel";
@@ -70,7 +69,6 @@
 "게임 설치" = "Pasang game";
 "게임 받기" = "Unduh game";
 "설치 중…" = "Memasang…";
-"받기 멈춤" = "Unduhan macet";
 "받는 중 %@GB" = "Mengunduh %@ GB";
 "게임시작" = "Main";
 "로그 폴더" = "Folder log";
@@ -488,8 +486,6 @@
 "미리 켜 두고 쉬는 중이에요" = "Sudah dijalankan lebih dulu dan menunggu";
 "숨어서 켜져 있어요" = "Berjalan tersembunyi";
 "꺼져 있어요" = "Mati";
-"받기가 멈춘 것 같아요. 실행기 보기로 확인해 주세요." = "Unduhan sepertinya macet. Periksa dengan Tampilkan launcher.";
-"받다 만 업데이트가 있어요. 게임시작을 누르면 이어 받아요." = "Ada pembaruan yang baru setengah terunduh. Tekan Main untuk melanjutkan.";
 "받는 중이에요" = "Mengunduh";
 "설치하는 중이에요" = "Memasang";
 "받을 게 없어요" = "Tidak ada yang perlu diunduh";
@@ -524,3 +520,13 @@
 "숨기기" = "Sembunyikan";
 "게임 창이 다른 데스크톱이나 전체 화면에 있거나 Dock에 내려가 있어요 · 메모리 %@ · CPU %@" = "Jendela game ada di desktop lain, layar penuh, atau diperkecil ke Dock · memori %@ · CPU %@";
 "게임 창이 화면에 있어요 · 메모리 %@ · CPU %@" = "Jendela game ada di layar · memori %@ · CPU %@";
+"받다 멈춘 업데이트가 있어요. 이어 받기를 누르면 공식 실행기에서 계속 받아요." = "Ada unduhan yang berhenti di tengah. Tekan Lanjutkan agar launcher resmi meneruskannya.";
+"이어 받기" = "Lanjutkan";
+"%@GB에서 멈춰 있어요. 이어 받기를 누르면 공식 실행기에서 계속 받아요." = "Berhenti di %@ GB. Tekan Lanjutkan agar launcher resmi meneruskannya.";
+"새 버전 %@ · %@GB 받음 · %@MB/s · 공식 실행기가 뒤에서 받아요" = "Versi baru %@ · %@ GB terunduh · %@ MB/s · launcher resmi mengunduh di latar belakang";
+"새 버전 받는 중" = "Mengunduh versi baru";
+"게임을 켜 둔 동안에는 이어 받을 수 없어요." = "Tidak bisa melanjutkan saat game berjalan.";
+"이어 받을 게 없어요." = "Tidak ada yang perlu dilanjutkan.";
+"공식 실행기에서 이어 받는 중" = "Melanjutkan di launcher resmi";
+"실행기 도우미(spwin.exe)가 없어요." = "Pembantu launcher (spwin.exe) tidak ada.";
+"이어 받지 못했어요. ‘실행기 보기’로 공식 실행기에서 계속 다운로드를 눌러 주세요." = "Gagal melanjutkan. Buka launcher resmi dengan Tampilkan launcher lalu tekan Lanjutkan Unduhan.";

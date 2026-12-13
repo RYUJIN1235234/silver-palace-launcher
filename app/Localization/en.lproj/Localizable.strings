@@ -54,7 +54,6 @@
 "게임 파일을 푸는 중" = "Unpacking game files";
 "받기가 멈췄어요" = "Download stalled";
 "게임 받는 중" = "Downloading the game";
-"%@GB에서 2분 넘게 그대로예요. ‘실행기 보기’로 공식 실행기를 확인해 주세요." = "Stuck at %@ GB for over 2 minutes. Use ‘Show Launcher’ to check the official launcher.";
 "받은 %@개 조각을 게임 폴더로 옮기고 있어요 · 남은 조각 %@GB" = "Moving %1$@ downloaded parts into the game folder · %2$@ GB of parts left";
 "%@GB 받음 · %@MB/s · 조각 %@개 · 공식 실행기가 뒤에서 받아요" = "%1$@ GB downloaded · %2$@ MB/s · %3$@ parts · the official launcher downloads in the background";
 "커널 안티치트" = "Kernel anti-cheat";
@@ -70,7 +69,6 @@
 "게임 설치" = "Install Game";
 "게임 받기" = "Download Game";
 "설치 중…" = "Installing…";
-"받기 멈춤" = "Download Stalled";
 "받는 중 %@GB" = "Downloading %@ GB";
 "게임시작" = "Play";
 "로그 폴더" = "Log Folder";
@@ -488,8 +486,6 @@
 "미리 켜 두고 쉬는 중이에요" = "Pre-started and resting";
 "숨어서 켜져 있어요" = "Running hidden";
 "꺼져 있어요" = "Off";
-"받기가 멈춘 것 같아요. 실행기 보기로 확인해 주세요." = "The download seems stuck. Check it with Show Launcher.";
-"받다 만 업데이트가 있어요. 게임시작을 누르면 이어 받아요." = "An update was partly downloaded. Press Play to continue it.";
 "받는 중이에요" = "Downloading";
 "설치하는 중이에요" = "Installing";
 "받을 게 없어요" = "Nothing to download";
@@ -524,3 +520,13 @@
 "숨기기" = "Hide";
 "게임 창이 다른 데스크톱이나 전체 화면에 있거나 Dock에 내려가 있어요 · 메모리 %@ · CPU %@" = "The game window is on another desktop, in full screen or minimized to the Dock · memory %@ · CPU %@";
 "게임 창이 화면에 있어요 · 메모리 %@ · CPU %@" = "The game window is on screen · memory %@ · CPU %@";
+"받다 멈춘 업데이트가 있어요. 이어 받기를 누르면 공식 실행기에서 계속 받아요." = "A download stopped partway. Press Resume to continue it in the official launcher.";
+"이어 받기" = "Resume";
+"%@GB에서 멈춰 있어요. 이어 받기를 누르면 공식 실행기에서 계속 받아요." = "Stopped at %@ GB. Press Resume to continue in the official launcher.";
+"새 버전 %@ · %@GB 받음 · %@MB/s · 공식 실행기가 뒤에서 받아요" = "New version %@ · %@ GB downloaded · %@ MB/s · the official launcher downloads in the background";
+"새 버전 받는 중" = "Downloading new version";
+"게임을 켜 둔 동안에는 이어 받을 수 없어요." = "You can't resume while the game is running.";
+"이어 받을 게 없어요." = "Nothing to resume.";
+"공식 실행기에서 이어 받는 중" = "Resuming in the official launcher";
+"실행기 도우미(spwin.exe)가 없어요." = "The launcher helper (spwin.exe) is missing.";
+"이어 받지 못했어요. ‘실행기 보기’로 공식 실행기에서 계속 다운로드를 눌러 주세요." = "Couldn't resume. Open the official launcher with Show Launcher and press Continue Download.";

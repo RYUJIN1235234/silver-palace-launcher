@@ -28,7 +28,7 @@
 #   ./silverctl.sh uninstall --keep-game|--all   런처 데이터 지우기 (게임은 두거나 함께)
 #   ./silverctl.sh home-info | move-home <폴더>|--internal   데이터 폴더(게임 포함)를 다른 디스크로 옮기거나 되돌려요
 #   ./silverctl.sh game-update [--show] [--force]  공식 실행기를 창 없이 띄워 게임을 받거나 패치해요 (끝나면 실행기를 꺼요)
-#   ./silverctl.sh download-status | launcher-window <show|hide|list> | launcher-quit [--warm]
+#   ./silverctl.sh download-status | download-resume | launcher-window <show|hide|list> | launcher-quit [--warm]
 #   ./silverctl.sh preset <quiet|balanced|performance>   게임 그래픽 프리셋 (프레임 제한과 품질 단계만, 게임이 꺼져 있을 때)
 #   ./silverctl.sh config-backup [이름] | config-backups | config-restore <id>   게임 설정 파일 백업과 되돌리기
 #   ./silverctl.sh repair                고치기: 남은 Wine 프로세스를 끄고, Wine·Windows 환경 설정·그래픽 파일을 다시 맞춰요
@@ -824,7 +824,7 @@ cmd_download_status() {
       state=downloading; changed=$now
       [ "$now" -gt "$last" ] && rate=$(( (bytes - lastb) / (now - last) / 1048576 ))
     elif [ "$last" -gt 0 ] && [ "$bytes" -lt "$lastb" ]; then state=installing; changed=$now
-    elif [ $(( now - ${changed:-0} )) -gt 120 ]; then
+    elif [ $(( now - ${changed:-0} )) -gt 30 ]; then   # 30초 넘게 그대로면 멈춘 거예요 (일시정지, 실행기 끔, 네트워크)
       if launcher_up; then state=stalled; else state=paused; fi
     else state=downloading; fi
     [ "${changed:-0}" -gt 0 ] || changed=$now
@@ -841,8 +841,32 @@ cmd_download_status() {
   echo "launcher=$(launcher_up && echo running || echo off)"
   echo "window=$([ -f "$SHOW_FLAG" ] && echo shown || echo hidden)"
   echo "game_dir=$dir"
+  # 새 버전 패치(사전 다운로드 포함)는 Downloading/<지금 버전>_<새 버전>/ 에 큰 임시 파일로 받아요
+  echo "target=$(ls -1d "$dl"/*_* 2>/dev/null | head -1 | sed 's|.*_||')"
   [ -f "$DL_RESULT" ] && echo "last_result=$(cat "$DL_RESULT")"
   return 0
+}
+# 이어 받기: 받다 멈춘(일시정지했거나 중간에 끈) 받기를 공식 실행기의 ‘계속 다운로드’ 단추로 다시 시작해요. 게임시작처럼
+# 숨긴 실행기가 자기 단추를 누르게 하고(같은 자리), 받는 폴더가 커지는 순간 그만 눌러요 (spwin은 받다 만 폴더가
+# 있으면 10초 간격으로만 눌러요). 실은 받고 있었는데 멈춘 것처럼 보여서 한 번 눌러 일시정지가 되어도, 다음 누름에서
+# 다시 받기 시작하면 그때 멈춰서 받는 상태로 끝나요.
+cmd_download_resume() {
+  local res="" line e dl secs=15
+  need_prefix
+  game_up && die "게임을 켜 둔 동안에는 이어 받을 수 없어요."
+  dl="$(game_dir)/Downloading"
+  [ -d "$dl" ] || die "이어 받을 게 없어요."
+  rm -f "$SHOW_FLAG"
+  # 꺼져 있으면 창 없이 켜요 (창이 뜰 때까지 기다리는 시간을 더 줘요)
+  if launcher_up; then launcher_resume; keeper_ensure; else game_update_start 0 >/dev/null; secs=45; fi
+  say "공식 실행기에서 이어 받는 중"
+  e="$(spwin_exe)" || die "실행기 도우미(spwin.exe)가 없어요."
+  while IFS= read -r line; do
+    line="${line%$'\r'}"
+    case "$line" in result=*) res="${line#result=}" ;; esac
+  done < <(w "$e" /start "${START_AT[@]}" "${DIALOG_OK_AT[@]}" "$secs" "$(winpath "$dl")" 2>/dev/null)
+  if [ "$res" = download ] || launcher_downloading; then echo "download_resume=ok"; return 0; fi
+  die "이어 받지 못했어요. ‘실행기 보기’로 공식 실행기에서 계속 다운로드를 눌러 주세요."
 }
 cmd_launcher_window() { # show|hide|list
   need_prefix
@@ -1965,7 +1989,7 @@ main() {
     self-rollback) cmd_self_rollback "$@" ;; link-game) cmd_link_game "$@" ;; find-exes) need_prefix; find_exes ;;
     preset) cmd_preset "$@" ;; config-backup) cmd_config_backup "$@" ;; config-backups) cmd_config_backups ;; config-restore) cmd_config_restore "$@" ;;
     probe) cmd_probe "$@" ;; play) cmd_play "$@" ;; stop) cmd_stop ;; repair) cmd_repair ;; status) cmd_status ;; logs) cmd_logs ;;
-    download-status) cmd_download_status ;; game-update) cmd_game_update "$@" ;; launcher-keeper) cmd_launcher_keeper ;;
+    download-status) cmd_download_status ;; download-resume) cmd_download_resume ;; game-update) cmd_game_update "$@" ;; launcher-keeper) cmd_launcher_keeper ;;
     launcher-window) cmd_launcher_window "$@" ;; launcher-quit) cmd_launcher_quit "$@" ;;
     launcher-warm) cmd_launcher_warm "$@" ;; launcher-close-soon) cmd_launcher_close_soon ;;
     settings) cmd_settings ;; set) cmd_set "$@" ;; get) setting "${1:?}" ;;

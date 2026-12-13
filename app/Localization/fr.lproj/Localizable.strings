@@ -54,7 +54,6 @@
 "게임 파일을 푸는 중" = "Décompression des fichiers du jeu";
 "받기가 멈췄어요" = "Téléchargement bloqué";
 "게임 받는 중" = "Téléchargement du jeu";
-"%@GB에서 2분 넘게 그대로예요. ‘실행기 보기’로 공식 실행기를 확인해 주세요." = "Bloqué à %@ Go depuis plus de 2 minutes. Utilisez « Afficher le lanceur » pour vérifier le lanceur officiel.";
 "받은 %@개 조각을 게임 폴더로 옮기고 있어요 · 남은 조각 %@GB" = "Déplacement de %1$@ parties téléchargées vers le dossier du jeu · %2$@ Go restants";
 "%@GB 받음 · %@MB/s · 조각 %@개 · 공식 실행기가 뒤에서 받아요" = "%1$@ Go téléchargés · %2$@ Mo/s · %3$@ parties · le lanceur officiel télécharge en arrière-plan";
 "커널 안티치트" = "Anti-triche noyau";
@@ -70,7 +69,6 @@
 "게임 설치" = "Installer le jeu";
 "게임 받기" = "Télécharger le jeu";
 "설치 중…" = "Installation…";
-"받기 멈춤" = "Téléchargement bloqué";
 "받는 중 %@GB" = "Téléchargement %@ Go";
 "게임시작" = "Jouer";
 "로그 폴더" = "Dossier des journaux";
@@ -488,8 +486,6 @@
 "미리 켜 두고 쉬는 중이에요" = "Prélancé, en attente";
 "숨어서 켜져 있어요" = "Lancé en arrière-plan";
 "꺼져 있어요" = "Éteint";
-"받기가 멈춘 것 같아요. 실행기 보기로 확인해 주세요." = "Le téléchargement semble bloqué. Vérifiez avec Afficher le lanceur.";
-"받다 만 업데이트가 있어요. 게임시작을 누르면 이어 받아요." = "Une mise à jour est en partie téléchargée. Appuyez sur Jouer pour la reprendre.";
 "받는 중이에요" = "Téléchargement en cours";
 "설치하는 중이에요" = "Installation en cours";
 "받을 게 없어요" = "Rien à télécharger";
@@ -524,3 +520,13 @@
 "숨기기" = "Masquer";
 "게임 창이 다른 데스크톱이나 전체 화면에 있거나 Dock에 내려가 있어요 · 메모리 %@ · CPU %@" = "La fenêtre du jeu est sur un autre bureau, en plein écran ou réduite dans le Dock · mémoire %@ · CPU %@";
 "게임 창이 화면에 있어요 · 메모리 %@ · CPU %@" = "La fenêtre du jeu est à l'écran · mémoire %@ · CPU %@";
+"받다 멈춘 업데이트가 있어요. 이어 받기를 누르면 공식 실행기에서 계속 받아요." = "Un téléchargement s'est arrêté en cours. Appuyez sur Reprendre pour le continuer dans le lanceur officiel.";
+"이어 받기" = "Reprendre";
+"%@GB에서 멈춰 있어요. 이어 받기를 누르면 공식 실행기에서 계속 받아요." = "Arrêté à %@ Go. Appuyez sur Reprendre pour continuer dans le lanceur officiel.";
+"새 버전 %@ · %@GB 받음 · %@MB/s · 공식 실행기가 뒤에서 받아요" = "Nouvelle version %@ · %@ Go téléchargés · %@ Mo/s · le lanceur officiel télécharge en arrière-plan";
+"새 버전 받는 중" = "Téléchargement de la nouvelle version";
+"게임을 켜 둔 동안에는 이어 받을 수 없어요." = "Impossible de reprendre pendant que le jeu tourne.";
+"이어 받을 게 없어요." = "Rien à reprendre.";
+"공식 실행기에서 이어 받는 중" = "Reprise dans le lanceur officiel";
+"실행기 도우미(spwin.exe)가 없어요." = "L'assistant du lanceur (spwin.exe) est absent.";
+"이어 받지 못했어요. ‘실행기 보기’로 공식 실행기에서 계속 다운로드를 눌러 주세요." = "Impossible de reprendre. Ouvrez le lanceur officiel avec Afficher le lanceur et appuyez sur Continuer le téléchargement.";

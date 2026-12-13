@@ -338,6 +338,11 @@ final class Runner: ObservableObject {
     var maintenanceBlocked: Bool { busy || wineBusy }
     var dlState: String { dl["state"] ?? "" }
     var downloading: Bool { ["downloading", "installing", "stalled"].contains(dlState) }
+    /// 받다 멈춘 받기 (일시정지했거나 실행기를 중간에 껐어요): ‘이어 받기’로 다시 시작해요
+    var dlResumable: Bool { dlState == "stalled" || dlState == "paused" }
+    /// 새 버전 패치를 받는 중이면 그 버전 (Downloading/<지금>_<새 버전>)
+    var dlTarget: String { dl["target"] ?? "" }
+    func resumeDownload() { warmBlocked = false; run(["download-resume"]) { _, _ in self.poll() } }
     var canPlay: Bool { loaded && wineReady && !game.isEmpty && !gameRunning && !downloading && !busy }
     var playedToday: Int { Int(status["playtime_today"] ?? "") ?? 0 }
     var playedTotal: Int { Int(status["playtime_total"] ?? "") ?? 0 }
@@ -491,16 +496,18 @@ final class Runner: ObservableObject {
     var downloadDetail: String {
         let gb = dl["gb"] ?? "0", rate = dl["rate_mb"] ?? "0", parts = dl["parts"] ?? "0"
         switch dlState {
-        case "stalled": return String(localized: "\(gb)GB에서 2분 넘게 그대로예요. ‘실행기 보기’로 공식 실행기를 확인해 주세요.")
+        case "stalled", "paused": return String(localized: "\(gb)GB에서 멈춰 있어요. 이어 받기를 누르면 공식 실행기에서 계속 받아요.")
         case "installing": return String(localized: "받은 \(parts)개 조각을 게임 폴더로 옮기고 있어요 · 남은 조각 \(gb)GB")
-        default: return String(localized: "\(gb)GB 받음 · \(rate)MB/s · 조각 \(parts)개 · 공식 실행기가 뒤에서 받아요")
+        default:
+            if !dlTarget.isEmpty { return String(localized: "새 버전 \(dlTarget) · \(gb)GB 받음 · \(rate)MB/s · 공식 실행기가 뒤에서 받아요") }
+            return String(localized: "\(gb)GB 받음 · \(rate)MB/s · 조각 \(parts)개 · 공식 실행기가 뒤에서 받아요")
         }
     }
     private var dlLogged = (state: "", at: Date.distantPast)
     /// Download progress goes into the log as well: on every state change, and every 30 s while it downloads.
     private func logDownload() {
         let st = dlState
-        guard ["downloading", "installing", "stalled", "done"].contains(st), !(st == "done" && dlLogged.state.isEmpty) else {
+        guard ["downloading", "installing", "stalled", "paused", "done"].contains(st), !(st == "done" && dlLogged.state.isEmpty) else {
             dlLogged.state = st; return
         }
         // 상태가 바뀔 때마다, 받는 중에는 30초마다 한 줄
@@ -1231,7 +1238,7 @@ struct ContentView: View {
     static let artTop: CGFloat = 8
     static let barHeight: CGFloat = 124   // 아래 막대 (빈 줄 없이 낮게; 그만큼 그림 아래쪽 빈 부분이 잘려요)
 
-    enum Primary { case loading, missing, busy, setup, install, download, downloading, play, running }
+    enum Primary { case loading, missing, busy, setup, install, download, downloading, resume, play, running }
     var primary: Primary {
         if !r.loaded { return .loading }
         if r.homeMissing { return .missing }
@@ -1239,6 +1246,7 @@ struct ContentView: View {
         if !r.wineReady { return .setup }
         if !r.hasGame { return .install }
         if r.gameRunning { return .running }
+        if r.dlResumable { return .resume }
         if r.downloading { return .downloading }
         if r.game.isEmpty { return .download }
         return .play
@@ -1569,7 +1577,7 @@ struct ContentView: View {
     /// 왼쪽 카드: 평소에는 준비 상태 네 줄, 작업 중에는 단계와 진행 막대
     var statusCard: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if !r.busy && r.downloading {
+            if !r.busy && (r.downloading || r.dlResumable) {
                 HStack { Text(verbatim: downloadTitle).font(.system(size: 13, weight: .bold)).lineLimit(1); Spacer(); showLogLink }
                 ProgressView().progressViewStyle(.linear).tint(.white)
                 Text(verbatim: downloadDetail)
@@ -1622,8 +1630,8 @@ struct ContentView: View {
     var downloadTitle: String {
         switch r.dlState {
         case "installing": String(localized: "게임 파일을 푸는 중")
-        case "stalled": String(localized: "받기가 멈췄어요")
-        default: String(localized: "게임 받는 중")
+        case "stalled", "paused": String(localized: "받기가 멈췄어요")
+        default: r.dlTarget.isEmpty ? String(localized: "게임 받는 중") : String(localized: "새 버전 받는 중")
         }
     }
     var downloadDetail: String { r.downloadDetail }
@@ -1676,7 +1684,7 @@ struct ContentView: View {
             ? String(localized: "공식 사이트에서 설치 파일을 받아 공식 실행기를 설치하고, 이어서 게임(약 42GB)을 받아요")
             : String(localized: "받아 둔 실버 팰리스 설치 파일(.exe)") + ": " + short(r.installer)
         case .download: return String(localized: "공식 실행기가 창 없이 뒤에서 받아요 (약 42GB). 진행은 여기에 보여요.")
-        case .downloading: return downloadDetail
+        case .downloading, .resume: return downloadDetail
         case .play, .running:
             return r.game.isEmpty
                 ? String(localized: "공식 실행기에서 게임을 받아요 · 런처 v\(r.appVersion)")
@@ -1692,18 +1700,19 @@ struct ContentView: View {
         case .setup: String(localized: "준비 시작")
         case .install: r.installer.isEmpty ? String(localized: "다운로드") : String(localized: "게임 설치")
         case .download: String(localized: "게임 받기")
-        case .downloading: r.dlState == "installing" ? String(localized: "설치 중…")
-            : (r.dlState == "stalled" ? String(localized: "받기 멈춤") : String(localized: "받는 중 \(r.dl["gb"] ?? "0")GB"))
+        case .downloading: r.dlState == "installing" ? String(localized: "설치 중…") : String(localized: "받는 중 \(r.dl["gb"] ?? "0")GB")
+        case .resume: String(localized: "이어 받기")
         case .play: String(localized: "게임시작")
         case .running: String(localized: "게임 실행 중")
         }
     }
-    var primaryEnabled: Bool { [.setup, .install, .download, .play].contains(primary) }
+    var primaryEnabled: Bool { [.setup, .install, .download, .resume, .play].contains(primary) }
     func primaryAction() {
         switch primary {
         case .setup: r.run(["setup"])
         case .install: r.getGame { askExe = true }
         case .download: r.gameUpdate()
+        case .resume: r.resumeDownload()
         case .play: r.play()
         default: break
         }

@@ -54,7 +54,6 @@
 "게임 파일을 푸는 중" = "Descomprimiendo archivos del juego";
 "받기가 멈췄어요" = "La descarga se detuvo";
 "게임 받는 중" = "Descargando el juego";
-"%@GB에서 2분 넘게 그대로예요. ‘실행기 보기’로 공식 실행기를 확인해 주세요." = "Lleva más de 2 minutos en %@ GB. Usa «Mostrar lanzador» para revisar el lanzador oficial.";
 "받은 %@개 조각을 게임 폴더로 옮기고 있어요 · 남은 조각 %@GB" = "Moviendo %1$@ partes descargadas a la carpeta del juego · quedan %2$@ GB";
 "%@GB 받음 · %@MB/s · 조각 %@개 · 공식 실행기가 뒤에서 받아요" = "%1$@ GB descargados · %2$@ MB/s · %3$@ partes · el lanzador oficial descarga en segundo plano";
 "커널 안티치트" = "Antitrampas de kernel";
@@ -70,7 +69,6 @@
 "게임 설치" = "Instalar juego";
 "게임 받기" = "Descargar juego";
 "설치 중…" = "Instalando…";
-"받기 멈춤" = "Descarga detenida";
 "받는 중 %@GB" = "Descargando %@ GB";
 "게임시작" = "Jugar";
 "로그 폴더" = "Carpeta de registros";
@@ -488,8 +486,6 @@
 "미리 켜 두고 쉬는 중이에요" = "Preiniciado y en reposo";
 "숨어서 켜져 있어요" = "Abierto en segundo plano";
 "꺼져 있어요" = "Apagado";
-"받기가 멈춘 것 같아요. 실행기 보기로 확인해 주세요." = "La descarga parece atascada. Revísala con Mostrar lanzador.";
-"받다 만 업데이트가 있어요. 게임시작을 누르면 이어 받아요." = "Hay una actualización a medio descargar. Pulsa Jugar para continuarla.";
 "받는 중이에요" = "Descargando";
 "설치하는 중이에요" = "Instalando";
 "받을 게 없어요" = "Nada que descargar";
@@ -524,3 +520,13 @@
 "숨기기" = "Ocultar";
 "게임 창이 다른 데스크톱이나 전체 화면에 있거나 Dock에 내려가 있어요 · 메모리 %@ · CPU %@" = "La ventana del juego está en otro escritorio, a pantalla completa o minimizada en el Dock · memoria %@ · CPU %@";
 "게임 창이 화면에 있어요 · 메모리 %@ · CPU %@" = "La ventana del juego está en pantalla · memoria %@ · CPU %@";
+"받다 멈춘 업데이트가 있어요. 이어 받기를 누르면 공식 실행기에서 계속 받아요." = "Una descarga se detuvo a medias. Pulsa Reanudar para continuarla en el lanzador oficial.";
+"이어 받기" = "Reanudar";
+"%@GB에서 멈춰 있어요. 이어 받기를 누르면 공식 실행기에서 계속 받아요." = "Detenida en %@ GB. Pulsa Reanudar para continuar en el lanzador oficial.";
+"새 버전 %@ · %@GB 받음 · %@MB/s · 공식 실행기가 뒤에서 받아요" = "Nueva versión %@ · %@ GB descargados · %@ MB/s · el lanzador oficial descarga en segundo plano";
+"새 버전 받는 중" = "Descargando nueva versión";
+"게임을 켜 둔 동안에는 이어 받을 수 없어요." = "No se puede reanudar con el juego abierto.";
+"이어 받을 게 없어요." = "No hay nada que reanudar.";
+"공식 실행기에서 이어 받는 중" = "Reanudando en el lanzador oficial";
+"실행기 도우미(spwin.exe)가 없어요." = "Falta el asistente del lanzador (spwin.exe).";
+"이어 받지 못했어요. ‘실행기 보기’로 공식 실행기에서 계속 다운로드를 눌러 주세요." = "No se pudo reanudar. Abre el lanzador oficial con Mostrar lanzador y pulsa Continuar descarga.";

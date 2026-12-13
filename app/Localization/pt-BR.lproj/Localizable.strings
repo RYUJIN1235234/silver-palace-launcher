@@ -54,7 +54,6 @@
 "게임 파일을 푸는 중" = "Descompactando arquivos do jogo";
 "받기가 멈췄어요" = "Download parado";
 "게임 받는 중" = "Baixando o jogo";
-"%@GB에서 2분 넘게 그대로예요. ‘실행기 보기’로 공식 실행기를 확인해 주세요." = "Parado em %@ GB há mais de 2 minutos. Use “Mostrar launcher” para verificar o launcher oficial.";
 "받은 %@개 조각을 게임 폴더로 옮기고 있어요 · 남은 조각 %@GB" = "Movendo %1$@ partes baixadas para a pasta do jogo · restam %2$@ GB";
 "%@GB 받음 · %@MB/s · 조각 %@개 · 공식 실행기가 뒤에서 받아요" = "%1$@ GB baixados · %2$@ MB/s · %3$@ partes · o launcher oficial baixa em segundo plano";
 "커널 안티치트" = "Anticheat de kernel";
@@ -70,7 +69,6 @@
 "게임 설치" = "Instalar jogo";
 "게임 받기" = "Baixar jogo";
 "설치 중…" = "Instalando…";
-"받기 멈춤" = "Download parado";
 "받는 중 %@GB" = "Baixando %@ GB";
 "게임시작" = "Jogar";
 "로그 폴더" = "Pasta de registros";
@@ -488,8 +486,6 @@
 "미리 켜 두고 쉬는 중이에요" = "Pré-iniciado e em espera";
 "숨어서 켜져 있어요" = "Aberto em segundo plano";
 "꺼져 있어요" = "Desligado";
-"받기가 멈춘 것 같아요. 실행기 보기로 확인해 주세요." = "O download parece travado. Confira em Mostrar launcher.";
-"받다 만 업데이트가 있어요. 게임시작을 누르면 이어 받아요." = "Há uma atualização baixada pela metade. Clique em Jogar para continuar.";
 "받는 중이에요" = "Baixando";
 "설치하는 중이에요" = "Instalando";
 "받을 게 없어요" = "Nada para baixar";
@@ -524,3 +520,13 @@
 "숨기기" = "Ocultar";
 "게임 창이 다른 데스크톱이나 전체 화면에 있거나 Dock에 내려가 있어요 · 메모리 %@ · CPU %@" = "A janela do jogo está em outra mesa, em tela cheia ou minimizada no Dock · memória %@ · CPU %@";
 "게임 창이 화면에 있어요 · 메모리 %@ · CPU %@" = "A janela do jogo está na tela · memória %@ · CPU %@";
+"받다 멈춘 업데이트가 있어요. 이어 받기를 누르면 공식 실행기에서 계속 받아요." = "Um download parou no meio. Clique em Retomar para continuar no launcher oficial.";
+"이어 받기" = "Retomar";
+"%@GB에서 멈춰 있어요. 이어 받기를 누르면 공식 실행기에서 계속 받아요." = "Parado em %@ GB. Clique em Retomar para continuar no launcher oficial.";
+"새 버전 %@ · %@GB 받음 · %@MB/s · 공식 실행기가 뒤에서 받아요" = "Nova versão %@ · %@ GB baixados · %@ MB/s · o launcher oficial baixa em segundo plano";
+"새 버전 받는 중" = "Baixando nova versão";
+"게임을 켜 둔 동안에는 이어 받을 수 없어요." = "Não dá para retomar com o jogo aberto.";
+"이어 받을 게 없어요." = "Nada para retomar.";
+"공식 실행기에서 이어 받는 중" = "Retomando no launcher oficial";
+"실행기 도우미(spwin.exe)가 없어요." = "O auxiliar do launcher (spwin.exe) não foi encontrado.";
+"이어 받지 못했어요. ‘실행기 보기’로 공식 실행기에서 계속 다운로드를 눌러 주세요." = "Não foi possível retomar. Abra o launcher oficial com Mostrar launcher e clique em Continuar download.";
