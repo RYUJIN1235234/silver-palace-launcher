@@ -1502,7 +1502,8 @@ HANG_CHECKS=10      # 3초마다 재서 이만큼 이어지면 멈춘 걸로 봐
 HANG_QUIT_AFTER=60  # 자동 종료를 켜 두면 멈춘 뒤 이만큼(초) 더 기다렸다가 꺼요
 MEM_GUARD_PCT=70    # 게임 창이 한 번도 안 뜬 채 Wine 프로세스 모두의 메모리가 맥 메모리의 이만큼(%)을 넘으면 꺼요
 MEM_GUARD_CRIT=40   # macOS 메모리 압박이 '위험'(4)이면 이만큼(%)에서 꺼요
-MEM_GUARD_EVERY=5   # 창이 뜨기 전에는 이만큼(초)마다 재요 (설정 mem_guard=0이면 재지 않아요)
+MEM_GUARD_EVERY=5   # 창이 뜨기 전에는 이만큼(초)마다 재요
+MEM_RECORD_SECS=600 # 설정 mem_guard=0이면 아무것도 멈추지 않고 이만큼(초) 동안 적기만 해요 (문제 보고에 실려요)
 
 # macOS 게임 모드: 전체 화면 게임이면 macOS가 알아서 켜지만, Wine 게임은 못 알아볼 때가 많아요.
 # Xcode에 든 gamepolicyctl로 게임하는 동안만 강제로 켜고, 끝나면 자동으로 돌려놔요.
@@ -1652,22 +1653,22 @@ game_pids_wine() { # <wine_pids_lsof가 찍은 pid들>
 MEM_AWK='function mb(v,   u, n) { gsub(/[+-]/, "", v); u = substr(v, length(v)); n = v + 0
   if (u == "K") n /= 1024; else if (u == "G") n *= 1024; else if (u == "T") n *= 1048576; else if (u == "B") n /= 1048576
   return n }'
-# "<Wine 전체 MB> <게임 MB> <프로세스 수>"를 찍어요. top 한 번으로 재고, top이 답하지 않으면 RSS 합으로 대신해요 (적게 잡혀요).
+# "<Wine 전체 MB> <게임 MB> <프로세스 수> <게임 스레드 수>"를 찍어요 (스레드 수는 게임 프로세스 가운데 가장 큰 값, 모르면 0). top 한 번으로 재고, top이 답하지 않으면 RSS 합으로 대신해요 (적게 잡혀요).
 wine_mem_sample() { # [pid …]
   local pids="$*" args=() p gp out=""
   for p in $pids; do args+=(-pid "$p"); done
-  [ ${#args[@]} -gt 0 ] || { echo "0 0 0"; return 0; }
+  [ ${#args[@]} -gt 0 ] || { echo "0 0 0 0"; return 0; }
   gp=" $(pgrep -f "$GAME_PAT" 2>/dev/null | tr '\n' ' ' || true)"
-  out="$(timed 10 top -l 1 "${args[@]}" -stats pid,mem 2>/dev/null | awk -v gp="$gp" "$MEM_AWK"'
-    f && NF >= 2 { m = mb($2); t += m; c++; if (index(gp, " " $1 " ")) g += m }
+  out="$(timed 10 top -l 1 "${args[@]}" -stats pid,mem,threads 2>/dev/null | awk -v gp="$gp" "$MEM_AWK"'
+    f && NF >= 2 { m = mb($2); t += m; c++; if (index(gp, " " $1 " ")) { g += m; if ($3 + 0 > th) th = $3 + 0 } }
     $1 == "PID" { f = 1 }
-    END { if (c) printf "%d %d %d\n", t, g, c }' || true)"
+    END { if (c) printf "%d %d %d %d\n", t, g, c, th }' || true)"
   if [ -z "$out" ]; then
     # shellcheck disable=SC2086
     out="$(ps -o pid=,rss= -p "$(echo $pids | tr ' ' ',')" 2>/dev/null | awk -v gp="$gp" '
-      { m = $2 / 1024; t += m; c++; if (index(gp, " " $1 " ")) g += m } END { if (c) printf "%d %d %d\n", t, g, c }' || true)"
+      { m = $2 / 1024; t += m; c++; if (index(gp, " " $1 " ")) g += m } END { if (c) printf "%d %d %d 0\n", t, g, c }' || true)"
   fi
-  echo "${out:-0 0 0}"
+  echo "${out:-0 0 0 0}"
 }
 # 프로세스마다 한 줄 (보고서와 ./silverctl.sh memory용): pid, 메모리(MEM), 그 가운데 압축된 몫(CMPRS)과 비울 수 있는 몫(PURG),
 # 쓴 CPU 시간, 스레드 수, 페이지 폴트, 이름. MEM이 ps의 RSS + CMPRS보다 훨씬 크면 그 차이는 그래픽(Metal) 메모리예요.
@@ -1739,7 +1740,7 @@ mem_mark() { # <Wine 전체 MB> <게임 MB> <압박 단계> <Wine pid들>
       echo "Game process: pid $gp, $(ps -o %cpu=,time=,rss=,etime= -p "$gp" 2>/dev/null | awk '{ printf "%s%% CPU now, %s CPU time, RSS %d MB, up %s", $1, $2, $3 / 1024, $4 }' || true)"
     fi
     if [ -s "$MEM_SERIES" ]; then
-      echo; echo "--- Samples before the quit: time, all Wine MB, game MB, processes, pressure, game CPU time"
+      echo; echo "--- Samples before the quit: time, all Wine MB, game MB, processes, pressure, game CPU time, game threads"
       tail -n 40 "$MEM_SERIES"
     fi
   } 2>/dev/null | redact > "$f"
@@ -1769,13 +1770,14 @@ mem_guard_quit() { # <Wine 전체 MB> <게임 MB> <압박 단계> <Wine pid들> 
 #   3. 게임 창이 있으면 (이번 판에 본 적이 있거나 지금 있으면) 다시 돌게 놓아주고, 이 판에서는 더 재지 않아요.
 #      창이 있는 게임은 메모리를 많이 써도 끄지 않아요.
 #   4. 창이 없으면 꺼요 (mem_guard_quit).
-mem_guard_check() { # <게임 pid (CPU 시간을 적을 프로세스)>
-  local lw pids mb gmb np lvl gp p tag
+mem_guard_check() { # <게임 pid (CPU 시간을 적을 프로세스)> [record: 적기만 하고 아무것도 멈추지 않아요]
+  local lw pids mb gmb np th lvl gp p tag
   lw="$(wine_pids_lsof)"; gp="$(game_pids_wine "$lw")"; pids="$(wine_pids_all "$lw" "$gp")"
   for tag in "" " (checked again)"; do
     # shellcheck disable=SC2086
-    read -r mb gmb np <<< "$(wine_mem_sample $pids)"; lvl="$(mem_pressure)"
-    echo "$(date +%H:%M:%S) $mb $gmb $np $lvl $(game_cpu_time "${1:-}")$tag" >> "$MEM_SERIES"
+    read -r mb gmb np th <<< "$(wine_mem_sample $pids)"; lvl="$(mem_pressure)"
+    echo "$(date +%H:%M:%S) $mb $gmb $np $lvl $(game_cpu_time "${1:-}") ${th:-0}$tag" >> "$MEM_SERIES"
+    [ "${2:-}" != record ] || return 1
     mem_guard_over "$mb" "$lvl" || return 1
   done
   for p in $gp; do kill -STOP "$p" 2>/dev/null || true; done
@@ -1790,11 +1792,11 @@ mem_guard_check() { # <게임 pid (CPU 시간을 적을 프로세스)>
 }
 # 메모리 지킴이가 보는 값을 그대로 찍어요 (아무것도 바꾸거나 끄지 않아요). --short면 프로세스 표는 빼요.
 cmd_memory() { # [--short]
-  local pids srv mac lvl mb gmb np
+  local pids srv mac lvl mb gmb np th
   mac="$(mac_memory_mb)"; lvl="$(mem_pressure)"; srv="$(wine_server_dir || true)"
   pids="$(wine_pids_all)"
   # shellcheck disable=SC2086
-  read -r mb gmb np <<< "$(wine_mem_sample $pids)"
+  read -r mb gmb np th <<< "$(wine_mem_sample $pids)"
   echo "guard=$(setting mem_guard)"
   echo "mac_mb=$mac"
   echo "limit_mb=$((mac * MEM_GUARD_PCT / 100))"
@@ -1809,7 +1811,7 @@ cmd_memory() { # [--short]
   if [ "${1:-}" != --short ]; then wine_mem_table "$pids"; fi
 }
 cmd_play_watch() {
-  local i now start="" seen="" hb=0 pid cpu lg t quiet low=0 hung=0 hung_at=0 fp bg=0 want armed mc=0 wc=0 wp=""
+  local i now start="" seen="" hb=0 pid cpu lg t quiet low=0 hung=0 hung_at=0 fp bg=0 want armed mc=0 wc=0 wp="" w0
   mkdir -p "$PLAY_DIR"
   if watch_alive && [ "$(cat "$WATCH_PID")" != "$$" ]; then return 0; fi
   echo $$ > "$WATCH_PID"
@@ -1821,7 +1823,9 @@ cmd_play_watch() {
   [[ "$start" =~ ^[0-9]+$ ]] || start=$now
   echo "$start $now" > "$PLAY_OPEN"; hb=$now
   rm -f "$HUNG_FLAG"
-  armed="$(setting mem_guard)"; : > "$MEM_SERIES"
+  # armed: 1 지켜봐요, 2 적기만 해요 (지킴이를 끈 경우), 0 물러났어요
+  armed=1; [ "$(setting mem_guard)" = 1 ] || armed=2
+  : > "$MEM_SERIES"; w0="$(date +%s)"
   if [ "$(setting game_mode_force)" = 1 ]; then game_mode_force_begin; fi
   while game_up; do
     sleep 3
@@ -1837,11 +1841,13 @@ cmd_play_watch() {
     pid="$(game_pid)"; [ -n "$pid" ] || continue
     # 메모리 지킴이: 이번 판에서 게임 창을 볼 때까지만 재요 (mem_guard_check). 게임시작이 기다리다 놓친 창(5분 넘게
     # 걸린 첫 실행, 공식 실행기 창에서 직접 켠 게임)은 30초마다 뒤에서 찾아봐요. 찾으면 표시를 남기고 지킴이는 물러나요.
-    if [ "$armed" = 1 ] && [ -f "$GAMEWIN_FLAG" ]; then armed=0; fi
-    if [ "$armed" = 1 ]; then
+    if [ "$armed" != 0 ] && [ -f "$GAMEWIN_FLAG" ]; then armed=0; fi
+    if [ "$armed" = 2 ] && [ $((now - w0)) -ge $MEM_RECORD_SECS ]; then armed=0; fi
+    if [ "$armed" != 0 ]; then
       if [ $((now - mc)) -ge $MEM_GUARD_EVERY ]; then
         mc=$now
-        if mem_guard_check "$pid"; then break; fi
+        if [ "$armed" = 2 ]; then mem_guard_check "$pid" record || true
+        elif mem_guard_check "$pid"; then break; fi
       fi
       if [ $((now - wc)) -ge 30 ] && ! play_starting && { [ -z "$wp" ] || ! kill -0 "$wp" 2>/dev/null; }; then
         wc=$now; ( if gamewin_now; then : > "$GAMEWIN_FLAG"; fi ) & wp=$!
@@ -1934,16 +1940,23 @@ report_short() { # <메모리 보고서 파일> <그 시각 epoch> <그래픽 �
   local mq="$1" t="${2:-0}" gfx="$3" dg="$4" gl="$5" dl="$6"
   echo; echo "### Short view (a long report is cut in the GitHub link; everything is repeated in full below)"
   echo '```'
+  local src=""
   if [ -n "$mq" ] && [ -f "$mq" ] && [ $(( $(date +%s) - t )) -lt 86400 ]; then
+    src="$mq"
     sed -n '2p' "$mq"
     grep -m1 '^Game process:' "$mq" || true
     awk -v gp="$(awk '/^Game process: pid/ { print $4 + 0; exit }' "$mq")" '$1 == "PID" { print; next } gp && $1 == gp && /[0-9][BKMGT][+-]? / { print; exit }' "$mq" || true
-    # 재어 둔 값은 여덟 개까지만 고르게 뽑아 한 줄로 (분:초 전체/게임 MB), 게임 CPU 시간은 처음과 끝만
-    awk '/^[0-9][0-9]:[0-9][0-9]:[0-9][0-9] [0-9]+ [0-9]+ / { a[++n] = substr($1, 4) " " $2 "/" $3; c[n] = $6 }
+  elif [ -s "$MEM_SERIES" ]; then
+    src="$MEM_SERIES"; echo "Memory before the game window, last game start (memory guard: $(setting mem_guard))"
+  fi
+  if [ -n "$src" ]; then
+    # 재어 둔 값은 여덟 개까지만 고르게 뽑아 한 줄로 (분:초 전체/게임 MB), 게임 CPU 시간과 스레드 수는 처음과 끝만
+    awk '/^[0-9][0-9]:[0-9][0-9]:[0-9][0-9] [0-9]+ [0-9]+ / { a[++n] = substr($1, 4) " " $2 "/" $3; c[n] = $6; h[n] = $7 }
       END { if (!n) exit; printf "Samples (min:sec all/game MB): "; m = n < 8 ? n : 8
         for (i = 1; i <= m; i++) { j = m == 1 ? 1 : int(1 + (i - 1) * (n - 1) / (m - 1) + 0.5); printf "%s%s", a[j], i < m ? ", " : "" }
         for (i = 1; i <= n; i++) if (c[i] ~ /^[0-9]/) { printf "; game CPU time %s -> %s", c[i], c[n]; break }
-        printf "\n" }' "$mq" || true
+        for (i = 1; i <= n; i++) if (h[i] ~ /^[1-9]/) { printf "; game threads %s -> %s", h[i], h[n]; break }
+        printf "\n" }' "$src" || true
   fi
   if [ -n "$gfx" ] && [ -f "$gfx" ]; then
     echo "Graphics check-up: $(grep -c '^ZERO' "$gfx" || true) ZERO lines, $(tail -n 1 "$gfx")"
@@ -2010,7 +2023,7 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
     report_short "$mq" "$mqe" "$gfx" "$dg" "$gl" "$dl"
     report_tail "Hang report" "$hung" 30
     report_tail "Memory guard report" "$mq" 120
-    if [ -s "$MEM_SERIES" ]; then report_tail "Memory before the game window, last game start (time, all Wine MB, game MB, processes, pressure)" "$MEM_SERIES" 30; fi
+    if [ -s "$MEM_SERIES" ]; then report_tail "Memory before the game window, last game start (time, all Wine MB, game MB, processes, pressure, game CPU time, game threads)" "$MEM_SERIES" 30; fi
     report_tail "Launcher play log" "$(newest "$LOG_DIR"/play-*.log)" 30
     report_tail "Official launcher log" "$ll" 20
     # 실버 와인이 스스로 남기는 줄 (silver-dxmt-vram: 그래픽 메모리 값, silver-tzpoll: …). 게임은 공식 실행기의 자식이라
