@@ -824,7 +824,10 @@ cmd_download_status() {
       state=downloading; changed=$now
       [ "$now" -gt "$last" ] && rate=$(( (bytes - lastb) / (now - last) / 1048576 ))
     elif [ "$last" -gt 0 ] && [ "$bytes" -lt "$lastb" ]; then state=installing; changed=$now
-    elif [ $(( now - ${changed:-0} )) -gt 30 ]; then   # 30초 넘게 그대로면 멈춘 거예요 (일시정지, 실행기 끔, 네트워크)
+    elif [ "$last" -eq 0 ]; then state=downloading   # 첫 표본: 아직 비교할 게 없어요
+    # 그대로인 채로 실행기가 꺼져 있으면 30초, 떠 있으면 90초(푸는 중이나 잠깐 쉬는 틈일 수 있어요) 넘으면 멈춘 거예요
+    elif ! launcher_up && [ $(( now - ${changed:-0} )) -gt 30 ]; then state=paused
+    elif [ $(( now - ${changed:-0} )) -gt 90 ]; then
       if launcher_up; then state=stalled; else state=paused; fi
     else state=downloading; fi
     [ "${changed:-0}" -gt 0 ] || changed=$now
@@ -842,30 +845,40 @@ cmd_download_status() {
   echo "window=$([ -f "$SHOW_FLAG" ] && echo shown || echo hidden)"
   echo "game_dir=$dir"
   # 새 버전 패치(사전 다운로드 포함)는 Downloading/<지금 버전>_<새 버전>/ 에 큰 임시 파일로 받아요
-  echo "target=$(ls -1d "$dl"/*_* 2>/dev/null | head -1 | sed 's|.*_||')"
+  local t; t="$(ls -1d "$dl"/*_*/ 2>/dev/null | head -1 || true)"; t="${t%/}"; t="${t##*/}"
+  echo "target=${t:+${t#*_}}"
   [ -f "$DL_RESULT" ] && echo "last_result=$(cat "$DL_RESULT")"
   return 0
 }
 # 이어 받기: 받다 멈춘(일시정지했거나 중간에 끈) 받기를 공식 실행기의 ‘계속 다운로드’ 단추로 다시 시작해요. 게임시작처럼
-# 숨긴 실행기가 자기 단추를 누르게 하고(같은 자리), 받는 폴더가 커지는 순간 그만 눌러요 (spwin은 받다 만 폴더가
-# 있으면 10초 간격으로만 눌러요). 실은 받고 있었는데 멈춘 것처럼 보여서 한 번 눌러 일시정지가 되어도, 다음 누름에서
-# 다시 받기 시작하면 그때 멈춰서 받는 상태로 끝나요.
+# 숨긴 실행기가 자기 단추를 누르게 해요(같은 자리). 그 단추는 누를 때마다 받기와 일시정지가 바뀌어서, 누르기 전에
+# 4초 동안 받는 폴더가 그대로인지 보고(커지거나 줄면 이미 받거나 푸는 중이라 누르지 않아요), 딱 한 번만 누른 뒤
+# 폴더가 다시 커지는지 10초 동안 확인해요.
+dl_kb() { du -sk "$1" 2>/dev/null | awk '{print $1 + 0}'; }
 cmd_download_resume() {
-  local res="" line e dl secs=15
+  local e dl b0 b1 i
   need_prefix
   game_up && die "게임을 켜 둔 동안에는 이어 받을 수 없어요."
   dl="$(game_dir)/Downloading"
   [ -d "$dl" ] || die "이어 받을 게 없어요."
-  rm -f "$SHOW_FLAG"
-  # 꺼져 있으면 창 없이 켜요 (창이 뜰 때까지 기다리는 시간을 더 줘요)
-  if launcher_up; then launcher_resume; keeper_ensure; else game_update_start 0 >/dev/null; secs=45; fi
-  say "공식 실행기에서 이어 받는 중"
   e="$(spwin_exe)" || die "실행기 도우미(spwin.exe)가 없어요."
-  while IFS= read -r line; do
-    line="${line%$'\r'}"
-    case "$line" in result=*) res="${line#result=}" ;; esac
-  done < <(w "$e" /start "${START_AT[@]}" "${DIALOG_OK_AT[@]}" "$secs" "$(winpath "$dl")" 2>/dev/null)
-  if [ "$res" = download ] || launcher_downloading; then echo "download_resume=ok"; return 0; fi
+  say "공식 실행기에서 이어 받는 중"
+  rm -f "$SHOW_FLAG"
+  if launcher_up; then
+    launcher_resume; keeper_ensure
+  else
+    # 꺼져 있으면 창 없이 켜고 본 창이 뜰 때까지 기다려요
+    game_update_start 0 >/dev/null
+    spwin /wait 45 >/dev/null 2>&1 || die "공식 실행기 창이 뜨지 않았어요. ‘실행기 보기’로 실행기를 확인해 주세요."
+  fi
+  b0="$(dl_kb "$dl")"; sleep 4; b1="$(dl_kb "$dl")"
+  if [ "$b1" != "$b0" ]; then echo "download_resume=already"; return 0; fi
+  # 한 번만 눌러요: 창이 있으면 곧바로 누르고, 다음 누름(10초 뒤) 전에 끝나게 8초만 줘요
+  SPWIN_SHOW_FLAG="$(winpath "$SHOW_FLAG")" w "$e" /start "${START_AT[@]}" "${DIALOG_OK_AT[@]}" 8 "$(winpath "$dl")" >/dev/null 2>&1 || true
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    sleep 1
+    [ "$(dl_kb "$dl")" -gt "$b1" ] && { echo "download_resume=ok"; return 0; }
+  done
   die "이어 받지 못했어요. ‘실행기 보기’로 공식 실행기에서 계속 다운로드를 눌러 주세요."
 }
 cmd_launcher_window() { # show|hide|list
