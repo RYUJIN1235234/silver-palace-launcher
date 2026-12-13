@@ -512,3 +512,14 @@
 "새 버전 자동 확인" = "Automatisch nach neuen Versionen suchen";
 "새 버전을 알아서 설치" = "Neue Versionen automatisch installieren";
 "켤 때와 3시간마다 확인해요. 알아서 설치하면 런처 창을 열 때 바로 바꿔요. 게임 중이거나 다른 일을 하는 중이면 기다려요." = "Wird beim Start und alle 3 Stunden geprüft. Mit automatischer Installation wird beim Öffnen des Launcher-Fensters aktualisiert. Während das Spiel läuft oder etwas anderes passiert, wird gewartet.";
+"게임을 다 받았어요" = "Das Spiel ist heruntergeladen";
+"게임이 꺼졌어요 (%@초)" = "Das Spiel wurde beendet (%@ s)";
+"게임 창이 화면에 떴어요 (%@초)" = "Das Spielfenster ist auf dem Bildschirm (%@ s)";
+"게임 창이 다른 데스크톱이나 전체 화면에 있어요 · 메모리 %@ · CPU %@" = "Das Spielfenster ist auf einem anderen Schreibtisch oder im Vollbild · Speicher %@ · CPU %@";
+"게임은 켜져 있고 창을 준비하는 중이에요 · 메모리 %@ · CPU %@" = "Das Spiel läuft und bereitet sein Fenster vor · Speicher %@ · CPU %@";
+"Mission Control(F3)이나 Dock의 게임 아이콘으로 게임 창을 찾을 수 있어요." = "Mission Control (F3) oder das Spielsymbol im Dock führt zum Spielfenster.";
+"처음 켤 때는 그래픽 셰이더를 만드느라 몇 분 걸릴 수 있어요. 메모리나 CPU가 움직이고 있으면 조금 더 기다려 주세요." = "Der erste Start kann einige Minuten dauern, während Grafik-Shader erstellt werden. Wenn sich Speicher oder CPU noch bewegen, bitte etwas länger warten.";
+"로그 보기" = "Protokoll zeigen";
+"실시간 로그" = "Live-Protokoll";
+"전체 보기" = "Alles zeigen";
+"숨기기" = "Ausblenden";

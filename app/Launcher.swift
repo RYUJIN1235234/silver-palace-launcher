@@ -254,7 +254,12 @@ final class Runner: ObservableObject {
                 guard !quiet else { continue }
                 let parts = l.dropFirst("progress=".count).split(separator: " ", maxSplits: 1)
                 if let first = parts.first, let n = Double(first) { progress = min(max(n / 100, 0), 1) }
-                if parts.count > 1 { stageDetail = L10n.message(String(parts[1])) }
+                if parts.count > 1 {
+                    let d = L10n.message(String(parts[1]))
+                    // 단계 설명이 바뀔 때마다 로그에도 한 줄 (실시간 로그에서 어디까지 갔는지 보여요)
+                    if d != stageDetail { log += "  · " + d + "\n" }
+                    stageDetail = d
+                }
                 continue
             }
             guard !quiet else { continue }
@@ -350,6 +355,7 @@ final class Runner: ObservableObject {
         let before = dlState
         run(["download-status"], quiet: true) { out, _ in
             self.dl = Runner.parse(out)
+            self.logDownload()
             if self.dlState == "done" && (before != "done" || self.game.isEmpty) && !before.isEmpty {
                 self.run(["find-exes"], quiet: true) { _, _ in self.refresh() }
             }
@@ -474,6 +480,74 @@ final class Runner: ObservableObject {
         playAttempt(0)
     }
 
+    // MARK: 실시간 로그 (받기와 게임시작이 어디까지 갔는지)
+    /// 시각을 붙여 로그에 한 줄 더해요
+    func logLine(_ text: String) {
+        log += "[" + Date().formatted(date: .omitted, time: .standard) + "] " + text + "\n"
+    }
+    private var dlLogged = (state: "", at: Date.distantPast)
+    /// Download progress goes into the log as well: on every state change, and every 30 s while it downloads.
+    private func logDownload() {
+        let st = dlState
+        guard ["downloading", "installing", "stalled", "done"].contains(st), !(st == "done" && dlLogged.state.isEmpty) else {
+            dlLogged.state = st; return
+        }
+        guard st != dlLogged.state || (st != "done" && dlLogged.at.timeIntervalSinceNow < -30) else { return }
+        if st == "done" && dlLogged.state == "done" { return }
+        let gb = dl["gb"] ?? "0", rate = dl["rate_mb"] ?? "0", parts = dl["parts"] ?? "0"
+        switch st {
+        case "installing": logLine(String(localized: "받은 \(parts)개 조각을 게임 폴더로 옮기고 있어요 · 남은 조각 \(gb)GB"))
+        case "stalled": logLine(String(localized: "\(gb)GB에서 2분 넘게 그대로예요. ‘실행기 보기’로 공식 실행기를 확인해 주세요."))
+        case "done": logLine(String(localized: "게임을 다 받았어요"))
+        default: logLine(String(localized: "\(gb)GB 받음 · \(rate)MB/s · 조각 \(parts)개 · 공식 실행기가 뒤에서 받아요"))
+        }
+        dlLogged = (st, Date())
+    }
+
+    /// Watching the game after Game Start: some Macs report the bar reaching 100 % with no game on screen. The first
+    /// start can spend minutes building shaders (memory slowly grows), or the window can open on another Space. For up to
+    /// 10 minutes it logs every 15 s whether the window is on screen, with the game's memory and CPU, and after 60 s
+    /// without a window on screen it explains what is going on, once.
+    @Published var gameWatch = false
+    private var gameWatchTimer: Timer?
+    private func startGameWatch() {
+        gameWatchTimer?.invalidate()
+        let t0 = Date()
+        var lastLine = t0, hinted = false   // 첫 줄은 15초 뒤 (그때까지 CPU를 재 둬요)
+        gameWatch = true
+        gameWatchTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                let r = Runner.shared, secs = Int(-t0.timeIntervalSinceNow)
+                let pids = Screenshot.gamePIDs()
+                if pids.isEmpty {
+                    r.logLine(String(localized: "게임이 꺼졌어요 (\(String(secs))초)"))
+                    r.stopGameWatch(); return
+                }
+                if Screenshot.gameWindowAndOwner() != nil {
+                    r.logLine(String(localized: "게임 창이 화면에 떴어요 (\(String(secs))초)"))
+                    r.stopGameWatch(); return
+                }
+                let elsewhere = Screenshot.gameWindowAndOwner(anySpace: true) != nil
+                let use = GameUsage.of(pids)   // 5초마다 재서 CPU는 지난 5초 몫이에요
+                if lastLine.timeIntervalSinceNow < -14 {
+                    lastLine = Date()
+                    let mem = Fmt.bytes(use.memory), cpu = String(use.cpu) + "%"
+                    r.logLine(elsewhere
+                        ? String(localized: "게임 창이 다른 데스크톱이나 전체 화면에 있어요 · 메모리 \(mem) · CPU \(cpu)")
+                        : String(localized: "게임은 켜져 있고 창을 준비하는 중이에요 · 메모리 \(mem) · CPU \(cpu)"))
+                }
+                if secs >= 60 && !hinted {
+                    hinted = true
+                    r.logLine(elsewhere
+                        ? String(localized: "Mission Control(F3)이나 Dock의 게임 아이콘으로 게임 창을 찾을 수 있어요.")
+                        : String(localized: "처음 켤 때는 그래픽 셰이더를 만드느라 몇 분 걸릴 수 있어요. 메모리나 CPU가 움직이고 있으면 조금 더 기다려 주세요."))
+                }
+                if secs >= 600 { r.stopGameWatch() }
+            }
+        }
+    }
+    func stopGameWatch() { gameWatchTimer?.invalidate(); gameWatchTimer = nil; gameWatch = false }
+
     // MARK: 게임시작 자동 재시도
     static let playRetryKey = "autoPlayRetry"
     static let playRetryDelays = [5, 10, 20]   // 1, 2, 3번째 다시 시도 전에 기다리는 초
@@ -489,6 +563,7 @@ final class Runner: ObservableObject {
         warmBlocked = false
         run(["play"]) { out, ok in
             let res = Runner.parse(out)["play_result"] ?? ""
+            if ok && (res == "ok" || res == "nogamewin") { self.startGameWatch() }
             if res == "download" {
                 self.showNotice(String(localized: "업데이트를 받는 중이에요. 다 받으면 게임시작을 다시 눌러 주세요."))
                 return
@@ -1112,6 +1187,7 @@ struct ContentView: View {
     @State var settingsTab = 0      // 설정 창을 열 때 처음 보여 줄 칸
     @State var serverOpened = Date() >= ServerOpen.date
     @AppStorage(ServerOpen.alertKey) var serverAlert = false
+    @AppStorage("liveLog") var liveLog = true   // 받기·게임시작·준비 중에 메인 화면에 실시간 로그
     @AppStorage("countdownExact") var countdownExact = false   // 남은 시간을 시·분·초로 (글자를 눌러 바꿔요)
     @State var askExe = false
     @StateObject var official = OfficialArt()
@@ -1314,6 +1390,9 @@ struct ContentView: View {
                     }
                 }
             }
+            if liveLog && (r.busy || r.downloading || r.gameWatch) {
+                LiveLogPanel(r: r, showAll: { showLog = true }, hide: { liveLog = false })
+            }
             if let p = r.playRetry {
                 banner {
                     Image(systemName: "arrow.clockwise.circle.fill")
@@ -1463,13 +1542,16 @@ struct ContentView: View {
     var statusCard: some View {
         VStack(alignment: .leading, spacing: 4) {
             if !r.busy && r.downloading {
-                Text(verbatim: downloadTitle).font(.system(size: 13, weight: .bold)).lineLimit(1)
+                HStack { Text(verbatim: downloadTitle).font(.system(size: 13, weight: .bold)).lineLimit(1); Spacer(); showLogLink }
                 ProgressView().progressViewStyle(.linear).tint(.white)
                 Text(verbatim: downloadDetail)
                     .font(.system(size: 11)).foregroundStyle(.white.opacity(0.65)).lineLimit(2)
                 Spacer(minLength: 0)
             } else if r.busy {
-                Text(verbatim: r.stage.isEmpty ? String(localized: "작업 중") : r.stage).font(.system(size: 13, weight: .bold)).lineLimit(1)
+                HStack {
+                    Text(verbatim: r.stage.isEmpty ? String(localized: "작업 중") : r.stage).font(.system(size: 13, weight: .bold)).lineLimit(1)
+                    Spacer(); showLogLink
+                }
                 Group {
                     if let p = r.progress { ProgressView(value: p) } else { ProgressView() }
                 }
@@ -1495,6 +1577,12 @@ struct ContentView: View {
         .frame(width: 330, height: 106, alignment: .topLeading)
         .background(.black.opacity(0.3), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.06)))
+    }
+    /// 실시간 로그를 숨겨 두었으면 다시 켜는 작은 단추
+    @ViewBuilder var showLogLink: some View {
+        if !liveLog {
+            Button("로그 보기") { liveLog = true }.buttonStyle(.link).tint(.white.opacity(0.8)).font(.system(size: 11))
+        }
     }
     var downloadTitle: String {
         switch r.dlState {
@@ -1650,6 +1738,37 @@ struct BigButton: View {
 }
 
 // MARK: - 기록 창
+
+/// Main window, above the bottom bar: the last lines of the log while something runs (download, Game Start, setup), so
+/// it is clear where it stops. Hidden with ×, back with ‘로그 보기’ on the left card; ‘전체 보기’ opens the whole log.
+struct LiveLogPanel: View {
+    @ObservedObject var r: Runner
+    let showAll: () -> Void
+    let hide: () -> Void
+    var lines: [String] {
+        r.log.suffix(4000).split(separator: "\n").suffix(6).map(String.init)
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 12) {
+                Label("실시간 로그", systemImage: "text.alignleft").font(.system(size: 11, weight: .semibold))
+                Spacer()
+                Button("전체 보기", action: showAll).buttonStyle(.link).tint(.white.opacity(0.85)).font(.system(size: 11))
+                Button(action: hide) { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)) }
+                    .buttonStyle(.plain).foregroundStyle(.white.opacity(0.7)).help("숨기기")
+            }
+            .padding(.bottom, 2)
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
+                Text(verbatim: l).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(.white.opacity(0.82))
+                    .lineLimit(1).truncationMode(.tail)
+            }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 7)
+        .frame(maxWidth: 600, alignment: .leading)
+        .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
+        .padding(.horizontal, 16).padding(.bottom, 8)
+    }
+}
 
 struct LogSheet: View {
     @ObservedObject var r: Runner

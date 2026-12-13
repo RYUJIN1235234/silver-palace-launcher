@@ -1001,3 +1001,28 @@ struct DiagnosisSection: View {
     }
 }
 
+
+// MARK: - Game memory and CPU (live log)
+
+/// Memory and CPU of the game's processes, for the live log after Game Start. Reads them with proc_pidinfo, which
+/// needs no permission for the user's own processes. CPU is the share since the last call (100 = one core).
+@MainActor enum GameUsage {
+    private static var last: (time: UInt64, cpu: UInt64)?
+    static func of(_ pids: [pid_t]) -> (memory: Int64, cpu: Int) {
+        var mem: UInt64 = 0, ticks: UInt64 = 0
+        let size = Int32(MemoryLayout<proc_taskinfo>.size)
+        for pid in pids {
+            var info = proc_taskinfo()
+            guard proc_pidinfo(pid, PROC_PIDTASKINFO, 0, &info, size) == size else { continue }
+            mem += info.pti_resident_size
+            ticks += info.pti_total_user + info.pti_total_system   // Mach time units on Apple silicon
+        }
+        var tb = mach_timebase_info_data_t(); mach_timebase_info(&tb)
+        let cpuNs = ticks * UInt64(tb.numer) / UInt64(max(tb.denom, 1))
+        let now = DispatchTime.now().uptimeNanoseconds
+        var pct = 0
+        if let l = last, now > l.time, cpuNs >= l.cpu { pct = Int((cpuNs - l.cpu) * 100 / (now - l.time)) }
+        last = (now, cpuNs)
+        return (Int64(mem), pct)
+    }
+}
