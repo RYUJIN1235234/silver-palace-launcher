@@ -181,9 +181,9 @@ Play restarts it.)
 
 ## Wine runtime
 
-The launcher uses one Wine: Silver Wine (`silver-wine-cx26.3.0-dxmt0.80-sp7`), built only for this game from CrossOver
+The launcher uses one Wine: Silver Wine (`silver-wine-cx26.3.0-dxmt0.80-sp9`), built only for this game from CrossOver
 26.3 sources with DXMT 0.80 and the ACE patches below. It is built on a Mac with `runtime/release-wine-mac.sh` and
-published as the `wine-sp7` release (and `wine-sp7-lite` for slower Macs); the launcher checks its SHA-256 before installing it. Since sp3 a game window
+published as the `wine-sp9` release (and `wine-sp9-lite` for slower Macs); the launcher checks its SHA-256 before installing it. Since sp3 a game window
 that cannot be seen (behind other windows, or with the screen locked) draws at most 60 frames a second, as a visible
 one does on a 60 Hz display: on the title screen behind another window that saved about 0.8 CPU core.
 

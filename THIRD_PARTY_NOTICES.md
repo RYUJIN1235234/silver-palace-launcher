@@ -21,7 +21,7 @@ pinned commits, patches and checksums in `wine/SOURCES.txt`.
 | FreeType 2.13.3 | Bundled library (`libfreetype`) | FreeType License (or GPL 2.0) | [freetype-2.13.3.tar.xz](https://download.savannah.gnu.org/releases/freetype/freetype-2.13.3.tar.xz) |
 | Endfield_FineWine patches | ACE anti-cheat support, Rosetta 2 and msync fixes, ported from dw-proton | GNU GPL 3.0 | [stoicswe/Endfield_FineWine](https://github.com/stoicswe/Endfield_FineWine) |
 | Azur runtime build scripts and patches | The base build of the runtime | MIT | [SELCORE/azur-promilia-launcher](https://github.com/SELCORE/azur-promilia-launcher) |
-| Silver Wine's own edits | Hidden-window frame cap, Retina refresh fix, launcher clock throttle, DXMT timestamp fix, Dock icon fix, tpshell option | MIT (this repository) | [runtime/build-wine.sh](runtime/build-wine.sh) |
+| Silver Wine's own edits | Hidden-window frame cap, Retina refresh fix, launcher clock throttle, DXMT timestamp fix, DXMT graphics memory report for Macs with unified memory, Dock icon fix, tpshell option | MIT (this repository) | [runtime/build-wine.sh](runtime/build-wine.sh) |
 
 Because the runtime includes patches under the GPL 3.0, a Silver Wine archive as a whole is distributed under the
 **GNU GPL 3.0** (the other components' licenses allow that combination). You may copy, change and share it under that
@@ -36,6 +36,7 @@ Components that the CrossOver source tree builds into Wine keep their own licens
 License texts: [GPL 3.0](https://www.gnu.org/licenses/gpl-3.0.txt), [LGPL 2.1](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt),
 [LGPL 3.0](https://www.gnu.org/licenses/lgpl-3.0.txt), [FreeType License](https://gitlab.freedesktop.org/freetype/freetype/-/blob/master/docs/FTL.TXT),
 [Apache 2.0 with LLVM exception](https://llvm.org/LICENSE.txt), [DXMT 0.80 (MIT)](https://github.com/3Shain/dxmt/blob/v0.80/LICENSE).
+Since sp9 every Silver Wine archive also carries these license texts in `wine/share/licenses/`.
 
 ## Not included
 
