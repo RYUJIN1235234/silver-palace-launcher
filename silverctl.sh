@@ -1127,6 +1127,7 @@ cmd_status() {
   echo "play_open=$(awk '{print $1; exit}' "$PLAY_OPEN" 2>/dev/null || true)"
   echo "game_hung=$([ -f "$HUNG_FLAG" ] && echo 1 || echo 0)"
   echo "auto_quit_at=$(cat "$AUTOQUIT_FLAG" 2>/dev/null || echo 0)"
+  echo "mem_quit=$(cut -d' ' -f1-2 "$MEMQUIT_FLAG" 2>/dev/null || true)"   # "<때> <MB>"
   echo "game_mode_forced=$([ -f "$GM_FORCED" ] && echo 1 || echo 0)"
   cmd_playtime | grep -E '^playtime_(total|today)='
 }
@@ -1397,17 +1398,20 @@ power_preset() {
 #   playtime/open          지금 판 "<시작> <마지막으로 본 때>" (감시꾼이 죽으면 이 값으로 닫아요)
 #   playtime/hung          게임이 멈춘 것 같을 때 "<때> <보고서 파일>"
 #   playtime/auto-quit     멈춘 게임을 자동으로 끈 마지막 때
+#   playtime/mem-quit      창 없이 메모리가 너무 커진 게임을 끈 마지막 때 "<때> <MB> <보고서 파일>"
 PLAY_DIR="$APP_HOME/playtime"
 PLAY_LOG="$PLAY_DIR/sessions.log"
 PLAY_OPEN="$PLAY_DIR/open"
 HUNG_FLAG="$PLAY_DIR/hung"
 AUTOQUIT_FLAG="$PLAY_DIR/auto-quit"
+MEMQUIT_FLAG="$PLAY_DIR/mem-quit"
 WATCH_PID="$PLAY_DIR/watch.pid"
 GM_FORCED="$PLAY_DIR/game-mode-forced"
 HANG_CPU=2          # 게임 프로세스 CPU가 이보다 낮고 (코어 하나 기준 %)
 HANG_QUIET=30       # 게임 로그가 이만큼(초) 조용한 채로
 HANG_CHECKS=10      # 3초마다 재서 이만큼 이어지면 멈춘 걸로 봐요 (게임 창이 맨 앞일 때만 세요)
 HANG_QUIT_AFTER=60  # 자동 종료를 켜 두면 멈춘 뒤 이만큼(초) 더 기다렸다가 꺼요
+MEM_GUARD_PCT=70    # 게임 창이 한 번도 안 뜬 채 게임 메모리가 맥 메모리의 이만큼(%)을 넘으면 꺼요 (늘 켜져 있어요)
 
 # macOS 게임 모드: 전체 화면 게임이면 macOS가 알아서 켜지만, Wine 게임은 못 알아볼 때가 많아요.
 # Xcode에 든 gamepolicyctl로 게임하는 동안만 강제로 켜고, 끝나면 자동으로 돌려놔요.
@@ -1491,8 +1495,37 @@ hang_mark() { # <pid> <cpu> <게임 로그>
   } 2>/dev/null | redact > "$f"
   echo "$(date +%s) $f" > "$HUNG_FLAG"
 }
+# 게임 메모리 (MB): Activity Monitor의 '메모리'와 같은 값(압축되거나 스왑으로 나간 몫까지)이라 top으로 재요. 못 재면 RSS.
+game_footprint_mb() { # <pid>
+  local mb
+  mb="$(top -l 1 -pid "$1" -stats mem 2>/dev/null | awk '{ v = $1 } END {
+    gsub(/[+-]/, "", v); u = substr(v, length(v)); n = v + 0
+    if (u == "K") n /= 1024; else if (u == "G") n *= 1024; else if (u == "B") n /= 1048576
+    if (n > 0) printf "%d\n", n }' || true)"
+  [ -n "$mb" ] || mb="$(ps -o rss= -p "$1" 2>/dev/null | awk '{ printf "%d\n", $1 / 1024 }' || true)"
+  echo "${mb:-0}"
+}
+mac_memory_mb() { echo $(( $(sysctl -n hw.memsize 2>/dev/null || echo 17179869184) / 1048576 )); }
+# 창 없이 메모리가 너무 커진 게임을 끄기 전에 원인을 찾을 단서를 남겨요 (이슈 #5): 설정, 메모리 압박, 게임이 올린 그래픽 라이브러리
+mem_mark() { # <pid> <MB>
+  local f; mkdir -p "$LOG_DIR" "$PLAY_DIR"
+  f="$LOG_DIR/memory-$(date +%Y%m%d-%H%M%S).txt"
+  {
+    echo "Silver Palace memory guard, $(date '+%Y-%m-%d %H:%M:%S %z')"
+    echo "Game process: pid $1, memory $2 MB, no game window yet (limit ${MEM_GUARD_PCT}% of $(mac_memory_mb) MB)"
+    echo "Settings: engine=$(setting engine) tpshell=$(setting tpshell) metalfx=$(setting metalfx) dx=$(setting dx) runtime=$(runtime_active)"
+    echo "Memory pressure level: $(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null || echo '?') (1 normal, 2 warning, 4 critical)"
+    sysctl vm.swapusage 2>/dev/null || true
+    ps -o pid=,%cpu=,rss=,etime=,state= -p "$1" 2>/dev/null || true
+    echo; echo "--- Graphics libraries loaded by the game"
+    lsof -p "$1" 2>/dev/null | awk '{ print $NF }' | grep -iE 'd3d|dxgi|dxmt|winemetal|vulkan|moltenvk|nvngx|nvapi' | sed 's|.*/||' | sort -u || true
+    echo; echo "--- Wine processes"
+    ps -axo pid=,rss=,etime=,comm= 2>/dev/null | grep -iE 'SilverPalace|wine' | LC_ALL=C cut -c1-160 || true
+  } 2>/dev/null | redact > "$f"
+  echo "$(date +%s) $2 $f" > "$MEMQUIT_FLAG"
+}
 cmd_play_watch() {
-  local i now start="" seen="" hb=0 pid cpu lg t quiet low=0 hung=0 hung_at=0 fp bg=0 want
+  local i now start="" seen="" hb=0 pid cpu lg t quiet low=0 hung=0 hung_at=0 fp bg=0 want win=0 mc=0 mb memlimit
   mkdir -p "$PLAY_DIR"
   if watch_alive && [ "$(cat "$WATCH_PID")" != "$$" ]; then return 0; fi
   echo $$ > "$WATCH_PID"
@@ -1504,6 +1537,7 @@ cmd_play_watch() {
   [[ "$start" =~ ^[0-9]+$ ]] || start=$now
   echo "$start $now" > "$PLAY_OPEN"; hb=$now
   rm -f "$HUNG_FLAG"
+  memlimit=$(( $(mac_memory_mb) * MEM_GUARD_PCT / 100 ))
   if [ "$(setting game_mode_force)" = 1 ]; then game_mode_force_begin; fi
   while game_up; do
     sleep 3
@@ -1517,6 +1551,16 @@ cmd_play_watch() {
       if [ $want = 1 ] || [ $bg = 1 ]; then launcher_bg $want; bg=$want; fi
     fi
     pid="$(game_pid)"; [ -n "$pid" ] || continue
+    # 게임 창이 뜨기 전에 게임 메모리가 끝없이 늘면 (이슈 #5: 16GB 맥) macOS가 앱을 멈추고 강제로 끄기 전에 게임을 꺼요.
+    # 15초마다 메모리만 재고, 한도를 넘었을 때만 창을 찾아봐요. 창이 한 번 보였으면 이 판에서는 더 보지 않아요.
+    if [ $win = 0 ] && [ $((now - mc)) -ge 15 ]; then
+      mc=$now; mb="$(game_footprint_mb "$pid")"
+      if [ "$mb" -ge "$memlimit" ]; then
+        if spwin /gamewin >/dev/null; then win=1
+        else mem_mark "$pid" "$mb"; wserver -k 2>/dev/null || true; break
+        fi
+      fi
+    fi
     cpu="$(ps -o %cpu= -p "$pid" 2>/dev/null | tr -d ' ' || true)"; cpu="${cpu%%.*}"; [[ "$cpu" =~ ^[0-9]+$ ]] || cpu=100
     quiet=1; lg="$(game_log)"
     if [ -n "$lg" ]; then t="$(stat -f%m "$lg" 2>/dev/null || echo 0)"; [ $((now - t)) -ge $HANG_QUIET ] || quiet=0; fi
@@ -1598,12 +1642,13 @@ report_tail() { # <제목> <파일> [줄 수]
 }
 newest() { ls -t "$@" 2>/dev/null | head -1 || true; }
 cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<경로>를 찍어요
-  local app="" f ver gv="" hung="" aq=""
+  local app="" f ver gv="" hung="" aq="" mq=""
   [ "${1:-}" = --app ] && app="${2:-}"
   mkdir -p "$LOG_DIR"; f="$LOG_DIR/report-$(date +%Y%m%d-%H%M%S).txt"
   ver="?"; [ -n "$app" ] && ver="$(plist_get "$app" CFBundleShortVersionString)"
   gv="$(game_version)"
   [ -f "$HUNG_FLAG" ] && hung="$(cut -d' ' -f2- "$HUNG_FLAG")"
+  [ -f "$MEMQUIT_FLAG" ] && mq="$(cut -d' ' -f3- "$MEMQUIT_FLAG")"
   [ -f "$AUTOQUIT_FLAG" ] && aq="$(date -r "$(cat "$AUTOQUIT_FLAG")" '+%Y-%m-%d %H:%M' 2>/dev/null || true)"
   {
     # 무슨 일이 있었는지, 다시 생기게 하는 법, 언제는 앱의 문제 보고 창이 GitHub 이슈 양식(.github/ISSUE_TEMPLATE/bug_report.yml)
@@ -1626,11 +1671,15 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
     echo "- Game running: $(game_up && echo yes || echo no), official launcher running: $(launcher_up && echo yes || echo no)"
     echo "- Hang detected: ${hung:+yes, see $(basename "$hung")}${hung:-no}"
     echo "- Last auto quit: ${aq:-never}"
+    echo "- Memory guard: ${mq:+quit a game with no window, see $(basename "$mq")}${mq:-never}"
     echo "- Download: $(cmd_download_status 2>/dev/null | awk -F= '$1=="state" || $1=="gb" || $1=="last_result" {printf "%s=%s ", $1, $2}')"
     report_tail "Hang report" "$hung" 30
+    report_tail "Memory guard report" "$mq" 40
     report_tail "Launcher play log" "$(newest "$LOG_DIR"/play-*.log)" 30
     report_tail "Official launcher log" "$(newest "$LOG_DIR"/launcher-*.log)" 20
     report_tail "Game log" "$(game_log)" 60
+    report_tail "DXMT log" "$(newest "$LOG_DIR"/SilverPalaceClient*_d3d11.log)" 30
+    report_tail "DXMT DXGI log" "$(newest "$LOG_DIR"/SilverPalaceClient*_dxgi.log)" 20
   } 2>/dev/null | redact > "$f"
   echo "report=$f"
 }

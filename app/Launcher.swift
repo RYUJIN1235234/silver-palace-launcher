@@ -397,6 +397,16 @@ final class Runner: ObservableObject {
                            action: String(localized: "문제 보고…")) { self.makeReport() }
             }
         }
+        // 창 없이 메모리가 너무 커진 게임을 감시꾼이 껐으면 한 번 알려요 (mem_quit="<때> <MB>")
+        let mq = (s["mem_quit"] ?? "").split(separator: " ")
+        if mq.count == 2, let t = Double(mq[0]), let mb = Int64(mq[1]), t > UserDefaults.standard.double(forKey: "memQuitSeen") {
+            UserDefaults.standard.set(t, forKey: "memQuitSeen")
+            if !first {
+                let size = Fmt.bytes(mb * 1_048_576)
+                showNotice(String(localized: "게임 창이 뜨기 전에 게임이 메모리를 \(size) 넘게 써서, 맥이 멈추기 전에 껐어요. 문제 보고를 보내 주면 원인을 찾는 데 도움이 돼요."),
+                           action: String(localized: "문제 보고…")) { self.makeReport() }
+            }
+        }
         if !autoPlayChecked {
             autoPlayChecked = true
             if UserDefaults.standard.bool(forKey: "autoPlay") && canPlay { play() }
