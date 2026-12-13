@@ -68,6 +68,7 @@ La **compatibilidad con tpshell** de **Avanzado > Antitrampas** está activada d
 - **Mientras juegas**: la ventana del lanzador baja al Dock y vuelve cuando termina el juego (se puede cambiar)
 - **Tiempo de juego**: hoy, los últimos 7 días y el total. Se guarda solo en este Mac
 - **Detección de bloqueos**: avisa cuando la ventana del juego no responde durante más de 30 segundos y, si quieres, cierra el juego tras un minuto más
+- **Guardián de memoria**: hasta que aparece la ventana del juego, el lanzador suma la memoria de todos los procesos de Wine que inició (el juego, el lanzador oficial, los servicios de Wine), contada como en Monitor de Actividad. Si supera el 70 % de la memoria del Mac (40 % con presión de memoria crítica) y el juego sigue sin ventana, pausa el juego, guarda un informe de memoria para el informe de problemas y cierra el juego antes de que macOS empiece a pausar apps. Un juego que ya mostró su ventana nunca se cierra por su uso de memoria
 - **Informar de un problema**: crea un informe en inglés con tus datos personales ocultos para enviarlo como issue de GitHub
 - **Corrección de escritura**: evita que el coreano, el japonés o el chino que escribes en el juego se descompongan
 - **Almacenamiento**: mover la carpeta de datos (Wine, entorno de Windows, juego) a un SSD externo, limpiar o desinstalar

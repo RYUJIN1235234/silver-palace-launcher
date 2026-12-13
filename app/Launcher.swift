@@ -397,6 +397,17 @@ final class Runner: ObservableObject {
                            action: String(localized: "문제 보고…")) { self.makeReport() }
             }
         }
+        // 창 없이 메모리가 너무 커진 게임을 감시꾼이 껐으면 한 번 알려요 (mem_quit="<때> <Wine 전체 MB>"). 런처가 닫혀 있던
+        // 동안의 일도 다음에 열 때 알려요. 다시 시도는 하지 않아요 (같은 일이 되풀이될 뿐이에요).
+        let mq = (s["mem_quit"] ?? "").split(separator: " ")
+        if mq.count == 2, let t = Double(mq[0]), let mb = Int64(mq[1]), t > UserDefaults.standard.double(forKey: "memQuitSeen") {
+            UserDefaults.standard.set(t, forKey: "memQuitSeen")
+            cancelPlayRetry()
+            let size = Fmt.memory(mb * 1_048_576)
+            let text = String(localized: "게임 창이 뜨기 전에 게임이 메모리를 \(size) 넘게 써서, 맥이 멈추기 전에 껐어요. 문제 보고를 보내 주면 원인을 찾는 데 도움이 돼요.")
+            logLine(text)
+            showNotice(text, action: String(localized: "문제 보고…")) { self.makeReport() }
+        }
         if !autoPlayChecked {
             autoPlayChecked = true
             if UserDefaults.standard.bool(forKey: "autoPlay") && canPlay { play() }
@@ -565,7 +576,7 @@ final class Runner: ObservableObject {
         }
         if gameWatchLine.timeIntervalSinceNow < -14 {   // 첫 줄은 15초 뒤 (그때까지 CPU를 재 둬요)
             gameWatchLine = Date()
-            let mem = Fmt.bytes(use.memory), cpu = String(use.cpu) + "%"
+            let mem = Fmt.memory(use.memory), cpu = String(use.cpu) + "%"
             logLine(place.onScreen
                 ? String(localized: "게임 창이 화면에 있어요 · 메모리 \(mem) · CPU \(cpu)")
                 : place.elsewhere
