@@ -5,7 +5,6 @@
  *   spwin.exe /hide   실행기의 보이는 창을 모두 숨겨요 (숨긴 창이 없으면 종료 코드 1)
  *   spwin.exe /show   숨긴 실행기 창을 다시 보여주고 앞으로 가져와요 (화면 확인용)
  *   spwin.exe /list   실행기 창만 보여주고 아무것도 바꾸지 않아요
- *   spwin.exe /count  실행기 프로세스가 몇 개 떠 있는지만 알려줘요 (출력: procs=<수>)
  *   spwin.exe /wait <초>
  *                     실행기 본 창이 뜰 때까지 기다렸다가 곧바로 숨겨요 (실행기를 창 없이 켤 때 창이 깜빡이지 않게).
  *                     출력: event=window ms=… 다음 result=ok, 제한 시간이 지나면 result=nowindow (종료 코드 1)
