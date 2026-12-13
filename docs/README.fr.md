@@ -10,7 +10,7 @@ Projet non officiel, sans lien avec Elementa Games, Apple ou CodeWeavers. Les ri
 | | |
 |---|---|
 | Puce | Puce Apple (M1 ou plus récent). Les Mac Intel ne sont pas pris en charge |
-| macOS | Le jeu s’ouvre sur 26.6 ou ultérieur. Sous macOS 26.2, la fenêtre du jeu n’apparaît jamais et sa mémoire ne cesse d’augmenter ([#6](https://github.com/SELCORE/silver-palace-launcher/issues/6)) ; le même Mac lance le jeu après la mise à jour vers macOS 27. Les versions 26.3 à 26.5 n’ont pas été testées. Le lanceur lui-même s’ouvre à partir de 14 Sonoma et vous prévient avant de jouer sous 26.2 ou antérieur |
+| macOS | 27 recommandé. Le jeu s’ouvre sur 26.6 ou ultérieur. Sous macOS 26.2, la fenêtre du jeu n’apparaît jamais et sa mémoire ne cesse d’augmenter ([#6](https://github.com/SELCORE/silver-palace-launcher/issues/6)) ; le même Mac lance le jeu après la mise à jour vers macOS 27. Les versions 26.3 à 26.5 n’ont pas été testées. Le lanceur lui-même s’ouvre à partir de 14 Sonoma et, sous 27, propose une fois la mise à jour avant de jouer |
 | Rosetta 2 | Nécessaire. Dans le Terminal : `softwareupdate --install-rosetta --agree-to-license` |
 | Espace disque | 115 Go pour le jeu (configuration PC officielle, environ 124 Go selon le calcul de macOS) et environ 1 Go pour Wine. Le lanceur vérifie l'espace libre avant de télécharger le jeu |
 | Apple GPTK | Recommandé (voir [D3DMetal](#d3dmetal-apple-gptk) plus bas) |
@@ -70,7 +70,7 @@ La **compatibilité tpshell** dans **Avancé > Anti-triche** est activée par d�
 - **Détection de blocage** : prévient quand la fenêtre du jeu ne répond plus depuis plus de 30 secondes et, si vous le souhaitez, ferme le jeu après une minute de plus
 - **Garde-mémoire** : tant que la fenêtre du jeu n’est pas apparue, le lanceur additionne la mémoire de tous les processus Wine qu’il a lancés (le jeu, le lanceur officiel, les services de Wine), comptée comme dans le Moniteur d’activité. Si elle dépasse 70 % de la mémoire du Mac (40 % en cas de pression mémoire critique) et que le jeu n’a toujours pas de fenêtre, il met le jeu en pause, enregistre un rapport mémoire pour le rapport de problème et ferme le jeu avant que macOS ne commence à suspendre des apps. Un jeu qui a affiché sa fenêtre n’est jamais fermé pour sa consommation de mémoire
 - **Journal de diagnostic et vérification graphique** : si la fenêtre du jeu n’apparaît jamais, activez Réglages > Avancé > Journal de diagnostic et appuyez une fois sur Jouer. Le lanceur note ce que faisaient Wine et le moteur graphique (erreurs, fonctions manquantes, DLL chargées, exceptions) dans un journal de taille limitée. Chaque rapport de problème lance aussi une courte vérification graphique sans le jeu (l’horloge du GPU répond-elle, ce que le moteur graphique annonce) et commence par un résumé des lignes les plus parlantes, pour qu’elles restent quand le rapport est raccourci pour le lien GitHub. Les fichiers du jeu ne sont pas touchés.
-- **Signaler un problème** : crée un rapport en anglais sans vos données personnelles, à envoyer comme issue GitHub
+- **Signaler un problème** : crée un rapport en anglais sans vos données personnelles, à envoyer comme issue GitHub. Vous pouvez rédiger la description en français
 - **Correction de la saisie** : évite que le coréen, le japonais ou le chinois tapés dans le jeu se décomposent
 - **Stockage** : déplacer le dossier de données (Wine, environnement Windows, jeu) vers un SSD externe, faire le ménage ou désinstaller
 

@@ -198,7 +198,8 @@
 "변경 사항을 불러오는 중…" = "Loading release notes…";
 "변경 사항을 불러오지 못했어요." = "Couldn't load the release notes.";
 "변경 사항이 적혀 있지 않아요." = "No release notes for this version.";
-"보고서가 길어서 GitHub 주소에는 앞부분만 넣었어요. ‘파일 보기’로 연 파일을 이슈에 끌어다 붙여 주세요." = "The report is long, so only its beginning fit in the GitHub link. Drag the file shown by ‘Show File’ into the issue.";
+"보고서가 길어서 GitHub 주소에는 앞부분만 넣었어요. Finder에 띄운 보고서 파일을 이슈 페이지 맨 아래 ‘런처 보고서’ 칸에 끌어다 놓아 주세요." = "The report is long, so only its beginning fit in the GitHub link. Drag the report file shown in Finder into the last box on the issue page, ‘Launcher report’.";
+"편한 언어로 써도 돼요." = "Write in any language you like.";
 "복사" = "Copy";
 "새 런처 v%@" = "New Launcher v%@";
 "성능" = "Performance";
@@ -542,6 +543,9 @@
 "그래픽 점검 파일(spgfx.exe)이 없어요." = "The graphics check-up file (spgfx.exe) is missing.";
 "wine_log는 0, 1, 2" = "wine_log must be 0, 1 or 2";
 "이 맥은 지금 macOS %@ 버전이에요." = "This Mac runs macOS %@.";
+"macOS 27로 업데이트하는 걸 권장해요. 게임은 macOS 27에서 가장 많이 확인됐어요." = "We recommend updating to macOS 27. The game has been checked most on macOS 27.";
+"메모리" = "Memory";
+"이 맥은 메모리가 %@예요. 게임은 16GB 이상을 권장해서 빠듯할 수 있어요. 게임할 때는 다른 앱을 닫아 주세요." = "This Mac has %@ of memory. The game recommends 16 GB or more, so it may be tight. Please quit other apps while you play.";
 "macOS 26.2에서는 게임 창이 뜨지 않고 메모리만 늘어난다는 보고가 있어요. 26.6과 27에서는 게임이 켜졌어요. 게임이 안 켜지면 macOS를 업데이트해 주세요." = "On macOS 26.2 the game is reported to never show its window while its memory keeps growing. On 26.6 and 27 it opened. If the game doesn't open, please update macOS.";
 "소프트웨어 업데이트 열기" = "Open Software Update";
 "그래도 게임시작" = "Play anyway";
