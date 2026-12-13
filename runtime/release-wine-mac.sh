@@ -95,7 +95,8 @@ fi
 tar -tJf "$t" > "$tmp/files.txt"
 for f in bin/wine bin/wineserver lib/wine/x86_64-windows/ntoskrnl.exe lib/wine/x86_64-windows/lsass.exe \
          lib/wine/x86_64-windows/kernel32.dll lib/wine/x86_64-unix/winemetal.so \
-         share/wine/azur-engine.env .silver-wine; do
+         share/wine/azur-engine.env share/licenses/wine/COPYING.LIB \
+         share/licenses/endfield-finewine/LICENSE share/licenses/dxmt/LICENSE .silver-wine; do
   grep -qx "wine/$f" "$tmp/files.txt" || fail "missing in package: wine/$f"
 done
 # Counted, not grep -q: that stops at the first match, tar then fails on the closed pipe, and pipefail
@@ -111,7 +112,7 @@ What is different from wine-$REV:
 - The Windows modules carry no debug information or symbol tables, and the headers, import libraries, build tools and man pages are left out: $(megabytes "$t") to download instead of $std_size, about 0.4 GB installed instead of 1.6 GB.
 - A game window that cannot be seen (covered, minimized, on another Space) draws at most 30 frames a second instead of 60 (WINE_SILVER_HIDDEN_FPS).
 
-Everything a program can load is still there, the 32-bit modules too. A crash can still be traced: the code and its addresses are those of wine-$REV, so runtime/symbolize-wine.sh names the function and source line of an address (module+offset) with that package. Sources, patches and checksums are listed in wine/SOURCES.txt inside the tarball.
+Everything a program can load is still there, the 32-bit modules too. A crash can still be traced: the code and its addresses are those of wine-$REV, so runtime/symbolize-wine.sh names the function and source line of an address (module+offset) with that package. The package as a whole is distributed under the GNU GPL version 3 (it includes the Endfield_FineWine patches); the license texts of its parts are in wine/share/licenses/ (since sp9), and sources, patches and checksums are listed in wine/SOURCES.txt inside the tarball.
 
 sha256 of $name: \`$sha\`
 EOF
@@ -119,7 +120,7 @@ else
   cat > "$tmp/notes.md" <<EOF
 Wine runtime for Silver Palace Launcher (macOS, Apple Silicon), built on a Mac with runtime/build-wine.sh from commit $(git rev-parse --short HEAD).
 
-Contents: CrossOver $cx source with the Azur runtime patches, DXMT $dxmt, the ACE kernel support patches built in (no separate ACE module), and Silver Palace engine defaults. A hidden, minimized or covered game window draws at most 60 frames a second (WINE_SILVER_HIDDEN_FPS sets the rate, 0 turns it off). In Retina mode the desktop keeps its size when the display's refresh rate changes while Wine runs (before sp4 a game's mouse could then be held in the top left quarter of the screen). Once the official launcher has started the game, its thread that spins in a busy loop around the clock sleeps between its reads, so the launcher no longer keeps a CPU core busy while the game loads (since sp5; WINE_SILVER_TZPOLL=0 turns it off). The game now starts with the DXMT (Direct3D 11) engine too: DXMT has a timestamp query's value ready as soon as an event issued after it has finished, which the game relies on when it measures the GPU clock at start (since sp6; before, the game closed at start with DXMT). The hidden official launcher no longer shows a second icon in the Dock next to the game: it has a Dock icon only while one of its windows is on screen (new in sp7; WINE_SILVER_LAUNCHER_DOCK=1 turns it off). The tpshell workaround is off unless WINE_SILVER_TPSHELL=1. Sources, patches and checksums are listed in wine/SOURCES.txt inside the tarball.
+Contents: CrossOver $cx source with the Azur runtime patches, DXMT $dxmt, the ACE kernel support patches built in (no separate ACE module), and Silver Palace engine defaults. A hidden, minimized or covered game window draws at most 60 frames a second (WINE_SILVER_HIDDEN_FPS sets the rate, 0 turns it off). In Retina mode the desktop keeps its size when the display's refresh rate changes while Wine runs (before sp4 a game's mouse could then be held in the top left quarter of the screen). Once the official launcher has started the game, its thread that spins in a busy loop around the clock sleeps between its reads, so the launcher no longer keeps a CPU core busy while the game loads (since sp5; WINE_SILVER_TZPOLL=0 turns it off). The game now starts with the DXMT (Direct3D 11) engine too: DXMT has a timestamp query's value ready as soon as an event issued after it has finished, which the game relies on when it measures the GPU clock at start (since sp6; before, the game closed at start with DXMT). The hidden official launcher no longer shows a second icon in the Dock next to the game: it has a Dock icon only while one of its windows is on screen (since sp7; WINE_SILVER_LAUNCHER_DOCK=1 turns it off). On a Mac with unified memory DXMT reports one graphics memory value, a share of the RAM (45% up to 16 GB, 50% up to 24 GB, 60% above, at most what Metal recommends), as both the adapter's video memory and the local memory budget, and an empty non-local budget (since sp8; before, the two budgets added up to more than the Mac's memory). The tpshell workaround is off unless WINE_SILVER_TPSHELL=1. The package as a whole is distributed under the GNU GPL version 3 (it includes the Endfield_FineWine patches); the license texts of its parts are in wine/share/licenses/ (since sp9), and sources, patches and checksums are listed in wine/SOURCES.txt inside the tarball.
 
 sha256 of $name: \`$sha\`
 EOF

@@ -36,6 +36,8 @@
 #   while the game loads (silver_tzpoll; WINE_SILVER_TZPOLL=0 turns it off).
 #   DXMT's Direct3D 11 has a timestamp query's value ready as soon as an event issued after it is
 #   finished; without that the game stops at start on DXMT (silver_dxmt_timestamp, in the dxmt step).
+#   DXMT's DXGI reports one graphics memory value on a Mac with unified memory (a share of the RAM)
+#   as the adapter's video memory and the local budget, and no non-local budget (silver_dxmt_vram).
 # Left out: misc/0008 (wintrust reports winex11.drv/winewayland.drv as signed): Linux drivers only.
 #
 # Usage: runtime/build-wine.sh prepare|deps|fetch|patch|configure|build|dxmt|bundle|package|all|package-lite
@@ -65,7 +67,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WORK="${WORK:-$PWD/wine-work}"
-SILVER_REV="${SILVER_REV:-sp7}"   # bump when the patch set or base commit changes
+SILVER_REV="${SILVER_REV:-sp9}"   # bump when the patch set or base commit changes
 export WORK
 
 # Azur Promilia launcher runtime scripts at a fixed commit; each file is checked by sha256.
@@ -75,6 +77,7 @@ runtime/build-runtime.sh|615a52b8b25c8a720fb06a49641971b5061d7554a8dc9f755a76c31
 runtime/patches/apply.py|bf24f2bb148024af895fe18f1a7e54c9523032f9d134603d3160a4fa939d5afa
 runtime/patches/dxmt-apply.py|915a4df246dd593670e652b0d0a6bdc42c0d818bc4befcbaafacc82400313b54
 runtime/scrub-home.py|e3f79f898d6bbbb12af2035de7bb608e377558d8a335ee23796a02437aeb6b8e
+LICENSE|027aa341815a0568e48853644ac3c2c4fcd15da22f77519f19aafc650fe36180
 "
 ENDFIELD_REV="${ENDFIELD_REV:-f8f7f23b274c2b253b7bb0c93221638b551f4d28}"
 SILVER_PATCHES="
@@ -102,6 +105,7 @@ silver_tzpoll dlls/ntdll/unix|ntdll: once the official launcher has started the 
 # "function|line for SOURCES.txt".
 SILVER_DXMT_EDITS="
 silver_dxmt_timestamp|DXMT d3d11: a TIMESTAMP query's value is ready once an event issued after it is signalled (the game reads it once, right then)
+silver_dxmt_vram|DXMT dxgi: on unified memory one value from the RAM size is the adapter's video memory and the local budget; the non-local budget is 0
 "
 BASE="$WORK/base"
 BASE_SH="$BASE/runtime/build-runtime.sh"
@@ -122,7 +126,7 @@ edit_base() { # <grep -F pattern> <sed expression>
 cmd_prepare() {
   # Done again whenever this script changes (its edits of the base script may have changed).
   local stamp; stamp="$BASE/.prepared-$(sha_of "$0" | cut -c1-16)"
-  [ -f "$stamp" ] && [ -d "$PATCHES/x64" ] && return 0
+  [ -f "$stamp" ] && [ -d "$PATCHES/x64" ] && [ -f "$PATCHES/LICENSE" ] && return 0
   say "Base scripts (azur-promilia-launcher @ $AZUR_REV)"
   rm -rf "$BASE"; mkdir -p "$BASE"
   local line f want
@@ -146,6 +150,18 @@ plus these patches of https://github.com/stoicswe/Endfield_FineWine (commit ${SI
 ${SILVER_PATCH_LIST}|'
   edit_base 'in runtime/patches/apply.py (revision ${PATCH_REV}' \
     's|in runtime/patches/apply.py (revision \${PATCH_REV}|in runtime/patches/apply.py (azur-promilia-launcher at the commit above|'
+  # SOURCES.txt says under which license the package is distributed (write_licenses), and names
+  # DXMT's license by the file DXMT ships at this version instead of the base's wording.
+  edit_base '  (GMP, Nettle, GnuTLS: LGPL; FreeType: FreeType License)' \
+    's|^  (GMP, Nettle, GnuTLS: LGPL; FreeType: FreeType License)$|&\
+\
+License: the Endfield_FineWine patches are under the GNU General Public License version 3, so this\
+package as a whole is distributed under the GNU GPL version 3. Its parts keep their own licenses;\
+the license texts, as each project ships them, are in share/licenses/. The complete corresponding\
+source is what this file lists: the sources above at the given versions and checksums, and the\
+scripts and patches in the repositories at the given commits.|'
+  edit_base 'DXMT:  ${DXMT_VER} by Feifan He for CodeWeavers (LGPL-2.1-or-later)' \
+    's|^DXMT:  \${DXMT_VER} by Feifan He for CodeWeavers (LGPL-2.1-or-later)$|DXMT:  ${DXMT_VER} by Feifan He (license: share/licenses/dxmt/LICENSE)|'
   # The standard engine ships no defaults file; this one ships Silver Palace's (write_engine_env).
   edit_base '  rm -f "$f"' \
     's|^  rm -f "\$f"$|  rm -f "$f"; if [ -n "${SILVER_ENGINE_ENV:-}" ]; then mkdir -p "${f%/*}"; cp "$SILVER_ENGINE_ENV" "$f"; fi|'
@@ -160,7 +176,7 @@ ${SILVER_PATCH_LIST}|'
   git -C "$PATCHES" checkout -q FETCH_HEAD
   [ "$(git -C "$PATCHES" rev-parse HEAD)" = "$ENDFIELD_REV" ] || die "Endfield_FineWine is not the pinned commit"
   mv "$PATCHES/patches/x64" "$PATCHES/x64.tmp"
-  find "$PATCHES" -mindepth 1 -maxdepth 1 ! -name x64.tmp -exec rm -rf {} +
+  find "$PATCHES" -mindepth 1 -maxdepth 1 ! -name x64.tmp ! -name LICENSE -exec rm -rf {} +   # LICENSE: for write_licenses
   mv "$PATCHES/x64.tmp" "$PATCHES/x64"
   touch "$stamp"
 }
@@ -859,6 +875,81 @@ print('applied ' + mark)
 PY
 }
 
+# DXMT tells a program how much graphics memory there is from Metal's recommendedMaxWorkingSetSize:
+# half of it as the adapter's video memory, all of it as the budget of the local and of the
+# non-local segment (so a program that adds them up sees more memory than the Mac has). On a Mac
+# with unified memory one value, worked out once from the RAM size, is now reported as both the
+# adapter's video memory and the local budget, and the non-local segment is empty.
+silver_dxmt_vram() { # <DXMT source directory>
+  python3 -I - "$1" <<'PY'
+import sys
+path = sys.argv[1] + '/src/dxgi/dxgi_adapter.cpp'
+mark = 'silver-dxmt-vram v1'
+with open(path, encoding='utf-8') as f:
+    s = f.read()
+if mark in s:
+    print('already ' + mark)
+    sys.exit(0)
+if 'silver' in s:
+    sys.exit('ERROR: the DXMT source has parts of another silver edit: build DXMT from a new clone')
+edits = [
+    # the value, worked out at the first question
+    ('''class MTLDXGIAdapter : public MTLDXGIObject<IMTLDXGIAdapter> {
+''', '''/* Silver Palace (runtime/build-wine.sh in silver-palace-launcher), ''' + mark + '''.
+ * The graphics memory reported on a Mac with unified memory, as the adapter's video memory and
+ * as the budget of the local segment alike: a share of the RAM (45% up to 16 GB, 50% up to 24 GB,
+ * 60% above), at most what Metal recommends. Worked out once; the log has one line with it. */
+static uint64_t SilverUnifiedMemoryCap(WMT::Device device) {
+  static const uint64_t cap = [&]() -> uint64_t {
+    const uint64_t gib = 1ull << 30;
+    uint64_t recommended = device.recommendedMaxWorkingSetSize();
+    MEMORYSTATUSEX status = {};
+    status.dwLength = sizeof(status);
+    uint64_t ram = GlobalMemoryStatusEx(&status) ? status.ullTotalPhys : 0;
+    uint64_t value = ram / 100 * (ram <= 16 * gib ? 45 : ram <= 24 * gib ? 50 : 60);
+    if (!value || value > recommended)
+      value = recommended;
+    WARN("silver-dxmt-vram: unified memory, RAM ", ram >> 20, " MB, Metal recommends ",
+         recommended >> 20, " MB: video memory and local budget ", value >> 20,
+         " MB, non-local budget 0");
+    return value;
+  }();
+  return cap;
+}
+
+''', ''),
+    # the adapter's video memory
+    ('''      pDesc->DedicatedVideoMemory = device_.recommendedMaxWorkingSetSize() / 2; // FIXME: use a more appropriate value
+''', '''      pDesc->DedicatedVideoMemory = SilverUnifiedMemoryCap(device_); /* ''' + mark + ''' */
+''', None),
+    # the budgets: the same value for the local segment, nothing in the non-local one
+    ('''    // we don't actually care about MemorySegmentGroup
+    pVideoMemoryInfo->Budget = device_.recommendedMaxWorkingSetSize();
+    pVideoMemoryInfo->CurrentUsage = device_.currentAllocatedSize();
+''', '''    if (device_.hasUnifiedMemory()) {
+      /* ''' + mark + ''': unified memory has no second pool, and a program that adds the two
+       * budgets up must not get more than the Mac has */
+      bool local = MemorySegmentGroup == DXGI_MEMORY_SEGMENT_GROUP_LOCAL;
+      pVideoMemoryInfo->Budget = local ? SilverUnifiedMemoryCap(device_) : 0;
+      pVideoMemoryInfo->CurrentUsage = local ? device_.currentAllocatedSize() : 0;
+    } else {
+      pVideoMemoryInfo->Budget = device_.recommendedMaxWorkingSetSize();
+      pVideoMemoryInfo->CurrentUsage = device_.currentAllocatedSize();
+    }
+''', None),
+]
+# each edit: (the lines in the source, the new text, None to replace the lines or '' to go before them)
+for old, new, keep in edits:
+    if s.count(old) != 1:
+        sys.exit('ERROR: %s is not as this edit expects it (%s)' % (path, old.splitlines()[0].strip()))
+for old, new, keep in edits:
+    s = s.replace(old, new if keep is None else new + old)
+with open(path, 'w', encoding='utf-8') as f:
+    f.write(s)
+print('applied ' + mark)
+PY
+}
+
 # misc/0010 turns the tpshell workaround on for Endfield.exe only. Here it is for Silver Palace's
 # client executables instead, and only when the environment has WINE_SILVER_TPSHELL=1.
 # A tree retargeted by sp1 (on unless WINE_SILVER_TPSHELL=0) is upgraded in place.
@@ -913,6 +1004,44 @@ write_marker() {
   [ -x "$dist/bin/wine" ] || die "run build and bundle first"
   printf '%s\n' "name=$(package_name)" "rev=$SILVER_REV" "ace=builtin" \
     "tpshell=optin" "azur=$AZUR_REV" "endfield=$ENDFIELD_REV" > "$dist/.silver-wine"
+}
+
+# wine/share/licenses/: the license texts of what the package is built from, as each project ships
+# them. The Endfield_FineWine patches are under the GPL 3.0, so the package as a whole is
+# distributed under it (SOURCES.txt says so); its parts keep their own licenses.
+write_licenses() {
+  local to="$WORK/dist/wine/share/licenses" llvm="$WORK/llvm-project/llvm" part dir f n
+  rm -rf "$to"
+  if [ ! -f "$llvm/LICENSE.TXT" ]; then   # the checkout is only there if this work folder built LLVM itself
+    llvm="$WORK/llvm-license"; mkdir -p "$llvm"
+    curl -fsSL --retry 5 --retry-all-errors -o "$llvm/LICENSE.TXT" \
+      https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-15.0.7/llvm/LICENSE.TXT
+    [ "$(sha_of "$llvm/LICENSE.TXT")" = 8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee ] ||
+      die "LLVM's LICENSE.TXT is not the pinned file"
+  fi
+  while IFS='|' read -r part dir; do
+    [ -n "$part" ] || continue
+    mkdir -p "$to/$part"
+    n=0
+    for f in "$dir"/COPYING* "$dir"/LICENSE* "$dir"/docs/FTL.TXT "$dir"/docs/GPLv2.TXT; do
+      [ -f "$f" ] || continue
+      cp "$f" "$to/$part/"
+      n=$((n + 1))
+    done
+    [ "$n" -gt 0 ] || die "no license text of $part in $dir"
+  done <<EOF
+wine|$WORK/wine-src
+endfield-finewine|$PATCHES
+dxmt|$WORK/dxmt-src
+llvm|$llvm
+gmp|$WORK/libsrc/gmp
+nettle|$WORK/libsrc/nettle
+gnutls|$WORK/libsrc/gnutls
+freetype|$WORK/libsrc/freetype
+azur-promilia-launcher|$BASE
+silver-palace-launcher|$HERE/..
+EOF
+  chmod -R u+rwX,go+rX "$to"
 }
 
 # Silver Palace's engine defaults (base apply.py 12). Only what is justified stays in. The sp1
@@ -1134,7 +1263,7 @@ step() {
     prepare) cmd_prepare ;;
     fetch) cmd_prepare; base fetch; cmd_silver_patches ;;
     patch) cmd_prepare; cmd_silver_patches ;;
-    package) cmd_prepare; write_marker; write_engine_env; base package ;;
+    package) cmd_prepare; write_marker; write_engine_env; write_licenses; base package ;;
     package-lite) cmd_package_lite ;;
     dxmt-edits) # <DXMT source directory>: this script's DXMT edits (the base's dxmt step calls it)
       [ -d "${2:-}" ] || die "usage: dxmt-edits <DXMT source directory>"
