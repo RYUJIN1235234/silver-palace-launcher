@@ -215,6 +215,10 @@ final class Runner: ObservableObject {
         // 메시지를 틀과 인자로 따로 받아 이 앱의 언어로 바꿔 보여 줘요 (L10n.message)
         var env = ProcessInfo.processInfo.environment
         env["SILVER_UI"] = "1"
+        // 주 화면(메뉴 막대가 있는 화면)의 크기와 배율: 1배 화면에서는 Retina 모드를 저절로 꺼요 (silverctl retina_yn)
+        if let s = NSScreen.screens.first {
+            env["SILVER_DISPLAY"] = "\(Int(s.frame.width))x\(Int(s.frame.height))@\(Int(s.backingScaleFactor.rounded()))"
+        }
         p.environment = env
         let pipe = Pipe()
         p.standardOutput = pipe; p.standardError = pipe
@@ -2177,6 +2181,8 @@ struct SettingsPanel: View {
             }
             Section("화면") {
                 Toggle("Retina 해상도 (선명하지만 더 무거워요)", isOn: r.toggle("retina"))
+                Text("macOS 화면 배율이 1배면(4K 모니터를 3840x2160으로 쓸 때 등) 게임이 8K로 커지지 않게 저절로 꺼져요.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Toggle("Metal HUD (FPS와 GPU 시간 표시)", isOn: r.toggle("metal_hud"))
             }
             Section {

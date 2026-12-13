@@ -163,7 +163,8 @@ cmd_set() { # <이름> <값>
   if [ "$k" = game_mode_force ]; then
     if [ "$v" = 0 ]; then game_mode_force_end; elif game_up; then game_mode_force_begin; fi
   fi
-  # MetalFX, tpshell, Metal HUD, 진단 기록과 엔진(MetalFX 값이 엔진에 따라요)은 게임이 공식 실행기에게서 물려받는 환경 값이라,
+  # MetalFX, tpshell, Metal HUD, 진단 기록과 엔진(MetalFX 값이 엔진에 따라요)은 게임이 공식 실행기에게서 물려받는 환경 값이고
+  # Retina는 Wine 프로세스가 켜질 때만 읽는 값이라,
   # 실행기가 새로 켜져야 바뀌어요. 숨어서 쉬거나 미리 켜 둔 실행기는 바로 꺼요 (앱이 다시 미리 켜요). 게임 중, 게임을 켜는 중,
   # 받는 중이거나 창을 열어 둔 실행기는 표시만 해 두고 다음 게임시작 때 새로 켜요.
   case "$k" in
@@ -175,7 +176,7 @@ cmd_set() { # <이름> <값>
         ( preset_restore "$(cat "$POWER_MARK")" ) >/dev/null 2>&1 || true
         rm -f "$POWER_MARK"
       fi ;;
-    metalfx|tpshell|metal_hud|engine|wine_log)
+    metalfx|tpshell|metal_hud|engine|wine_log|retina)
       rm -f "$LAUNCHER_STALE"
       if launcher_up; then
         if launcher_in_use; then touch "$LAUNCHER_STALE"; else cmd_launcher_quit >/dev/null 2>&1 || true; fi
@@ -340,9 +341,26 @@ reg_set() { # <키> <이름> <y|n 같은 문자열 값>
   { grep -vF "$id=" "$APPLIED" 2>/dev/null || true; printf '%s=%s\n' "$id" "$3"; } > "$APPLIED.tmp" && mv "$APPLIED.tmp" "$APPLIED"
 }
 yn() { [ "$(setting "$1")" = 1 ] && echo y || echo n; }
+# Wine의 Retina 모드는 Wine이 켜질 때의 화면 크기를 화면 배율과 상관없이 두 배로 알려요 (winemac.drv display.c).
+# macOS 화면 배율이 1배면(4K 모니터를 3840x2160으로 쓸 때처럼) 게임이 8K로 그려져서, 그때는 설정을 켜 둬도 꺼요 (이슈 #8).
+# 주 화면(메뉴 막대가 있는 화면)은 앱이 SILVER_DISPLAY="가로x세로@배율"로 넘겨요. 모르면(터미널) 앱이 마지막에 쓴 값을
+# 그대로 써요 (그것도 없으면 설정대로).
+display_scale() { local d="${SILVER_DISPLAY:-}"; if [[ "$d" == *@* ]]; then echo "${d##*@}"; fi; }
+retina_applied() { local cur; cur="$(grep -F 'Mac Driver\RetinaMode=' "$APPLIED" 2>/dev/null | tail -1 || true)"; echo "${cur##*=}"; }
+retina_yn() {
+  local cur
+  [ "$(setting retina)" = 1 ] || { echo n; return 0; }
+  case "$(display_scale)" in
+    1) echo n ;;
+    "") cur="$(retina_applied)"; echo "${cur:-y}" ;;
+    *) echo y ;;
+  esac
+}
+# 떠 있는 Wine이 지금과 다른 Retina 모드로 켜졌나요? Wine은 이 값을 프로세스가 켜질 때만 읽어요
+retina_stale() { local cur; cur="$(retina_applied)"; [ -n "$cur" ] && [ "$cur" != "$(retina_yn)" ]; }
 apply_settings() {
   local exe
-  reg_set 'HKCU\Software\Wine\Mac Driver' RetinaMode "$(yn retina)"
+  reg_set 'HKCU\Software\Wine\Mac Driver' RetinaMode "$(retina_yn)"
   reg_set 'HKCU\Software\Wine\Mac Driver' LeftCommandIsCtrl "$(yn left_cmd_ctrl)"
   # 게임 안 한글 입력: 게임이 자기 창의 IME를 꺼 두면 맥 한글 입력기가 조합을 못 해서 자모가 풀려 나와요.
   # 런타임의 ImeFallback(아주르 런처 패치, 실버 와인에도 있어요)이 그 창의 키를 먼저 입력기에 보내 완성된 글자로 넘겨요.
@@ -670,10 +688,13 @@ cmd_play_official() {
   mkdir -p "$PLAY_DIR"; rm -f "$GAMEWIN_FLAG"   # 이번 판에서 게임 창을 봤다는 표시 (메모리 지킴이가 봐요)
   say "게임을 켜는 중"
   engine_apply "$(setting engine)"
-  # 바꾼 설정을 아직 모르는 실행기(MetalFX 같은 환경 값)는 껐다가 새로 켜요 (게임을 받는 중이면 그대로 두고 다음에 해요)
-  if [ -f "$LAUNCHER_STALE" ] && launcher_up && ! launcher_downloading; then
+  # 바꾼 설정을 아직 모르는 실행기(MetalFX 같은 환경 값)는 껐다가 새로 켜요 (게임을 받는 중이면 그대로 두고 다음에 해요).
+  # 화면 배율이 바뀌어 Retina 모드가 달라졌을 때도요. 그때는 Wine 데스크톱도 새 값으로 켜지게 Wine이 다 꺼질 때까지 기다려요.
+  local rs=0; if retina_stale; then rs=1; fi
+  if { [ -f "$LAUNCHER_STALE" ] || [ "$rs" = 1 ]; } && launcher_up && ! launcher_downloading; then
     cmd_launcher_quit >/dev/null 2>&1 || true
     for i in $(seq 20); do launcher_up || break; sleep 0.5; done
+    if [ "$rs" = 1 ]; then for i in $(seq 20); do wine_running || break; sleep 0.5; done; fi
   fi
   launcher_up || rm -f "$LAUNCHER_STALE"
   # 게임시작은 늘 실행기 창을 숨긴 채로 해요. ‘실행기 보기’로 열어 둔 창도 숨겨요. 미리 켜 둔 실행기는 게임을 켜는 데 쓰고,
@@ -2230,6 +2251,7 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
     echo "- Game exe: $([ -f "$(exe_of game)" ] && echo found || echo 'not found'), official launcher: $([ -f "$(exe_of launcher)" ] && echo found || echo 'not found')"
     echo "- Data folder: $([ -L "$APP_HOME" ] && echo "moved ($(fs_type "$(home_real)"))" || echo default)"
     echo "- Settings: $(cmd_settings | tr '\n' ' ')"
+    echo "- Main display: ${SILVER_DISPLAY:-unknown} (points@scale), Wine Retina mode: $(retina_yn)"
     echo
     echo "### State"
     echo "- Game running: $(game_up && echo yes || echo no), official launcher running: $(launcher_up && echo yes || echo no)"
