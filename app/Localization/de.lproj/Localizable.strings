@@ -546,3 +546,4 @@
 "macOS 26.2에서는 게임 창이 뜨지 않고 메모리만 늘어난다는 보고가 있어요. 26.6과 27에서는 게임이 켜졌어요. 게임이 안 켜지면 macOS를 업데이트해 주세요." = "Unter macOS 26.2 erscheint das Spielfenster laut Berichten nie, während der Speicherbedarf immer weiter wächst. Unter 26.6 und 27 ließ sich das Spiel starten. Wenn das Spiel nicht startet, aktualisiere bitte macOS.";
 "소프트웨어 업데이트 열기" = "Softwareupdate öffnen";
 "그래도 게임시작" = "Trotzdem spielen";
+"macOS 화면 배율이 1배면(4K 모니터를 3840x2160으로 쓸 때 등) 게임이 8K로 커지지 않게 저절로 꺼져요." = "Schaltet sich von selbst aus, wenn die macOS-Bildschirmskalierung 1x ist (z. B. ein 4K-Monitor mit 3840x2160), damit das Spiel nicht in 8K rendert.";
