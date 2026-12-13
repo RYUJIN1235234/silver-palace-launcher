@@ -1533,29 +1533,41 @@ wine_server_dir() {
 # 이 런처의 Wine 프로세스 (한 줄에 pid 하나). Windows 프로그램은 ps에 C:\… 이름으로 보이고 실행 파일도 임시 폴더의 복사본이라
 # 경로로는 못 찾아요. 그래서 두 가지로 찾아 합쳐요: 서버 폴더를 열고 있는 프로세스와, 런타임의 locale.nls를 올린 프로세스
 # (Wine 프로세스는 모두 올려요). 둘 다 이 런처의 것만 잡아서 다른 Wine(CrossOver 같은)의 프로세스는 섞이지 않아요.
-wine_pids_lsof() {
+# both를 주면 두 방법 모두에 잡힌 것만 찍어요 (이름을 보지 않고 꺼야 할 때: 그 파일을 잠깐 읽던 다른 프로그램은 빠져요).
+wine_pids_lsof() { # [both]
   local srv nls="$WINE_DIR/share/wine/nls/locale.nls"
   srv="$(wine_server_dir || true)"
   {
     if [ -n "$srv" ] && [ -d "$srv" ]; then timed 5 lsof -t +d "$srv" 2>/dev/null || true; fi
     if [ -f "$nls" ]; then timed 5 lsof -t -- "$nls" 2>/dev/null || true; fi
-  } | awk '/^[0-9]+$/ && !seen[$1]++' || true
+  } | awk -v need="${1:+2}" '/^[0-9]+$/ && ++n[$1] == (need ? need : 1)' || true
 }
-# 메모리를 잴 프로세스: 위 목록 그대로예요. 다만 명령줄이 게임인 프로세스가 그 목록에 하나도 없으면 (lsof가 답하지 않았거나
-# 게임을 놓쳤어요) 명령줄로 찾은 것을 더해서 게임은 꼭 재요.
+# 프로세스 하나의 작업 폴더가 이 런처의 프리픽스 안인가요 (Wine의 Windows 프로그램은 drive_c 아래에서 돌아요).
+# lsof 전체 검색이 답하지 않았을 때 게임 프로세스를 하나씩 확인하는 데 써요.
+wine_pid_in_prefix() { # <pid>
+  local pr
+  pr="$(cd "$PREFIX" 2>/dev/null && pwd -P)" || return 1
+  timed 3 lsof -a -p "$1" -d cwd -Fn 2>/dev/null | grep -F "n$pr/" >/dev/null
+}
+# 메모리를 잴 프로세스: 위 목록에 확인된 게임 프로세스를 더한 것. 확인된 게임이 하나도 없으면 (lsof가 답하지 않았어요)
+# 명령줄로 찾은 것을 더해서 게임은 꼭 재요.
 wine_pids_all() { # [wine_pids_lsof가 찍은 pid들]
   local lw="${1-}" gm
   [ $# -gt 0 ] || lw="$(wine_pids_lsof)"
-  gm="$(pgrep -f "$GAME_PAT" 2>/dev/null || true)"
-  if [ -n "$gm" ] && [ -z "$(game_pids_wine "$lw")" ]; then printf '%s\n%s\n' "$lw" "$gm" | awk '/^[0-9]+$/ && !seen[$1]++'
-  else printf '%s\n' "$lw" | awk '/^[0-9]+$/'; fi
+  gm="$(game_pids_wine "$lw")"
+  [ -n "$gm" ] || gm="$(pgrep -f "$GAME_PAT" 2>/dev/null || true)"
+  printf '%s\n%s\n' "$lw" "$gm" | awk '/^[0-9]+$/ && !seen[$1]++'
 }
-# 신호를 보내도 되는 게임 프로세스: 명령줄이 게임이면서 이 런처의 Wine 프로세스인 것만. 명령줄에 게임 이름이 들어간 다른
-# 프로세스(터미널에서 친 명령 같은)는 멈추거나 끄지 않아요.
+# 신호를 보내도 되는 게임 프로세스: 명령줄이 게임이면서 이 런처의 Wine 프로세스로 확인된 것만 (위 목록에 있거나, 작업
+# 폴더가 이 런처의 프리픽스 안). 명령줄에 게임 이름이 들어간 다른 프로세스(터미널에서 친 명령, 다른 Wine의 게임)는
+# 멈추거나 끄지 않아요.
 game_pids_wine() { # <wine_pids_lsof가 찍은 pid들>
   local w=" $(echo $1 | tr '\n' ' ') " p
   for p in $(pgrep -f "$GAME_PAT" 2>/dev/null || true); do
-    case "$w" in *" $p "*) echo "$p" ;; esac
+    case "$w" in
+      *" $p "*) echo "$p" ;;
+      *) if wine_pid_in_prefix "$p"; then echo "$p"; fi ;;
+    esac
   done
   return 0
 }
@@ -1657,22 +1669,18 @@ mem_mark() { # <Wine 전체 MB> <게임 MB> <압박 단계> <Wine pid들>
   return 0
 }
 # 창 없이 메모리가 한도를 넘은 게임을 꺼요 (게임 프로세스는 이미 멈춰 둔 상태예요). 단서를 남기고, 게임을 바로 끄고(SIGKILL),
-# 남은 Wine도 wineserver -k로 정리해요 (공식 실행기까지: 다음 게임시작은 깨끗한 상태에서 해요). 그래도 남은 이 런처의 Wine
-# 프로세스는 하나씩 꺼요.
+# 남은 Wine도 wineserver -k로 정리해요 (공식 실행기까지: 다음 게임시작은 깨끗한 상태에서 해요). 그래도 남았으면 확실히
+# 이 런처의 Wine인 프로세스(두 방법 모두에 잡힌 것)와 확인된 게임만 하나씩 꺼요. 확인 안 된 프로세스에는 신호를 보내지 않아요.
 mem_guard_quit() { # <Wine 전체 MB> <게임 MB> <압박 단계> <Wine pid들> <신호를 보내도 되는 게임 pid들>
-  local p i
+  local p i lw
   mem_mark "$1" "$2" "$3" "$4"
   for p in $5; do kill -KILL "$p" 2>/dev/null || true; done
   for i in $(seq 10); do game_up || break; sleep 0.5; done
   if [ -x "$WINE_DIR/bin/wineserver" ]; then wserver -k 2>/dev/null || true; fi
   for i in $(seq 20); do { wine_running || game_up; } || break; sleep 0.5; done
   if wine_running || game_up; then
-    for p in $(wine_pids_lsof); do kill -KILL "$p" 2>/dev/null || true; done
-    # 마지막 수단: lsof도 wineserver도 못 끈 게임. 명령줄뿐 아니라 프로세스 이름 자체가 게임 실행 파일인 것만 꺼요
-    # (Wine 프로세스는 ps의 comm이 Windows 경로예요. 명령줄에 게임 이름을 적은 다른 명령은 comm이 그 명령 이름이에요)
-    for p in $(pgrep -f "$GAME_PAT" 2>/dev/null || true); do
-      if ps -o comm= -p "$p" 2>/dev/null | grep -E "$GAME_PAT" >/dev/null; then kill -KILL "$p" 2>/dev/null || true; fi
-    done
+    lw="$(wine_pids_lsof both)"
+    for p in $lw $(game_pids_wine "$lw"); do kill -KILL "$p" 2>/dev/null || true; done
   fi
   return 0
 }
@@ -1875,9 +1883,9 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
     echo
     echo "### State"
     echo "- Game running: $(game_up && echo yes || echo no), official launcher running: $(launcher_up && echo yes || echo no)"
-    echo "- Hang detected: ${hung:+yes, see $(basename "$hung")}${hung:-no}"
+    echo "- Hang detected: $(if [ -n "$hung" ]; then echo "yes, see $(basename "$hung")"; else echo no; fi)"
     echo "- Last auto quit: ${aq:-never}"
-    echo "- Memory guard: ${mq:+last quit a game with no window at ${mqt:-?}, see $(basename "$mq")}${mq:-never quit a game}"
+    echo "- Memory guard: $(if [ -n "$mq" ]; then echo "last quit a game with no window at ${mqt:-?}, see $(basename "$mq")"; else echo "never quit a game"; fi)"
     echo "- Memory now: $(cmd_memory | grep -E '^(guard|mac_mb|pressure|wine_procs|wine_mb|game_mb)=' | tr '\n' ' ')"
     echo "- Download: $(cmd_download_status 2>/dev/null | awk -F= '$1=="state" || $1=="gb" || $1=="last_result" {printf "%s=%s ", $1, $2}')"
     report_tail "Hang report" "$hung" 30
