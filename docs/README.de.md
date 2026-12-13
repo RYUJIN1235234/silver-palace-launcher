@@ -68,6 +68,7 @@ Die **tpshell-Kompatibilität** unter **Erweitert > Anti-Cheat** ist standardmä
 - **Während des Spiels**: Das Launcher-Fenster wandert ins Dock und kommt zurück, wenn das Spiel endet (einstellbar)
 - **Spielzeit**: heute, die letzten 7 Tage, insgesamt. Wird nur auf diesem Mac gespeichert
 - **Hänger-Erkennung**: warnt, wenn das Spielfenster länger als 30 Sekunden nicht reagiert, und beendet das Spiel auf Wunsch nach einer weiteren Minute
+- **Speicherwächter**: Bis das Spielfenster erscheint, addiert der Launcher den Speicher aller von ihm gestarteten Wine-Prozesse (Spiel, offizieller Launcher, Wine-Dienste), gezählt wie in der Aktivitätsanzeige. Übersteigt das ohne Spielfenster 70 % des Mac-Speichers (40 % bei kritischem Speicherdruck), hält er das Spiel an, sichert einen Speicherbericht für die Problemmeldung und beendet das Spiel, bevor macOS Apps anhält. Ein Spiel, das sein Fenster gezeigt hat, wird nie wegen seines Speicherverbrauchs beendet
 - **Problem melden**: erstellt einen englischen Bericht ohne persönliche Daten, den du als GitHub-Issue senden kannst
 - **Texteingabe-Korrektur**: verhindert, dass koreanische, japanische oder chinesische Eingaben im Spiel zerfallen
 - **Speicher**: den Datenordner (Wine, Windows-Umgebung, Spiel) auf eine externe SSD verschieben, aufräumen oder deinstallieren

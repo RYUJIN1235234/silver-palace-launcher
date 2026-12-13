@@ -68,6 +68,7 @@ La **compatibilité tpshell** dans **Avancé > Anti-triche** est activée par d�
 - **Pendant la partie** : la fenêtre du lanceur passe dans le Dock et revient quand le jeu se ferme (modifiable)
 - **Temps de jeu** : aujourd'hui, les 7 derniers jours, au total. Enregistré uniquement sur ce Mac
 - **Détection de blocage** : prévient quand la fenêtre du jeu ne répond plus depuis plus de 30 secondes et, si vous le souhaitez, ferme le jeu après une minute de plus
+- **Garde-mémoire** : tant que la fenêtre du jeu n’est pas apparue, le lanceur additionne la mémoire de tous les processus Wine qu’il a lancés (le jeu, le lanceur officiel, les services de Wine), comptée comme dans le Moniteur d’activité. Si elle dépasse 70 % de la mémoire du Mac (40 % en cas de pression mémoire critique) et que le jeu n’a toujours pas de fenêtre, il met le jeu en pause, enregistre un rapport mémoire pour le rapport de problème et ferme le jeu avant que macOS ne commence à suspendre des apps. Un jeu qui a affiché sa fenêtre n’est jamais fermé pour sa consommation de mémoire
 - **Signaler un problème** : crée un rapport en anglais sans vos données personnelles, à envoyer comme issue GitHub
 - **Correction de la saisie** : évite que le coréen, le japonais ou le chinois tapés dans le jeu se décomposent
 - **Stockage** : déplacer le dossier de données (Wine, environnement Windows, jeu) vers un SSD externe, faire le ménage ou désinstaller

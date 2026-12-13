@@ -14,14 +14,14 @@ pinned commits, patches and checksums in `wine/SOURCES.txt`.
 | Component | What it is | License | Source |
 | --- | --- | --- | --- |
 | Wine (CodeWeavers CrossOver 26.3.0 source) | Runs the Windows game and the official launcher | GNU LGPL 2.1 or later | [crossover-sources-26.3.0.tar.gz](https://media.codeweavers.com/pub/crossover/source/crossover-sources-26.3.0.tar.gz) |
-| DXMT 0.80 (with its LLVM-based shader converter) | Direct3D 10/11 on Metal (the DXMT engine); 32-bit DLLs, nvapi64 and nvngx from its release | GNU LGPL 2.1 or later (LLVM: Apache 2.0 with LLVM exception) | [3Shain/dxmt v0.80](https://github.com/3Shain/dxmt/tree/v0.80) |
+| DXMT 0.80 (with its LLVM-based shader converter) | Direct3D 10/11 on Metal (the DXMT engine); 32-bit DLLs, nvapi64 and nvngx from its release | MIT (LLVM: Apache 2.0 with LLVM exception) | [3Shain/dxmt v0.80](https://github.com/3Shain/dxmt/tree/v0.80) |
 | GMP 6.3.0 | Bundled library (`libgmp`) | GNU LGPL 3.0 or later, or GPL 2.0 or later | [gmp-6.3.0.tar.xz](https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz) |
 | Nettle 3.10.1 | Bundled library (`libnettle`, `libhogweed`) | GNU LGPL 3.0 or later, or GPL 2.0 or later | [nettle-3.10.1.tar.gz](https://ftp.gnu.org/gnu/nettle/nettle-3.10.1.tar.gz) |
 | GnuTLS 3.8.9 | Bundled library (`libgnutls`) | GNU LGPL 2.1 or later | [gnutls-3.8.9.tar.xz](https://www.gnupg.org/ftp/gcrypt/gnutls/v3.8/gnutls-3.8.9.tar.xz) |
 | FreeType 2.13.3 | Bundled library (`libfreetype`) | FreeType License (or GPL 2.0) | [freetype-2.13.3.tar.xz](https://download.savannah.gnu.org/releases/freetype/freetype-2.13.3.tar.xz) |
 | Endfield_FineWine patches | ACE anti-cheat support, Rosetta 2 and msync fixes, ported from dw-proton | GNU GPL 3.0 | [stoicswe/Endfield_FineWine](https://github.com/stoicswe/Endfield_FineWine) |
 | Azur runtime build scripts and patches | The base build of the runtime | MIT | [SELCORE/azur-promilia-launcher](https://github.com/SELCORE/azur-promilia-launcher) |
-| Silver Wine's own edits | Hidden-window frame cap, Retina refresh fix, launcher clock throttle, DXMT timestamp fix, Dock icon fix, tpshell option | MIT (this repository) | [runtime/build-wine.sh](runtime/build-wine.sh) |
+| Silver Wine's own edits | Hidden-window frame cap, Retina refresh fix, launcher clock throttle, DXMT timestamp fix, DXMT graphics memory report for Macs with unified memory, Dock icon fix, tpshell option | MIT (this repository) | [runtime/build-wine.sh](runtime/build-wine.sh) |
 
 Because the runtime includes patches under the GPL 3.0, a Silver Wine archive as a whole is distributed under the
 **GNU GPL 3.0** (the other components' licenses allow that combination). You may copy, change and share it under that
@@ -35,7 +35,8 @@ of those sources stops being available, open an issue in this repository and the
 Components that the CrossOver source tree builds into Wine keep their own licenses as stated in that tree.
 License texts: [GPL 3.0](https://www.gnu.org/licenses/gpl-3.0.txt), [LGPL 2.1](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt),
 [LGPL 3.0](https://www.gnu.org/licenses/lgpl-3.0.txt), [FreeType License](https://gitlab.freedesktop.org/freetype/freetype/-/blob/master/docs/FTL.TXT),
-[Apache 2.0 with LLVM exception](https://llvm.org/LICENSE.txt).
+[Apache 2.0 with LLVM exception](https://llvm.org/LICENSE.txt), [DXMT 0.80 (MIT)](https://github.com/3Shain/dxmt/blob/v0.80/LICENSE).
+Since sp9 every Silver Wine archive also carries these license texts in `wine/share/licenses/`.
 
 ## Not included
 

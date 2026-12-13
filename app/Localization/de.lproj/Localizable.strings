@@ -534,3 +534,5 @@
 "공식 실행기가 검증을 마쳤어요. 게임 시작을 누르는 중이에요" = "Der offizielle Launcher ist mit der Prüfung fertig. Spielen wird gedrückt";
 "공식 실행기가 게임 파일을 검증하는 중 · 약 %@%%" = "Der offizielle Launcher prüft die Spieldateien · etwa %@ %%";
 "검증 중 %@%%" = "Prüfung %@ %%";
+"게임 창이 뜨기 전에 게임이 메모리를 %@ 넘게 써서, 맥이 멈추기 전에 껐어요. 문제 보고를 보내 주면 원인을 찾는 데 도움이 돼요." = "Das Spiel hat mehr als %@ Arbeitsspeicher belegt, bevor sein Fenster erschien, und wurde beendet, bevor dein Mac einfriert. Ein Problembericht hilft, die Ursache zu finden.";
+"게임 창이 뜨기 전에 메모리를 너무 많이 써서 게임을 껐어요." = "Das Spiel hat zu viel Arbeitsspeicher belegt, bevor sein Fenster erschien, und wurde beendet.";
