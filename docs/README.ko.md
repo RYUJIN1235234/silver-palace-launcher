@@ -15,6 +15,19 @@ Elementa Games, Apple, CodeWeavers와 관련 없는 비공식 프로젝트예요
 | 저장 공간 | 게임에 115GB (공식 PC 요구 사양, macOS 기준으로는 약 124GB), Wine에 약 1GB. 게임을 받기 전에 런처가 남은 공간을 확인해요 |
 | Apple GPTK | 권장해요 (아래 [D3DMetal](#d3dmetal-apple-gptk) 참고) |
 
+### 맥 예상 사양 (추정)
+
+테스트로 확인한 한계가 아니라 추정치예요. 지금까지 맥 한 대에서, 그것도 타이틀 화면까지만 확인했어요 (서버는 2026년 12월 14일에 열려요). 윈도우 PC 게임을 Wine과 Rosetta 2로 돌리기 때문에 공식 윈도우 사양(최소 GTX 1060과 RAM 12GB, 권장 RTX 3060과 16GB)보다 넉넉해야 해요. 다른 맥에서 돌려 본 결과를 알려 주시면 반영할게요.
+
+| | 최소 (추정) | 권장 (추정) | 테스트한 맥 |
+|---|---|---|---|
+| 칩 | M1 Pro, M2 Pro, M3, M4 | M3 Max, M4 Pro, M5 Pro 이상 | M5 Pro (GPU 16코어) |
+| 메모리 | 16GB (8GB 맥은 원활하지 않을 거예요) | 24GB 이상 | |
+| macOS | 14 Sonoma | 15 Sequoia 이상 | 27 |
+| 남은 공간 | 게임 115GB + Wine 약 1GB | 같음, 패치 받을 여유까지 | |
+| 실버 와인 | 저사양 (받기 약 56MB, 디스크 약 1GB 절약, 더 빨라지지는 않아요) | 기본 | 둘 다 |
+| 게임 설정 | 낮은 품질, 업스케일러 켜기, 30 FPS 제한 | 높은 품질, DLSS (MetalFX), 60 FPS | 타이틀 화면, 3600x2338, 높은 품질: 60Hz에서 60 FPS (GPU 프레임당 약 12ms), 120Hz에서 DLSS (MetalFX)로 107-120 FPS. 60 FPS일 때 게임이 메모리 약 2.2-2.8GB, CPU 코어 1.5-2.5개를 썼어요 |
+
 ## 설치
 
 1. [Releases](https://github.com/SELCORE/silver-palace-launcher/releases/latest)에서 `SilverPalaceLauncher.dmg`를 받아요.
