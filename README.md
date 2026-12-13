@@ -10,7 +10,7 @@ Not affiliated with Elementa Games, Epic Games, Apple or CodeWeavers. Any risk t
 | | |
 |---|---|
 | Chip | Apple Silicon (M1 or later). Intel Macs are not supported |
-| macOS | 27 or later. On macOS 26.2 the game never shows its window while its memory keeps growing ([#6](https://github.com/SELCORE/silver-palace-launcher/issues/6)); the same Mac opens the game after updating to macOS 27. The launcher itself starts on 14 Sonoma or later and warns you before Play |
+| macOS | 26.6 or later is known to open the game. On macOS 26.2 the game never shows its window while its memory keeps growing ([#6](https://github.com/SELCORE/silver-palace-launcher/issues/6)); the same Mac opens the game after updating to macOS 27. 26.3 to 26.5 are untested. The launcher itself starts on 14 Sonoma or later and warns you before Play on 26.2 or older |
 | Rosetta 2 | Required (`softwareupdate --install-rosetta --agree-to-license`) |
 | Disk | 115 GB free for the game (the official PC requirement; about 124 GB as macOS counts it), plus about 1 GB for Wine. The launcher checks this before it downloads the game |
 
@@ -22,7 +22,7 @@ These are estimates, not tested limits: so far only one Mac has been tested, and
 |---|---|---|---|
 | Chip | M1 Pro, M2 Pro, M3 or M4 | M3 Max, M4 Pro, M5 Pro or later | M5 Pro (16-core GPU) |
 | Memory | 16 GB (8 GB Macs are not expected to run it well) | 24 GB or more | |
-| macOS | 27 | 27 or later | 27 |
+| macOS | 26.6 | 27 or later | 27 |
 | Free space | 115 GB for the game + about 1 GB for Wine | Same, plus room for patches | |
 | Silver Wine | Low-spec (about 56 MB download, about 1 GB less on disk; not faster) | Standard | Both |
 | Settings | Low quality, upscaler on, 30 FPS limit | High quality, DLSS (MetalFX), 60 FPS | Title screen at 3600x2338, high quality: 60 FPS at 60 Hz (GPU about 12 ms a frame); 107-120 FPS at 120 Hz with DLSS (MetalFX). The game used about 2.2-2.8 GB of memory and 1.5-2.5 CPU cores at 60 FPS |

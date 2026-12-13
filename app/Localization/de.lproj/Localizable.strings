@@ -542,6 +542,6 @@
 "그래픽 점검 파일(spgfx.exe)이 없어요." = "Die Datei für die Grafikprüfung (spgfx.exe) fehlt.";
 "wine_log는 0, 1, 2" = "wine_log muss 0, 1 oder 2 sein";
 "이 맥은 지금 macOS %@ 버전이에요." = "Auf diesem Mac läuft macOS %@.";
-"macOS 27보다 낮은 버전에서는 게임 창이 뜨지 않고 메모리만 늘어난다는 보고가 있어요. macOS를 27 이상으로 업데이트해 주세요." = "Unter macOS-Versionen vor 27 erscheint das Spielfenster laut Berichten nie, während der Speicherbedarf immer weiter wächst. Bitte aktualisiere macOS auf 27 oder neuer.";
+"macOS 26.2에서는 게임 창이 뜨지 않고 메모리만 늘어난다는 보고가 있어요. 26.6과 27에서는 게임이 켜졌어요. 게임이 안 켜지면 macOS를 업데이트해 주세요." = "Unter macOS 26.2 erscheint das Spielfenster laut Berichten nie, während der Speicherbedarf immer weiter wächst. Unter 26.6 und 27 ließ sich das Spiel starten. Wenn das Spiel nicht startet, aktualisiere bitte macOS.";
 "소프트웨어 업데이트 열기" = "Softwareupdate öffnen";
 "그래도 게임시작" = "Trotzdem spielen";

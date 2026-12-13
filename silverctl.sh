@@ -215,11 +215,19 @@ reg_add() { w reg add "$@" /f >/dev/null 2>&1 || die "레지스트리 설정 실
 need_wine()   { [ -x "$WINE_DIR/bin/wine" ] || die "Wine이 없어요. 먼저 ./silverctl.sh setup"; }
 need_prefix() { need_wine; [ -d "$DRIVE_C" ] || die "Windows 환경이 없어요. 먼저 ./silverctl.sh setup"; }
 
-# 게임은 macOS 27부터 켜지는 것으로 확인됐어요 (이슈 #6: 같은 맥이 26.2에서는 창 없이 메모리만 늘고, 27로 올리니 켜졌어요).
+# 이슈 #6: 같은 맥이 macOS 26.2에서는 창 없이 메모리만 늘고, 27로 올리니 켜졌어요. 이슈 #7의 맥(26.6.2)은 게임 창까지 떴어요.
 # 확인된 맥이 한 대라 막지는 않고 알리기만 해요. 런처 자체는 macOS 14부터 돌아요.
-MACOS_GAME_MIN=27
+MACOS_GAME_MIN="26 3"   # 이 버전(26.3)부터는 알리지 않아요. Features.swift의 MacNotice.needed와 같은 값
 macos_version() { sw_vers -productVersion 2>/dev/null || echo 0; }
-macos_old() { local m; m="$(macos_version | cut -d. -f1)"; [[ "$m" =~ ^[0-9]+$ ]] && [ "$m" -gt 0 ] && [ "$m" -lt $MACOS_GAME_MIN ]; }
+macos_old() { # 모르는 버전이면 거짓
+  local v M m rest
+  v="$(macos_version)"; M="${v%%.*}"; rest="${v#*.}"
+  if [ "$rest" = "$v" ]; then m=0; else m="${rest%%.*}"; fi
+  [[ "$M" =~ ^[0-9]+$ ]] && [ "$M" -gt 0 ] || return 1
+  [[ "$m" =~ ^[0-9]+$ ]] || m=0
+  set -- $MACOS_GAME_MIN
+  [ "$M" -lt "$1" ] || { [ "$M" -eq "$1" ] && [ "$m" -lt "$2" ]; }
+}
 rosetta_ok() { /usr/bin/pgrep -q oahd || /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null; }
 check_mac() {
   [ "$(uname -m)" = arm64 ] || die "Apple Silicon 맥(M1 이상)에서만 돼요."
@@ -608,7 +616,7 @@ cmd_probe() { # [폴더]
 
 cmd_play() { # [--official|--launcher|--direct]
   need_prefix
-  if macos_old; then warn "macOS 27보다 낮은 버전에서는 게임 창이 뜨지 않고 메모리만 늘어난다는 보고가 있어요. macOS를 27 이상으로 업데이트해 주세요."; fi
+  if macos_old; then warn "macOS 26.2에서는 게임 창이 뜨지 않고 메모리만 늘어난다는 보고가 있어요. 26.6과 27에서는 게임이 켜졌어요. 게임이 안 켜지면 macOS를 업데이트해 주세요."; fi
   if ! game_up; then   # 그래픽이나 언어를 못 바꿔도 게임은 켜요
     power_preset || true
     game_lang_apply || true
