@@ -77,6 +77,7 @@ runtime/build-runtime.sh|615a52b8b25c8a720fb06a49641971b5061d7554a8dc9f755a76c31
 runtime/patches/apply.py|bf24f2bb148024af895fe18f1a7e54c9523032f9d134603d3160a4fa939d5afa
 runtime/patches/dxmt-apply.py|915a4df246dd593670e652b0d0a6bdc42c0d818bc4befcbaafacc82400313b54
 runtime/scrub-home.py|e3f79f898d6bbbb12af2035de7bb608e377558d8a335ee23796a02437aeb6b8e
+LICENSE|027aa341815a0568e48853644ac3c2c4fcd15da22f77519f19aafc650fe36180
 "
 ENDFIELD_REV="${ENDFIELD_REV:-f8f7f23b274c2b253b7bb0c93221638b551f4d28}"
 SILVER_PATCHES="
@@ -125,7 +126,7 @@ edit_base() { # <grep -F pattern> <sed expression>
 cmd_prepare() {
   # Done again whenever this script changes (its edits of the base script may have changed).
   local stamp; stamp="$BASE/.prepared-$(sha_of "$0" | cut -c1-16)"
-  [ -f "$stamp" ] && [ -d "$PATCHES/x64" ] && return 0
+  [ -f "$stamp" ] && [ -d "$PATCHES/x64" ] && [ -f "$PATCHES/LICENSE" ] && return 0
   say "Base scripts (azur-promilia-launcher @ $AZUR_REV)"
   rm -rf "$BASE"; mkdir -p "$BASE"
   local line f want
@@ -149,6 +150,18 @@ plus these patches of https://github.com/stoicswe/Endfield_FineWine (commit ${SI
 ${SILVER_PATCH_LIST}|'
   edit_base 'in runtime/patches/apply.py (revision ${PATCH_REV}' \
     's|in runtime/patches/apply.py (revision \${PATCH_REV}|in runtime/patches/apply.py (azur-promilia-launcher at the commit above|'
+  # SOURCES.txt says under which license the package is distributed (write_licenses), and names
+  # DXMT's license by the file DXMT ships at this version instead of the base's wording.
+  edit_base '  (GMP, Nettle, GnuTLS: LGPL; FreeType: FreeType License)' \
+    's|^  (GMP, Nettle, GnuTLS: LGPL; FreeType: FreeType License)$|&\
+\
+License: the Endfield_FineWine patches are under the GNU General Public License version 3, so this\
+package as a whole is distributed under the GNU GPL version 3. Its parts keep their own licenses;\
+the license texts, as each project ships them, are in share/licenses/. The complete corresponding\
+source is what this file lists: the sources above at the given versions and checksums, and the\
+scripts and patches in the repositories at the given commits.|'
+  edit_base 'DXMT:  ${DXMT_VER} by Feifan He for CodeWeavers (LGPL-2.1-or-later)' \
+    's|^DXMT:  \${DXMT_VER} by Feifan He for CodeWeavers (LGPL-2.1-or-later)$|DXMT:  ${DXMT_VER} by Feifan He (license: share/licenses/dxmt/LICENSE)|'
   # The standard engine ships no defaults file; this one ships Silver Palace's (write_engine_env).
   edit_base '  rm -f "$f"' \
     's|^  rm -f "\$f"$|  rm -f "$f"; if [ -n "${SILVER_ENGINE_ENV:-}" ]; then mkdir -p "${f%/*}"; cp "$SILVER_ENGINE_ENV" "$f"; fi|'
@@ -163,7 +176,7 @@ ${SILVER_PATCH_LIST}|'
   git -C "$PATCHES" checkout -q FETCH_HEAD
   [ "$(git -C "$PATCHES" rev-parse HEAD)" = "$ENDFIELD_REV" ] || die "Endfield_FineWine is not the pinned commit"
   mv "$PATCHES/patches/x64" "$PATCHES/x64.tmp"
-  find "$PATCHES" -mindepth 1 -maxdepth 1 ! -name x64.tmp -exec rm -rf {} +
+  find "$PATCHES" -mindepth 1 -maxdepth 1 ! -name x64.tmp ! -name LICENSE -exec rm -rf {} +   # LICENSE: for write_licenses
   mv "$PATCHES/x64.tmp" "$PATCHES/x64"
   touch "$stamp"
 }
@@ -993,6 +1006,37 @@ write_marker() {
     "tpshell=optin" "azur=$AZUR_REV" "endfield=$ENDFIELD_REV" > "$dist/.silver-wine"
 }
 
+# wine/share/licenses/: the license texts of what the package is built from, as each project ships
+# them. The Endfield_FineWine patches are under the GPL 3.0, so the package as a whole is
+# distributed under it (SOURCES.txt says so); its parts keep their own licenses.
+write_licenses() {
+  local to="$WORK/dist/wine/share/licenses" part dir f n
+  rm -rf "$to"
+  while IFS='|' read -r part dir; do
+    [ -n "$part" ] || continue
+    mkdir -p "$to/$part"
+    n=0
+    for f in "$dir"/COPYING* "$dir"/LICENSE* "$dir"/docs/FTL.TXT "$dir"/docs/GPLv2.TXT; do
+      [ -f "$f" ] || continue
+      cp "$f" "$to/$part/"
+      n=$((n + 1))
+    done
+    [ "$n" -gt 0 ] || die "no license text of $part in $dir"
+  done <<EOF
+wine|$WORK/wine-src
+endfield-finewine|$PATCHES
+dxmt|$WORK/dxmt-src
+llvm|$WORK/llvm-project/llvm
+gmp|$WORK/libsrc/gmp
+nettle|$WORK/libsrc/nettle
+gnutls|$WORK/libsrc/gnutls
+freetype|$WORK/libsrc/freetype
+azur-promilia-launcher|$BASE
+silver-palace-launcher|$HERE/..
+EOF
+  chmod -R u+rw,go+r "$to"
+}
+
 # Silver Palace's engine defaults (base apply.py 12). Only what is justified stays in. The sp1
 # title-screen benchmark (M5 Pro, 60 s runs, game window in front) showed no gain from the two
 # experimental switches that the base's own notes mark "no measured gain": WINE_AZUR_QPC_USER
@@ -1212,7 +1256,7 @@ step() {
     prepare) cmd_prepare ;;
     fetch) cmd_prepare; base fetch; cmd_silver_patches ;;
     patch) cmd_prepare; cmd_silver_patches ;;
-    package) cmd_prepare; write_marker; write_engine_env; base package ;;
+    package) cmd_prepare; write_marker; write_engine_env; write_licenses; base package ;;
     package-lite) cmd_package_lite ;;
     dxmt-edits) # <DXMT source directory>: this script's DXMT edits (the base's dxmt step calls it)
       [ -d "${2:-}" ] || die "usage: dxmt-edits <DXMT source directory>"
