@@ -1954,8 +1954,9 @@ report_short() { # <메모리 보고서 파일> <그 시각 epoch> <그래픽 �
     # 재어 둔 값은 여덟 개까지만 고르게 뽑아 한 줄로 (분:초 전체/게임 MB), 게임 CPU 시간과 스레드 수는 처음과 끝만
     awk '/^[0-9][0-9]:[0-9][0-9]:[0-9][0-9] [0-9]+ [0-9]+ / { a[++n] = substr($1, 4) " " $2 "/" $3; c[n] = $6; h[n] = $7 }
       END { if (!n) exit; printf "Samples (min:sec all/game MB): "; m = n < 8 ? n : 8
-        for (i = 1; i <= m; i++) { j = m == 1 ? 1 : int(1 + (i - 1) * (n - 1) / (m - 1) + 0.5); printf "%s%s", a[j], i < m ? ", " : "" }
-        for (i = 1; i <= n; i++) if (c[i] ~ /^[0-9]/) { printf "; game CPU time %s -> %s", c[i], c[n]; break }
+        for (i = 1; i <= m; i++) { j = m == 1 ? 1 : int(1 + (i - 1) * (n - 1) / (m - 1) + 0.5); printf "%s%s", a[j], (i < m ? ", " : "") }
+        for (i = n; i >= 1; i--) if (c[i] ~ /^[0-9]/) { cl = c[i]; break }
+        for (i = 1; i <= n; i++) if (c[i] ~ /^[0-9]/) { printf "; game CPU time %s -> %s", c[i], cl; break }
         for (i = n; i >= 1; i--) if (h[i] ~ /^[1-9]/) { hl = h[i]; break }
         for (i = 1; i <= n; i++) if (h[i] ~ /^[1-9]/) { printf "; game threads %s -> %s", h[i], hl; break }
         printf "\n" }' "$src" || true
