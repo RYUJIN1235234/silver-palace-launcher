@@ -893,6 +893,24 @@ final class DiscordPresence: @unchecked Sendable {
 
 // MARK: - 한 번에 점검
 
+/// macOS 버전 안내. 이슈 #6: 같은 맥(기본형 M5, 16GB)이 macOS 26.2에서는 게임 창 없이 메모리만 늘었고, macOS 27로 올린 뒤에는
+/// 켜졌어요. 확인된 맥이 한 대라 막지는 않고 알리기만 해요.
+enum MacNotice {
+    static let needed = 27
+    static var versionText: String {
+        let v = ProcessInfo.processInfo.operatingSystemVersion
+        return v.patchVersion > 0 ? "\(v.majorVersion).\(v.minorVersion).\(v.patchVersion)" : "\(v.majorVersion).\(v.minorVersion)"
+    }
+    static var tooOld: Bool { ProcessInfo.processInfo.operatingSystemVersion.majorVersion < needed }
+    static var text: String {
+        String(localized: "이 맥은 macOS \(versionText)이에요.") + " "
+            + String(localized: "macOS 27보다 낮은 버전에서는 게임 창이 뜨지 않고 메모리만 늘어난다는 보고가 있어요. macOS를 27 이상으로 업데이트해 주세요.")
+    }
+    @MainActor static func openSoftwareUpdate() {
+        if let u = URL(string: "x-apple.systempreferences:com.apple.Software-Update-Settings.extension") { NSWorkspace.shared.open(u) }
+    }
+}
+
 /// One line of `silverctl diagnose`: "check=<id>|<ok|warn|fail>|<value>"
 struct DiagItem: Identifiable {
     let id: String
@@ -916,6 +934,7 @@ struct DiagItem: Identifiable {
         case "runtime": String(localized: "Wine 런타임")
         case "prefix": String(localized: "Windows 환경")
         case "rosetta": "Rosetta 2"
+        case "macos": "macOS"
         case "graphics": String(localized: "그래픽 엔진")
         case "game": String(localized: "게임 파일")
         case "launcher": String(localized: "공식 실행기")
@@ -935,6 +954,7 @@ struct DiagItem: Identifiable {
             return state == "warn" ? String(localized: "새 실버 와인이 있어요. 바꾸기를 누르면 받아서 바꿔요.") : String(localized: "설치되어 있지 않아요.")
         case "prefix": return ok ? String(localized: "준비되어 있어요") : String(localized: "아직 만들어지지 않았어요.")
         case "rosetta": return ok ? String(localized: "설치되어 있어요") : String(localized: "설치되어 있지 않아요. 터미널에서 softwareupdate --install-rosetta 를 실행해 주세요.")
+        case "macos": return ok ? value : MacNotice.text
         case "graphics": return ok ? value : String(localized: "D3DMetal이 없어서 DXMT(DX11)로만 켜요. 설정 > 그래픽에서 가져올 수 있어요.")
         case "game":
             if !ok { return String(localized: "게임 파일을 찾지 못했어요.") }
@@ -1008,6 +1028,7 @@ struct DiagnosisSection: View {
         case ("runtime", "fail"), ("prefix", "fail"): Button("Wine 준비하기") { recheck = true; r.run(["setup"]) }.disabled(r.busy)
         case ("leftovers", "warn"): Button("런처 고치기") { recheck = true; r.repair() }.disabled(r.busy || r.gameRunning)
         case ("download", "warn"): Button("이어 받기") { recheck = true; r.resumeDownload() }.disabled(r.busy || r.gameRunning)
+        case ("macos", "warn"): Button("소프트웨어 업데이트 열기") { MacNotice.openSoftwareUpdate() }
         default: EmptyView()
         }
     }
