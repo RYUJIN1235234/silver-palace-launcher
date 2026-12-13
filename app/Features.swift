@@ -894,17 +894,21 @@ final class DiscordPresence: @unchecked Sendable {
 // MARK: - 한 번에 점검
 
 /// macOS 버전 안내. 이슈 #6: 같은 맥(기본형 M5, 16GB)이 macOS 26.2에서는 게임 창 없이 메모리만 늘었고, macOS 27로 올린 뒤에는
-/// 켜졌어요. 확인된 맥이 한 대라 막지는 않고 알리기만 해요.
+/// 켜졌어요. 이슈 #7의 맥(26.6.2)도 게임 창까지는 떴어요. 그래서 26.3보다 낮을 때만 알리고, 막지는 않아요.
+/// silverctl.sh의 MACOS_GAME_MIN과 같은 값이에요.
 enum MacNotice {
-    static let needed = 27
+    static let needed = (major: 26, minor: 3)
     static var versionText: String {
         let v = ProcessInfo.processInfo.operatingSystemVersion
         return v.patchVersion > 0 ? "\(v.majorVersion).\(v.minorVersion).\(v.patchVersion)" : "\(v.majorVersion).\(v.minorVersion)"
     }
-    static var tooOld: Bool { ProcessInfo.processInfo.operatingSystemVersion.majorVersion < needed }
+    static var tooOld: Bool {
+        let v = ProcessInfo.processInfo.operatingSystemVersion
+        return v.majorVersion < needed.major || (v.majorVersion == needed.major && v.minorVersion < needed.minor)
+    }
     static var text: String {
         String(localized: "이 맥은 지금 macOS \(versionText) 버전이에요.") + " "
-            + String(localized: "macOS 27보다 낮은 버전에서는 게임 창이 뜨지 않고 메모리만 늘어난다는 보고가 있어요. macOS를 27 이상으로 업데이트해 주세요.")
+            + String(localized: "macOS 26.2에서는 게임 창이 뜨지 않고 메모리만 늘어난다는 보고가 있어요. 26.6과 27에서는 게임이 켜졌어요. 게임이 안 켜지면 macOS를 업데이트해 주세요.")
     }
     @MainActor static func openSoftwareUpdate() {
         if let u = URL(string: "x-apple.systempreferences:com.apple.Software-Update-Settings.extension") { NSWorkspace.shared.open(u) }

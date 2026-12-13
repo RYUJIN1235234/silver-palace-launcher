@@ -10,7 +10,7 @@ Elementa Games, Apple, CodeWeavers와 관련 없는 비공식 프로젝트예요
 | | |
 |---|---|
 | 칩 | 애플 실리콘 (M1 이상). 인텔 맥은 지원하지 않아요 |
-| macOS | 27 이상. macOS 26.2에서는 게임 창이 뜨지 않고 메모리만 늘어요 ([#6](https://github.com/SELCORE/silver-palace-launcher/issues/6)). 같은 맥을 macOS 27로 올리면 켜져요. 런처는 14 Sonoma부터 열리고, 게임시작 전에 알려 줘요 |
+| macOS | 26.6 이상에서 게임이 켜지는 걸 확인했어요. macOS 26.2에서는 게임 창이 뜨지 않고 메모리만 늘어요 ([#6](https://github.com/SELCORE/silver-palace-launcher/issues/6)). 같은 맥을 macOS 27로 올리면 켜져요. 26.3~26.5는 아직 확인 못 했어요. 런처는 14 Sonoma부터 열리고, 26.2 이하면 게임시작 전에 알려 줘요 |
 | Rosetta 2 | 필요해요. 터미널에서 `softwareupdate --install-rosetta --agree-to-license` |
 | 저장 공간 | 게임에 115GB (공식 PC 요구 사양, macOS 기준으로는 약 124GB), Wine에 약 1GB. 게임을 받기 전에 런처가 남은 공간을 확인해요 |
 | Apple GPTK | 권장해요 (아래 [D3DMetal](#d3dmetal-apple-gptk) 참고) |
@@ -23,7 +23,7 @@ Elementa Games, Apple, CodeWeavers와 관련 없는 비공식 프로젝트예요
 |---|---|---|---|
 | 칩 | M1 Pro, M2 Pro, M3, M4 | M3 Max, M4 Pro, M5 Pro 이상 | M5 Pro (GPU 16코어) |
 | 메모리 | 16GB (8GB 맥은 원활하지 않을 거예요) | 24GB 이상 | |
-| macOS | 27 | 27 이상 | 27 |
+| macOS | 26.6 | 27 이상 | 27 |
 | 남은 공간 | 게임 115GB + Wine 약 1GB | 같음, 패치 받을 여유까지 | |
 | 실버 와인 | 저사양 (받기 약 56MB, 디스크 약 1GB 절약, 더 빨라지지는 않아요) | 기본 | 둘 다 |
 | 게임 설정 | 낮은 품질, 업스케일러 켜기, 30 FPS 제한 | 높은 품질, DLSS (MetalFX), 60 FPS | 타이틀 화면, 3600x2338, 높은 품질: 60Hz에서 60 FPS (GPU 프레임당 약 12ms), 120Hz에서 DLSS (MetalFX)로 107-120 FPS. 60 FPS일 때 게임이 메모리 약 2.2-2.8GB, CPU 코어 1.5-2.5개를 썼어요 |

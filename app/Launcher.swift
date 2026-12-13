@@ -406,7 +406,7 @@ final class Runner: ObservableObject {
             let size = Fmt.memory(mb * 1_048_576)
             var text = String(localized: "게임 창이 뜨기 전에 게임이 메모리를 \(size) 넘게 써서, 맥이 멈추기 전에 껐어요. 문제 보고를 보내 주면 원인을 찾는 데 도움이 돼요.")
             var actions: [(title: String, run: () -> Void)] = [(title: String(localized: "문제 보고…"), run: { self.makeReport() })]
-            if MacNotice.tooOld {   // 이 증상은 macOS 27보다 낮은 맥에서 보고됐어요: 업데이트를 먼저 권해요
+            if MacNotice.tooOld {   // 이 증상은 macOS 26.2에서 보고됐어요: 업데이트를 먼저 권해요
                 text += " " + MacNotice.text
                 actions.insert((title: String(localized: "소프트웨어 업데이트 열기"), run: { MacNotice.openSoftwareUpdate() }), at: 0)
             }
@@ -500,7 +500,7 @@ final class Runner: ObservableObject {
     /// 숨긴 공식 실행기가 게임을 켜요 (게임이 실행기의 일회용 실행 확인 값을 요구해서). silverctl이 게임 창이 뜰 때까지
     /// 단계를 보내서 카드에 진행이 보여요. 실행기가 게임 대신 업데이트를 받기 시작하면 알려요.
     func play() {
-        // macOS 27보다 낮으면 게임시작 전에 알려요. ‘그래도 게임시작’을 고르면 이 macOS 버전에서는 다시 묻지 않아요.
+        // macOS 26.3보다 낮으면 게임시작 전에 알려요. ‘그래도 게임시작’을 고르면 이 macOS 버전에서는 다시 묻지 않아요.
         if MacNotice.tooOld, UserDefaults.standard.string(forKey: "oldMacAck") != MacNotice.versionText {
             showNotice(MacNotice.text, actions: [
                 (title: String(localized: "소프트웨어 업데이트 열기"), run: { MacNotice.openSoftwareUpdate() }),

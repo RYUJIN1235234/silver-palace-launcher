@@ -10,7 +10,7 @@ Projeto não oficial, sem relação com Elementa Games, Apple ou CodeWeavers. Qu
 | | |
 |---|---|
 | Chip | Chip Apple (M1 ou mais recente). Macs com Intel não são compatíveis |
-| macOS | 27 ou posterior. No macOS 26.2 a janela do jogo nunca aparece e a memória não para de crescer ([#6](https://github.com/SELCORE/silver-palace-launcher/issues/6)); o mesmo Mac abre o jogo depois de atualizar para o macOS 27. O launcher em si abre a partir do 14 Sonoma e avisa antes de jogar |
+| macOS | O jogo abre no 26.6 ou posterior. No macOS 26.2 a janela do jogo nunca aparece e a memória não para de crescer ([#6](https://github.com/SELCORE/silver-palace-launcher/issues/6)); o mesmo Mac abre o jogo depois de atualizar para o macOS 27. Do 26.3 ao 26.5 não foi testado. O launcher em si abre a partir do 14 Sonoma e avisa antes de jogar no 26.2 ou anterior |
 | Rosetta 2 | Necessário. No Terminal: `softwareupdate --install-rosetta --agree-to-license` |
 | Espaço em disco | 115 GB para o jogo (requisito oficial para PC, cerca de 124 GB pela contagem do macOS) e cerca de 1 GB para o Wine. O launcher confere o espaço livre antes de baixar o jogo |
 | Apple GPTK | Recomendado (veja [D3DMetal](#d3dmetal-apple-gptk) abaixo) |
@@ -23,7 +23,7 @@ São estimativas, não limites testados: até agora só um Mac foi testado, e s�
 |---|---|---|---|
 | Chip | M1 Pro, M2 Pro, M3 ou M4 | M3 Max, M4 Pro, M5 Pro ou mais novo | M5 Pro (GPU de 16 núcleos) |
 | Memória | 16 GB (Macs com 8 GB provavelmente não rodam bem) | 24 GB ou mais | |
-| macOS | 27 | 27 ou mais novo | 27 |
+| macOS | 26.6 | 27 ou mais novo | 27 |
 | Espaço livre | 115 GB para o jogo + cerca de 1 GB para o Wine | O mesmo, com folga para patches | |
 | Silver Wine | Leve (download de cerca de 56 MB, cerca de 1 GB a menos no disco; não é mais rápido) | Padrão | Ambos |
 | Ajustes | Qualidade baixa, upscaler ligado, limite de 30 FPS | Qualidade alta, DLSS (MetalFX), 60 FPS | Tela de título em 3600x2338, qualidade alta: 60 FPS a 60 Hz (GPU cerca de 12 ms por quadro); 107-120 FPS a 120 Hz com DLSS (MetalFX). O jogo usou cerca de 2,2-2,8 GB de memória e 1,5-2,5 núcleos de CPU a 60 FPS |
