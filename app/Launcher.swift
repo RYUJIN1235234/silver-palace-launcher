@@ -506,8 +506,7 @@ final class Runner: ObservableObject {
                 (title: String(localized: "소프트웨어 업데이트 열기"), run: { MacNotice.openSoftwareUpdate() }),
                 (title: String(localized: "그래도 게임시작"), run: {
                     UserDefaults.standard.set(MacNotice.versionText, forKey: "oldMacAck")
-                    self.cancelPlayRetry()
-                    self.playAttempt(0)
+                    self.play()   // 방금 적은 값 덕분에 이번에는 안내 없이 바로 켜요
                 }),
             ])
             return

@@ -1113,7 +1113,6 @@ cmd_game_update() { # [--show] [--force]  공식 실행기를 창 없이 띄워 
 #   0.3.16에서는 메모리 할당이 2단계에만 있었어요. 조용히 도는 스레드는 그것 없이는 안 보여서 이제 늘 같이 적어요 (2는 1과 같아요).
 #   heap, relay, process 채널은 쓰지 않아요 (너무 크고, 타이밍을 바꾸고, 명령줄을 찍어요).
 WINE_LOG_CHANNELS="err+all,fixme+all,+loaddll,+seh,+virtual,+pid,+tid,+timestamp"
-wine_log_channels() { echo "$WINE_LOG_CHANNELS"; }
 WINE_LOG_HEAD=8388608    # 로그 앞부분 8MB는 <로그>에
 WINE_LOG_PART=12582912   # 그 뒤는 <로그>.tail-a와 .tail-b에 12MB씩 번갈아 (늘 마지막 12MB 넘게 남아요)
 WINE_LOG_VHEAD=4194304   # 메모리 할당 줄은 따로 <로그>.virt에: 앞부분 4MB,
@@ -1148,7 +1147,7 @@ wine_log_parts() { # <로그>
     if [ "$(cat "$1.tail-cur" 2>/dev/null || true)" = a ]; then echo "$b"; echo "$a"; else echo "$a"; echo "$b"; fi
   elif [ -f "$a" ]; then echo "$a"; fi
 }
-# 보고서용: 가장 많이 되풀이된 줄의 종류(등급:채널:함수)와 예외 코드, 마지막 줄들. 진단 기록이 아니면 아무것도 찍지 않아요.
+wine_log_files() { wine_log_parts "$1"; echo "$1.tail-cur"; wine_log_parts "$1.virt"; echo "$1.virt.tail-cur"; }   # <로그>  조각과 조각 순서 표시, 메모리 호출 쪽까지
 # 진단 기록 전체(앞부분 + 꼬리 두 조각)를 한 번 훑어 보고서에 넣을 요약을 뽑는 awk. 줄마다 "<꼬리표>\t<줄 세울 값>\t<내용>"으로
 # 찍고, 줄 세우기와 자르기는 digest_part가 해요. macOS awk(BSD)로 돌아가요: printf 인자 안의 비교는 꼭 괄호로 싸요.
 #   S 전체 줄 수 · P 프로세스(pid: 프로그램) · K 줄의 종류(등급:채널:함수) · N 전체의 30%를 넘는 종류(꼬리에서 빼요)
@@ -1159,7 +1158,7 @@ WINE_DIGEST_AWK='
 function hx(s) { s = toupper(s); sub(/^0X/, "", s); while (length(s) < 16) s = "0" s; return s }
 function hnum(s,   i, n) { n = 0; for (i = 1; i <= length(s); i++) n = n * 16 + index("0123456789ABCDEF", substr(s, i, 1)) - 1; return n }
 function tohex(n,   s, d) { if (n <= 0) return "0"; s = ""; while (n > 0) { d = n % 16; s = substr("0123456789abcdef", d + 1, 1) s; n = (n - d) / 16 } return s }
-function clip(s, n) { if (length(s) > n) return substr(s, 1, n); return s }
+function clip(s, n) { return substr(s, 1, n) }
 function modof(pid, addr,   i, best, bi, a, d) {
   a = hx(addr); best = ""; bi = 0
   for (i = 1; i <= mn[pid]; i++) if ((mb[pid, i] "") <= (a "") && (bi == 0 || (mb[pid, i] "") > (best ""))) { best = mb[pid, i]; bi = i }
@@ -1170,7 +1169,7 @@ function modof(pid, addr,   i, best, bi, a, d) {
   if (d > 1073741824) return "not in a module"
   return mname[pid, bi] "+0x" tohex(d)
 }
-{ sub(/\r$/, ""); gsub(/\t/, " ") }
+{ if (index($0, "\r")) sub(/\r$/, ""); if (index($0, "\t")) gsub(/\t/, " ") }   # 거의 모든 줄에 없어서, 있을 때만 바꿔요
 !/^[0-9]+\.[0-9]+:[0-9a-f]+:[0-9a-f]+:[a-z]+:/ { other++; next }
 {
   total++; r = $0
@@ -1345,7 +1344,7 @@ game_update_start() { # <1이면 실행기 창을 보여요>  공간 검사 없�
     # 뒤에 남는 셸이 이 스크립트의 출력을 물려받으면 안 돼요: 진단 기록을 켜면 그 셸이 실행기가 꺼질 때까지 남아서(기록을
     # 받아 적느라), 출력이 닫히기를 기다리는 앱에서 '패치 확인'과 '다운로드'가 "공식 실행기를 뒤에서 켜요"에서 멈춰 있었어요
     if [ "$(setting wine_log)" = 0 ]; then (cd "$(dirname "$l")" && w "$l" >"$log" 2>&1 &) >/dev/null 2>&1
-    else (cd "$(dirname "$l")" && WINEDEBUG="$(wine_log_channels)" DXMT_LOG_LEVEL=debug w "$l" 2>&1 | wine_log_writer "$log" &) >/dev/null 2>&1; fi
+    else (cd "$(dirname "$l")" && WINEDEBUG="$WINE_LOG_CHANNELS" DXMT_LOG_LEVEL=debug w "$l" 2>&1 | wine_log_writer "$log" &) >/dev/null 2>&1; fi
     # 창 없이 켤 때는 본 창이 뜨는 순간 숨겨요 (숨김 지기는 3초마다 봐서 그 사이에 창이 잠깐 보여요). 게임시작은
     # spwin /start가 직접 숨겨요.
     [ "$1" = 1 ] || play_starting || (spwin /wait 60 >/dev/null 2>&1 &)
@@ -1451,13 +1450,13 @@ cmd_logs() { mkdir -p "$LOG_DIR"; open "$LOG_DIR"; }
 # 로그 파일 이름은 이 스크립트가 만든 것이라 빈칸이 없어요
 log_diag_keep() { # 보고서가 볼 진단 기록(게임이 켜졌던 가장 새 실행기 로그)과 그 조각들
   local d; d="$(diag_log_pick)"; [ -n "$d" ] || return 0
-  wine_log_parts "$d"; echo "$d.tail-cur"; wine_log_parts "$d.virt"; echo "$d.virt.tail-cur"
+  wine_log_files "$d"
 }
 log_candidates() {
   local keep name NL=$'\n'
   [ -d "$LOG_DIR" ] || return 0
   name="$(newest "$LOG_DIR"/launcher-*.log)"   # 가장 새 실행기 로그는 조각과 조각 순서 표시(.tail-cur)까지 같이 남겨요
-  keep="$NL$PLAY_TIMES$NL$(newest "$LOG_DIR"/play-*.log)$NL$(wine_log_parts "$name")$NL$name.tail-cur$NL$(wine_log_parts "$name.virt")$NL$name.virt.tail-cur$NL$(log_diag_keep)$NL$(if [ -f "$HUNG_FLAG" ]; then cut -d' ' -f2- "$HUNG_FLAG"; fi)$NL$(if [ -f "$MEMQUIT_FLAG" ]; then cut -d' ' -f3- "$MEMQUIT_FLAG"; fi)$NL"
+  keep="$NL$PLAY_TIMES$NL$(newest "$LOG_DIR"/play-*.log)$NL$(wine_log_files "$name")$NL$(log_diag_keep)$NL$(if [ -f "$HUNG_FLAG" ]; then cut -d' ' -f2- "$HUNG_FLAG"; fi)$NL$(if [ -f "$MEMQUIT_FLAG" ]; then cut -d' ' -f3- "$MEMQUIT_FLAG"; fi)$NL"
   ls -1tr "$LOG_DIR" 2>/dev/null | while IFS= read -r name; do
     [ -f "$LOG_DIR/$name" ] || continue
     case "$keep" in *"$NL$LOG_DIR/$name$NL"*) continue ;; esac
@@ -1468,14 +1467,15 @@ log_candidates() {
 # 로그와 문제 보고서 자동 삭제: log_keep_days일보다 오래된 것을 지우고, 그래도 log_max_gb GB를 넘으면 오래된 것부터 지워요
 # (0이면 그 조건은 꺼요. 크기는 지워도 되는 파일만 재요). 앱이 켜질 때, 게임시작 때, 설정을 바꿀 때 돌아요
 logs_prune() {
-  local d g f kb=0 max=-1 old="" NL=$'\n'
+  local d g f cands kb=0 max=-1 old="" NL=$'\n'
   d="$(setting log_keep_days)"; g="$(setting log_max_gb)"
   case "$d" in ""|*[!0-9]*) d=0 ;; esac
   case "$g" in ""|*[!0-9]*) g=0 ;; esac
   [ "$d$g" != 00 ] && [ -d "$LOG_DIR" ] || return 0
   [ "$d" = 0 ] || old="$NL$(find "$LOG_DIR" -mindepth 1 -maxdepth 1 -type f -mmin "+$((d * 1440))" 2>/dev/null || true)$NL"
-  [ "$g" = 0 ] || { max=$((g * 1048576)); kb="$(log_candidates | paths_kb)"; }
-  log_candidates | while IFS= read -r f; do   # 오래된 것부터라서, 기간도 크기도 걸리지 않는 파일이 나오면 그다음은 모두 남겨요
+  cands="$(log_candidates)"; [ -n "$cands" ] || return 0   # 목록은 한 번만 만들어요 (진단 기록을 고르느라 로그를 훑어요)
+  [ "$g" = 0 ] || { max=$((g * 1048576)); kb="$(printf '%s\n' "$cands" | paths_kb)"; }
+  printf '%s\n' "$cands" | while IFS= read -r f; do   # 오래된 것부터라서, 기간도 크기도 걸리지 않는 파일이 나오면 그다음은 모두 남겨요
     case "$old" in *"$NL$f$NL"*) ;; *) [ "$max" -ge 0 ] && [ "$kb" -gt "$max" ] || break ;; esac
     [ "$max" -lt 0 ] || kb=$((kb - $(kb_of "$f")))
     rm -f "$f"
