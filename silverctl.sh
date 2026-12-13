@@ -1328,8 +1328,10 @@ game_update_start() { # <1이면 실행기 창을 보여요>  공간 검사 없�
     rm -f "$PAUSED_FLAG"
     say "공식 실행기를 뒤에서 켜요"
     apply_settings
-    if [ "$(setting wine_log)" = 0 ]; then (cd "$(dirname "$l")" && w "$l" >"$log" 2>&1 &)
-    else (cd "$(dirname "$l")" && WINEDEBUG="$(wine_log_channels)" DXMT_LOG_LEVEL=debug w "$l" 2>&1 | wine_log_writer "$log" &); fi
+    # 뒤에 남는 셸이 이 스크립트의 출력을 물려받으면 안 돼요: 진단 기록을 켜면 그 셸이 실행기가 꺼질 때까지 남아서(기록을
+    # 받아 적느라), 출력이 닫히기를 기다리는 앱에서 '패치 확인'과 '다운로드'가 "공식 실행기를 뒤에서 켜요"에서 멈춰 있었어요
+    if [ "$(setting wine_log)" = 0 ]; then (cd "$(dirname "$l")" && w "$l" >"$log" 2>&1 &) >/dev/null 2>&1
+    else (cd "$(dirname "$l")" && WINEDEBUG="$(wine_log_channels)" DXMT_LOG_LEVEL=debug w "$l" 2>&1 | wine_log_writer "$log" &) >/dev/null 2>&1; fi
     # 창 없이 켤 때는 본 창이 뜨는 순간 숨겨요 (숨김 지기는 3초마다 봐서 그 사이에 창이 잠깐 보여요). 게임시작은
     # spwin /start가 직접 숨겨요.
     [ "$1" = 1 ] || play_starting || (spwin /wait 60 >/dev/null 2>&1 &)
