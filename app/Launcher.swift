@@ -499,7 +499,8 @@ final class Runner: ObservableObject {
         case "stalled", "paused": return String(localized: "\(gb)GB에서 멈춰 있어요. 이어 받기를 누르면 공식 실행기에서 계속 받아요.")
         case "installing": return String(localized: "받은 \(parts)개 조각을 게임 폴더로 옮기고 있어요 · 남은 조각 \(gb)GB")
         default:
-            if !dlTarget.isEmpty { return String(localized: "새 버전 \(dlTarget) · \(gb)GB 받음 · \(rate)MB/s · 공식 실행기가 뒤에서 받아요") }
+            // 전체 크기는 공식 실행기만 알아요 (암호화된 목록). 받은 양과 다 받은 1GB 조각 수를 보여요
+            if !dlTarget.isEmpty { return String(localized: "새 버전 \(dlTarget) · \(gb)GB 받음 (1GB 조각 \(parts)개 완료) · \(rate)MB/s") }
             return String(localized: "\(gb)GB 받음 · \(rate)MB/s · 조각 \(parts)개 · 공식 실행기가 뒤에서 받아요")
         }
     }

@@ -523,10 +523,10 @@
 "받다 멈춘 업데이트가 있어요. 이어 받기를 누르면 공식 실행기에서 계속 받아요." = "Ada unduhan yang berhenti di tengah. Tekan Lanjutkan agar launcher resmi meneruskannya.";
 "이어 받기" = "Lanjutkan";
 "%@GB에서 멈춰 있어요. 이어 받기를 누르면 공식 실행기에서 계속 받아요." = "Berhenti di %@ GB. Tekan Lanjutkan agar launcher resmi meneruskannya.";
-"새 버전 %@ · %@GB 받음 · %@MB/s · 공식 실행기가 뒤에서 받아요" = "Versi baru %@ · %@ GB terunduh · %@ MB/s · launcher resmi mengunduh di latar belakang";
 "새 버전 받는 중" = "Mengunduh versi baru";
 "게임을 켜 둔 동안에는 이어 받을 수 없어요." = "Tidak bisa melanjutkan saat game berjalan.";
 "이어 받을 게 없어요." = "Tidak ada yang perlu dilanjutkan.";
 "공식 실행기에서 이어 받는 중" = "Melanjutkan di launcher resmi";
 "실행기 도우미(spwin.exe)가 없어요." = "Pembantu launcher (spwin.exe) tidak ada.";
 "이어 받지 못했어요. ‘실행기 보기’로 공식 실행기에서 계속 다운로드를 눌러 주세요." = "Gagal melanjutkan. Buka launcher resmi dengan Tampilkan launcher lalu tekan Lanjutkan Unduhan.";
+"새 버전 %@ · %@GB 받음 (1GB 조각 %@개 완료) · %@MB/s" = "Versi baru %@ · %@ GB terunduh (%@ bagian 1 GB selesai) · %@ MB/s";

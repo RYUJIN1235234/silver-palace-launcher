@@ -523,10 +523,10 @@
 "받다 멈춘 업데이트가 있어요. 이어 받기를 누르면 공식 실행기에서 계속 받아요." = "Ein Download wurde unterbrochen. Mit Fortsetzen lädt der offizielle Launcher weiter.";
 "이어 받기" = "Fortsetzen";
 "%@GB에서 멈춰 있어요. 이어 받기를 누르면 공식 실행기에서 계속 받아요." = "Bei %@ GB angehalten. Mit Fortsetzen lädt der offizielle Launcher weiter.";
-"새 버전 %@ · %@GB 받음 · %@MB/s · 공식 실행기가 뒤에서 받아요" = "Neue Version %@ · %@ GB geladen · %@ MB/s · der offizielle Launcher lädt im Hintergrund";
 "새 버전 받는 중" = "Neue Version wird geladen";
 "게임을 켜 둔 동안에는 이어 받을 수 없어요." = "Während das Spiel läuft, kann nicht fortgesetzt werden.";
 "이어 받을 게 없어요." = "Nichts fortzusetzen.";
 "공식 실행기에서 이어 받는 중" = "Wird im offiziellen Launcher fortgesetzt";
 "실행기 도우미(spwin.exe)가 없어요." = "Der Launcher-Helfer (spwin.exe) fehlt.";
 "이어 받지 못했어요. ‘실행기 보기’로 공식 실행기에서 계속 다운로드를 눌러 주세요." = "Fortsetzen hat nicht geklappt. Öffne den offiziellen Launcher mit Launcher anzeigen und drücke Download fortsetzen.";
+"새 버전 %@ · %@GB 받음 (1GB 조각 %@개 완료) · %@MB/s" = "Neue Version %@ · %@ GB geladen (%@ Teile à 1 GB fertig) · %@ MB/s";
