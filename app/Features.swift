@@ -876,3 +876,124 @@ final class DiscordPresence: @unchecked Sendable {
         return reply?["evt"] as? String != "ERROR"
     }
 }
+
+// MARK: - 한 번에 점검
+
+/// One line of `silverctl diagnose`: "check=<id>|<ok|warn|fail>|<value>"
+struct DiagItem: Identifiable {
+    let id: String
+    let state: String
+    let value: String
+    init?(line: String) {
+        guard line.hasPrefix("check=") else { return nil }
+        let f = line.dropFirst(6).split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+        guard f.count == 3 else { return nil }
+        id = f[0]; state = f[1]; value = f[2]
+    }
+    var icon: String {
+        switch state { case "ok": "checkmark.circle.fill"; case "warn": "exclamationmark.triangle.fill"; default: "xmark.octagon.fill" }
+    }
+    var color: Color {
+        switch state { case "ok": Ink.ready; case "warn": Ink.waiting; default: Ink.danger }
+    }
+    var title: String {
+        switch id {
+        case "disk": String(localized: "데이터 폴더 디스크")
+        case "runtime": String(localized: "Wine 런타임")
+        case "prefix": String(localized: "Windows 환경")
+        case "rosetta": "Rosetta 2"
+        case "graphics": String(localized: "그래픽 엔진")
+        case "game": String(localized: "게임 파일")
+        case "launcher": String(localized: "공식 실행기")
+        case "download": String(localized: "게임 받기")
+        case "space": String(localized: "남은 공간")
+        case "leftovers": String(localized: "남은 Wine 프로세스")
+        case "network": String(localized: "인터넷 연결")
+        default: id
+        }
+    }
+    var detail: String {
+        let ok = state == "ok"
+        switch id {
+        case "disk": return ok ? String(localized: "연결되어 있어요") : String(localized: "데이터 폴더가 있는 디스크가 연결되어 있지 않아요. 디스크를 연결해 주세요.")
+        case "runtime":
+            if ok { return value }
+            return state == "warn" ? String(localized: "새 실버 와인이 있어요. 바꾸기를 누르면 받아서 바꿔요.") : String(localized: "설치되어 있지 않아요.")
+        case "prefix": return ok ? String(localized: "준비되어 있어요") : String(localized: "아직 만들어지지 않았어요.")
+        case "rosetta": return ok ? String(localized: "설치되어 있어요") : String(localized: "설치되어 있지 않아요. 터미널에서 softwareupdate --install-rosetta 를 실행해 주세요.")
+        case "graphics": return ok ? value : String(localized: "D3DMetal이 없어서 DXMT(DX11)로만 켜요. 설정 > 그래픽에서 가져올 수 있어요.")
+        case "game":
+            if !ok { return String(localized: "게임 파일을 찾지 못했어요.") }
+            return value.isEmpty ? String(localized: "있어요") : String(localized: "버전 \(value)")
+        case "launcher":
+            if state == "fail" { return String(localized: "공식 실행기를 찾지 못했어요.") }
+            switch value {
+            case "game": return String(localized: "게임을 켜 둔 상태예요")
+            case "shown": return String(localized: "창이 열려 있어요")
+            case "paused": return String(localized: "미리 켜 두고 쉬는 중이에요")
+            case "running": return String(localized: "숨어서 켜져 있어요")
+            default: return String(localized: "꺼져 있어요")
+            }
+        case "download":
+            switch value {
+            case "stalled": return String(localized: "받기가 멈춘 것 같아요. 실행기 보기로 확인해 주세요.")
+            case "paused": return String(localized: "받다 만 업데이트가 있어요. 게임시작을 누르면 이어 받아요.")
+            case "downloading": return String(localized: "받는 중이에요")
+            case "installing": return String(localized: "설치하는 중이에요")
+            default: return String(localized: "받을 게 없어요")
+            }
+        case "space":
+            let f = value.split(separator: "|").map(String.init)
+            let free = Fmt.bytes(f.first), need = Fmt.bytes(f.count > 1 ? f[1] : nil)
+            switch state {
+            case "fail": return String(localized: "\(free) 남았어요. 게임을 받으려면 \(need) 더 필요해요.")
+            case "warn": return String(localized: "\(free) 남았어요. 패치를 받기에 빠듯할 수 있어요.")
+            default: return String(localized: "\(free) 남았어요")
+            }
+        case "leftovers": return ok ? String(localized: "없어요") : String(localized: "게임과 실행기가 꺼져 있는데 Wine이 남아 있어요. 런처 고치기로 정리할 수 있어요.")
+        case "network": return ok ? String(localized: "연결되어 있어요") : String(localized: "GitHub에 닿지 않아요. 인터넷 연결을 확인해 주세요.")
+        default: return value
+        }
+    }
+}
+
+/// Settings > Advanced: one button that checks everything and shows what is wrong, with a fix button where there is one
+struct DiagnosisSection: View {
+    @ObservedObject var r: Runner
+
+    var body: some View {
+        Section {
+            Button(r.diagnosing ? LocalizedStringKey("점검하는 중…") : LocalizedStringKey("한 번에 점검")) { r.diagnose() }
+                .disabled(r.diagnosing)
+            ForEach(r.diagnosis) { d in
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: d.icon).foregroundStyle(d.color)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: d.title).font(.system(size: 12, weight: .semibold))
+                        Text(verbatim: d.detail).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
+                    fix(d)
+                }
+            }
+        } header: {
+            Text("점검")
+        } footer: {
+            Text("Wine, Windows 환경, 게임 파일, 남은 공간, 공식 실행기, 인터넷 연결을 확인만 해요. 아무것도 바꾸지 않아요.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder func fix(_ d: DiagItem) -> some View {
+        switch (d.id, d.state) {
+        case ("runtime", "warn"): Button("바꾸기") { r.updateRuntime() }.disabled(r.maintenanceBlocked)
+        case ("runtime", "fail"), ("prefix", "fail"): Button("Wine 준비하기") { r.run(["setup"]) }.disabled(r.busy)
+        case ("leftovers", "warn"): Button("런처 고치기") { r.repair() }.disabled(r.busy || r.gameRunning)
+        case ("download", "warn"):
+            if d.value == "stalled" { Button("실행기 보기") { r.launcherWindow(true) } }
+        default: EmptyView()
+        }
+    }
+}
+

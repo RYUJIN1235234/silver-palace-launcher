@@ -61,6 +61,8 @@ final class Runner: ObservableObject {
     @Published var dl: [String: String] = [:]
     @Published var playtime: [String: String] = [:]
     @Published var homeInfo: [String: String] = [:]
+    @Published var diagnosis: [DiagItem] = []   // 한 번에 점검 결과 (silverctl diagnose)
+    @Published var diagnosing = false
     @Published var configBackups: [String] = []   // 게임 설정 백업 id, 새것부터 ("20261212-095600-auto")
     @Published var cleanItems: [CleanItem] = []
     @Published var rollbackVersion: String?
@@ -553,6 +555,14 @@ final class Runner: ObservableObject {
     func loadStorage() {
         run(["home-info"], quiet: true) { out, _ in self.homeInfo = Runner.parse(out) }
         loadCleanItems()
+    }
+    /// 한 번에 점검: Wine, 게임 파일, 남은 공간, 공식 실행기 상태를 읽기만 해요
+    func diagnose() {
+        diagnosing = true
+        run(["diagnose"], quiet: true) { out, _ in
+            self.diagnosis = out.split(separator: "\n").compactMap { DiagItem(line: String($0)) }
+            self.diagnosing = false
+        }
     }
     /// 정리 항목 크기만 다시 읽어요 (데이터 폴더 전체 크기는 무거워서 따로)
     func loadCleanItems() {
@@ -1990,6 +2000,7 @@ struct SettingsPanel: View {
                 Text("게임 창이 맨 앞에 있는데 30초 넘게 아무 반응이 없으면 멈춘 것으로 봐요. 자동 종료를 켜면 1분 더 기다린 뒤에 꺼요. 문제 보고는 개인 정보를 가린 영어 보고서로 GitHub 이슈를 열어요. 런처 고치기는 남은 Wine 프로세스를 끄고 Wine, Windows 환경 설정, 그래픽 파일을 다시 맞춰요 (게임 파일은 건드리지 않아요).")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            DiagnosisSection(r: r)
             Section {
                 Toggle("tpshell 호환 처리 (실버 와인)", isOn: r.toggle("tpshell")).disabled(!r.aceBuiltin)
                 Text("켜면 텐센트 보호 셸이 찾는 ntdll 함수 두 개 대신 쓸 함수를 넘겨줘요. ACE가 이를 변조로 보면 계정이 정지될 수 있어요.")

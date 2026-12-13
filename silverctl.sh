@@ -23,6 +23,7 @@
 #   ./silverctl.sh playtime              플레이 시간 (모두, 오늘, 최근 7일)
 #   ./silverctl.sh report [--app <앱>]   문제 보고서(영어, 개인 정보 가림)를 logs/report-*.txt로 만들어요
 #   ./silverctl.sh cleanup [--apply logs,runtime,temp,crashes,update]   지워도 되는 파일 보기 / 지우기
+#   ./silverctl.sh diagnose              한 번에 점검: Wine, 게임 파일, 남은 공간, 공식 실행기 상태 (check=항목|ok/warn/fail|값)
 #   ./silverctl.sh logs-prune            로그와 보고서 자동 삭제 (log_keep_days일, log_max_gb GB 넘으면 오래된 것부터)
 #   ./silverctl.sh uninstall --keep-game|--all   런처 데이터 지우기 (게임은 두거나 함께)
 #   ./silverctl.sh home-info | move-home <폴더>|--internal   데이터 폴더(게임 포함)를 다른 디스크로 옮기거나 되돌려요
@@ -1089,6 +1090,46 @@ cmd_status() {
   echo "game_mode_forced=$([ -f "$GM_FORCED" ] && echo 1 || echo 0)"
   cmd_playtime | grep -E '^playtime_(total|today)='
 }
+# 한 번에 점검: "check=<항목>|<ok|warn|fail>|<값>" 줄을 찍어요 (앱이 항목마다 설명과 고치기 단추를 붙여요).
+# 아무것도 켜거나 바꾸지 않아요. 항목: disk runtime prefix rosetta graphics game launcher download space leftovers network
+diag() { echo "check=$1|$2|${3:-}"; }
+cmd_diagnose() {
+  local g l v free need st
+  if home_missing; then diag disk fail "$(readlink "$APP_HOME")"; return 0; fi
+  diag disk ok "$(home_real)"
+  if [ ! -x "$WINE_DIR/bin/wine" ]; then diag runtime fail ""
+  elif runtime_outdated; then diag runtime warn "$(runtime_active)"
+  else diag runtime ok "$(runtime_active)"; fi
+  if [ -d "$DRIVE_C" ]; then diag prefix ok ""; else diag prefix fail ""; fi
+  if /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null; then diag rosetta ok ""; else diag rosetta fail ""; fi
+  v="$(cat "$ENGINE_DIR/d3dmetal/VERSION" 2>/dev/null || true)"
+  if [ -n "$v" ]; then diag graphics ok "D3DMetal $v"; else diag graphics warn "DXMT"; fi
+  g="$( (exe_of game) 2>/dev/null || true)"; l="$( (exe_of launcher) 2>/dev/null || true)"
+  if [ -f "$g" ]; then
+    v="$(find "$(game_dir)" -maxdepth 4 -path '*Saved/Version/Version.txt' 2>/dev/null | head -1 || true)"
+    [ -n "$v" ] && v="$(head -c 40 "$v" | tr -d '\r\n')"
+    diag game ok "$v"
+  else diag game fail ""; fi
+  if [ ! -f "$l" ]; then diag launcher fail ""
+  elif game_up; then diag launcher ok game
+  elif [ -f "$SHOW_FLAG" ] && launcher_up; then diag launcher ok shown
+  elif launcher_up; then diag launcher ok "$([ -f "$PAUSED_FLAG" ] && echo paused || echo running)"
+  else diag launcher ok off; fi
+  st="$(dl_state)"
+  case "$st" in
+    downloading|installing) diag download ok "$st" ;;
+    stalled) diag download warn "$st" ;;
+    paused) diag download warn "$st" ;;
+    *) diag download ok "${st:-none}" ;;
+  esac
+  need="$(space_need)"; free="$(free_bytes "$(game_dir)")"; free="${free:-0}"
+  if [ "$need" -gt 0 ] && [ "$free" -lt "$need" ]; then diag space fail "$free|$need"
+  elif [ "$free" -lt 10737418240 ]; then diag space warn "$free|$need"
+  else diag space ok "$free|$need"; fi
+  if wine_running && ! game_up && ! launcher_up; then diag leftovers warn ""; else diag leftovers ok ""; fi
+  if curl -fsS -o /dev/null --max-time 6 https://api.github.com 2>/dev/null; then diag network ok ""; else diag network warn ""; fi
+  return 0
+}
 cmd_logs() { mkdir -p "$LOG_DIR"; open "$LOG_DIR"; }
 # 지워도 되는 로그 폴더 파일을 오래된 것부터 한 줄에 하나씩 찍어요 (정리의 ‘로그와 문제 보고서’와 자동 삭제가 같이 써요).
 # 게임시작 시간 기록(play-times.log), 앱이 알리고 있는 멈춤 보고서, 아직 쓰고 있을 수 있는 가장 새 게임·실행기 로그는 빼요.
@@ -1904,7 +1945,7 @@ main() {
   # 데이터 폴더를 외장 디스크로 옮겨 두고 그 디스크를 뺐으면, 고칠 수 있는 명령 말고는 멈춰요
   if home_missing; then
     case "$c" in
-      status|home-info|uninstall|check-update|update-result|self-rollback|-h|--help|help) ;;
+      status|diagnose|home-info|uninstall|check-update|update-result|self-rollback|-h|--help|help) ;;
       *) die "데이터 폴더가 있는 디스크가 연결되어 있지 않아요: %s" "$(readlink "$APP_HOME")" ;;
     esac
   fi
@@ -1923,7 +1964,7 @@ main() {
     launcher-warm) cmd_launcher_warm "$@" ;; launcher-close-soon) cmd_launcher_close_soon ;;
     settings) cmd_settings ;; set) cmd_set "$@" ;; get) setting "${1:?}" ;;
     play-watch) cmd_play_watch ;; playtime) cmd_playtime ;; report) cmd_report "$@" ;;
-    cleanup) cmd_cleanup "$@" ;; logs-prune) logs_prune ;; uninstall) cmd_uninstall "$@" ;; home-info) cmd_home_info ;; move-home) cmd_move_home "$@" ;;
+    cleanup) cmd_cleanup "$@" ;; logs-prune) logs_prune ;; diagnose) cmd_diagnose ;; uninstall) cmd_uninstall "$@" ;; home-info) cmd_home_info ;; move-home) cmd_move_home "$@" ;;
     wine-terminal) cmd_wine_terminal ;; winecfg) need_prefix; w winecfg ;;
     -h|--help|help) awk 'NR > 1 && /^#/ {sub(/^# ?/, ""); print; next} NR > 1 {exit}' "$0" ;;
     *) die "모르는 명령이에요: %s (./silverctl.sh help)" "$c" ;;
