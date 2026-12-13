@@ -1119,8 +1119,7 @@ wine_log_writer() { # <로그>
   LC_ALL=C awk -v f="$1" -v head="$WINE_LOG_HEAD" -v part="$WINE_LOG_PART" '
     BEGIN { out = f; lim = head; printf "" > out; close(out) }
     { if (n >= lim) { close(out); k++; out = f (k % 2 ? ".tail-a" : ".tail-b"); printf "" > out; close(out); n = 0; lim = part }
-      print >> out; n += length($0) + 1
-      if (++c % 200 == 0) fflush(out) }' 2>/dev/null || true
+      print >> out; fflush(out); n += length($0) + 1 }' 2>/dev/null || true   # 줄마다 바로 적어요: 멈추기 직전 줄이 중요해요
 }
 # 진단 기록의 조각들을 적힌 순서대로: 앞부분, 더 오래된 꼬리, 새 꼬리
 wine_log_parts() { # <로그>
@@ -1132,17 +1131,19 @@ wine_log_parts() { # <로그>
 }
 # 보고서용: 가장 많이 되풀이된 줄의 종류(등급:채널:함수)와 예외 코드, 마지막 줄들. 진단 기록이 아니면 아무것도 찍지 않아요.
 wine_log_digest() { # <로그> [꼬리 줄 수]
-  local last
+  local a b
   [ -f "$1" ] && grep -aE -m1 ':(trace|fixme|err|warn):' "$1" >/dev/null 2>&1 || return 0
-  last="$(wine_log_parts "$1" | tail -n 1)"
+  # 마지막 두 조각을 이어서 봐요 (꼬리가 막 바뀐 직후에는 새 조각이 거의 비어 있어요)
+  a="$(wine_log_parts "$1" | tail -n 2 | head -n 1)"; b="$(wine_log_parts "$1" | tail -n 1)"
+  [ "$a" != "$b" ] || a=/dev/null
   echo "Parts: $(wine_log_parts "$1" | while IFS= read -r p; do printf '%s %s KB; ' "$(basename "$p")" "$(kb_of "$p")"; done)"
   echo "Most repeated kinds of lines in the last 20000 lines (count, class:channel:function):"
-  tail -n 20000 "$last" | LC_ALL=C awk -F: '
+  cat "$a" "$b" 2>/dev/null | tail -n 20000 | LC_ALL=C awk -F: '
     { for (i = 1; i < NF; i++) if ($i == "trace" || $i == "fixme" || $i == "err" || $i == "warn") { k = $i ":" $(i + 1) ":" $(i + 2); sub(/ .*/, "", k); n[k]++; break }
       if (match($0, /code=[0-9a-fA-F]+/)) e[substr($0, RSTART, RLENGTH)]++ }
     END { for (k in n) printf "%8d %s\n", n[k], k; for (k in e) printf "%8d exception %s\n", e[k], k }' | sort -rn | head -n 18 || true
   echo "Last lines:"
-  tail -n "${2:-30}" "$last" | tr -d '\r' | LC_ALL=C cut -c1-220
+  cat "$a" "$b" 2>/dev/null | tail -n "${2:-30}" | tr -d '\r' | LC_ALL=C cut -c1-220
 }
 need_launcher() { [ -f "$(exe_of launcher)" ] || die "공식 실행기가 없어요. 먼저 설치 파일로 설치해 주세요."; }
 game_update_start() { # <1이면 실행기 창을 보여요>  공간 검사 없이 공식 실행기를 띄워요 (게임시작과 다운로드 단추도 써요)
@@ -1938,7 +1939,7 @@ report_short() { # <메모리 보고서 파일> <그 시각 epoch> <그래픽 �
     awk '/^[0-9][0-9]:[0-9][0-9]:[0-9][0-9] [0-9]+ [0-9]+ / { a[++n] = substr($1, 4) " " $2 "/" $3; c[n] = $6 }
       END { if (!n) exit; printf "Samples (min:sec all/game MB): "; m = n < 8 ? n : 8
         for (i = 1; i <= m; i++) { j = m == 1 ? 1 : int(1 + (i - 1) * (n - 1) / (m - 1) + 0.5); printf "%s%s", a[j], i < m ? ", " : "" }
-        if (c[1] ~ /^[0-9]/) printf "; game CPU time %s -> %s", c[1], c[n]
+        for (i = 1; i <= n; i++) if (c[i] ~ /^[0-9]/) { printf "; game CPU time %s -> %s", c[i], c[n]; break }
         printf "\n" }' "$mq" || true
   fi
   if [ -n "$gfx" ] && [ -f "$gfx" ]; then
