@@ -343,18 +343,21 @@ reg_set() { # <키> <이름> <y|n 같은 문자열 값>
 yn() { [ "$(setting "$1")" = 1 ] && echo y || echo n; }
 # Wine의 Retina 모드는 Wine이 켜질 때의 화면 크기를 화면 배율과 상관없이 두 배로 알려요 (winemac.drv display.c).
 # macOS 화면 배율이 1배면(4K 모니터를 3840x2160으로 쓸 때처럼) 게임이 8K로 그려져서, 그때는 설정을 켜 둬도 꺼요 (이슈 #8).
-# 주 화면(메뉴 막대가 있는 화면)은 앱이 SILVER_DISPLAY="가로x세로@배율"로 넘겨요. 모르면(터미널) 설정 그대로예요.
+# 주 화면(메뉴 막대가 있는 화면)은 앱이 SILVER_DISPLAY="가로x세로@배율"로 넘겨요. 모르면(터미널) 앱이 마지막에 쓴 값을
+# 그대로 써요 (그것도 없으면 설정대로).
 display_scale() { local d="${SILVER_DISPLAY:-}"; if [[ "$d" == *@* ]]; then echo "${d##*@}"; fi; }
+retina_applied() { local cur; cur="$(grep -F 'Mac Driver\RetinaMode=' "$APPLIED" 2>/dev/null | tail -1 || true)"; echo "${cur##*=}"; }
 retina_yn() {
+  local cur
   [ "$(setting retina)" = 1 ] || { echo n; return 0; }
-  case "$(display_scale)" in 1) echo n ;; *) echo y ;; esac
+  case "$(display_scale)" in
+    1) echo n ;;
+    "") cur="$(retina_applied)"; echo "${cur:-y}" ;;
+    *) echo y ;;
+  esac
 }
 # 떠 있는 Wine이 지금과 다른 Retina 모드로 켜졌나요? Wine은 이 값을 프로세스가 켜질 때만 읽어요
-retina_stale() {
-  local cur
-  cur="$(grep -F 'Mac Driver\RetinaMode=' "$APPLIED" 2>/dev/null | tail -1 || true)"
-  [ -n "$cur" ] && [ "${cur##*=}" != "$(retina_yn)" ]
-}
+retina_stale() { local cur; cur="$(retina_applied)"; [ -n "$cur" ] && [ "$cur" != "$(retina_yn)" ]; }
 apply_settings() {
   local exe
   reg_set 'HKCU\Software\Wine\Mac Driver' RetinaMode "$(retina_yn)"
