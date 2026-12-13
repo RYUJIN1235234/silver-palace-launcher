@@ -1838,7 +1838,7 @@ report_tail() { # <제목> <파일> [줄 수]
 }
 newest() { ls -t "$@" 2>/dev/null | head -1 || true; }
 cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<경로>를 찍어요
-  local app="" f ver gv="" hung="" aq="" mq="" mqt=""
+  local app="" f ver gv="" hung="" aq="" mq="" mqt="" sl=""
   [ "${1:-}" = --app ] && app="${2:-}"
   mkdir -p "$LOG_DIR"; f="$LOG_DIR/report-$(date +%Y%m%d-%H%M%S).txt"
   ver="?"; [ -n "$app" ] && ver="$(plist_get "$app" CFBundleShortVersionString)"
@@ -1877,6 +1877,10 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
     if [ -s "$MEM_SERIES" ]; then report_tail "Memory before the game window, last game start (time, all Wine MB, game MB, processes, pressure)" "$MEM_SERIES" 30; fi
     report_tail "Launcher play log" "$(newest "$LOG_DIR"/play-*.log)" 30
     report_tail "Official launcher log" "$(newest "$LOG_DIR"/launcher-*.log)" 20
+    # 실버 와인이 스스로 남기는 줄 (silver-dxmt-vram: 그래픽 메모리 값, silver-tzpoll: …). 게임은 공식 실행기의 자식이라
+    # 이 줄들은 실행기 로그에 찍혀요. 로그 끝에 없을 수 있어서 따로 뽑아요 (같은 줄은 한 번만, 12줄까지).
+    sl="$(grep -aE 'silver-[a-z-]+:' "$(newest "$LOG_DIR"/launcher-*.log)" 2>/dev/null | tr -d '\r' | LC_ALL=C cut -c1-300 | awk '!seen[$0]++ && ++n <= 12' || true)"
+    if [ -n "$sl" ]; then printf '\n### Silver Wine notes in the official launcher log\n```\n%s\n```\n' "$sl"; fi
     report_tail "Game log" "$(game_log)" 60
     report_tail "DXMT log" "$(newest "$LOG_DIR"/SilverPalaceClient*_d3d11.log)" 30
     report_tail "DXMT DXGI log" "$(newest "$LOG_DIR"/SilverPalaceClient*_dxgi.log)" 20
