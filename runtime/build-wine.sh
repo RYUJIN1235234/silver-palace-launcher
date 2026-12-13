@@ -36,6 +36,8 @@
 #   while the game loads (silver_tzpoll; WINE_SILVER_TZPOLL=0 turns it off).
 #   DXMT's Direct3D 11 has a timestamp query's value ready as soon as an event issued after it is
 #   finished; without that the game stops at start on DXMT (silver_dxmt_timestamp, in the dxmt step).
+#   DXMT's DXGI reports one graphics memory value on a Mac with unified memory (a share of the RAM)
+#   as the adapter's video memory and the local budget, and no non-local budget (silver_dxmt_vram).
 # Left out: misc/0008 (wintrust reports winex11.drv/winewayland.drv as signed): Linux drivers only.
 #
 # Usage: runtime/build-wine.sh prepare|deps|fetch|patch|configure|build|dxmt|bundle|package|all|package-lite
@@ -65,7 +67,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WORK="${WORK:-$PWD/wine-work}"
-SILVER_REV="${SILVER_REV:-sp7}"   # bump when the patch set or base commit changes
+SILVER_REV="${SILVER_REV:-sp8}"   # bump when the patch set or base commit changes
 export WORK
 
 # Azur Promilia launcher runtime scripts at a fixed commit; each file is checked by sha256.
@@ -102,6 +104,7 @@ silver_tzpoll dlls/ntdll/unix|ntdll: once the official launcher has started the 
 # "function|line for SOURCES.txt".
 SILVER_DXMT_EDITS="
 silver_dxmt_timestamp|DXMT d3d11: a TIMESTAMP query's value is ready once an event issued after it is signalled (the game reads it once, right then)
+silver_dxmt_vram|DXMT dxgi: on unified memory one value from the RAM size is the adapter's video memory and the local budget; the non-local budget is 0
 "
 BASE="$WORK/base"
 BASE_SH="$BASE/runtime/build-runtime.sh"
@@ -855,6 +858,81 @@ for index, before, after, text in edits:
 for path, text in zip(paths, texts):
     with open(path, 'w', encoding='utf-8') as f:
         f.write(text)
+print('applied ' + mark)
+PY
+}
+
+# DXMT tells a program how much graphics memory there is from Metal's recommendedMaxWorkingSetSize:
+# half of it as the adapter's video memory, all of it as the budget of the local and of the
+# non-local segment (so a program that adds them up sees more memory than the Mac has). On a Mac
+# with unified memory one value, worked out once from the RAM size, is now reported as both the
+# adapter's video memory and the local budget, and the non-local segment is empty.
+silver_dxmt_vram() { # <DXMT source directory>
+  python3 -I - "$1" <<'PY'
+import sys
+path = sys.argv[1] + '/src/dxgi/dxgi_adapter.cpp'
+mark = 'silver-dxmt-vram v1'
+with open(path, encoding='utf-8') as f:
+    s = f.read()
+if mark in s:
+    print('already ' + mark)
+    sys.exit(0)
+if 'silver' in s:
+    sys.exit('ERROR: the DXMT source has parts of another silver edit: build DXMT from a new clone')
+edits = [
+    # the value, worked out at the first question
+    ('''class MTLDXGIAdapter : public MTLDXGIObject<IMTLDXGIAdapter> {
+''', '''/* Silver Palace (runtime/build-wine.sh in silver-palace-launcher), ''' + mark + '''.
+ * The graphics memory reported on a Mac with unified memory, as the adapter's video memory and
+ * as the budget of the local segment alike: a share of the RAM (45% up to 16 GB, 50% up to 24 GB,
+ * 60% above), at most what Metal recommends. Worked out once; the log has one line with it. */
+static uint64_t SilverUnifiedMemoryCap(WMT::Device device) {
+  static const uint64_t cap = [&]() -> uint64_t {
+    const uint64_t gib = 1ull << 30;
+    uint64_t recommended = device.recommendedMaxWorkingSetSize();
+    MEMORYSTATUSEX status = {};
+    status.dwLength = sizeof(status);
+    uint64_t ram = GlobalMemoryStatusEx(&status) ? status.ullTotalPhys : 0;
+    uint64_t value = ram / 100 * (ram <= 16 * gib ? 45 : ram <= 24 * gib ? 50 : 60);
+    if (!value || value > recommended)
+      value = recommended;
+    WARN("silver-dxmt-vram: unified memory, RAM ", ram >> 20, " MB, Metal recommends ",
+         recommended >> 20, " MB: video memory and local budget ", value >> 20,
+         " MB, non-local budget 0");
+    return value;
+  }();
+  return cap;
+}
+
+''', ''),
+    # the adapter's video memory
+    ('''      pDesc->DedicatedVideoMemory = device_.recommendedMaxWorkingSetSize() / 2; // FIXME: use a more appropriate value
+''', '''      pDesc->DedicatedVideoMemory = SilverUnifiedMemoryCap(device_); /* ''' + mark + ''' */
+''', None),
+    # the budgets: the same value for the local segment, nothing in the non-local one
+    ('''    // we don't actually care about MemorySegmentGroup
+    pVideoMemoryInfo->Budget = device_.recommendedMaxWorkingSetSize();
+    pVideoMemoryInfo->CurrentUsage = device_.currentAllocatedSize();
+''', '''    if (device_.hasUnifiedMemory()) {
+      /* ''' + mark + ''': unified memory has no second pool, and a program that adds the two
+       * budgets up must not get more than the Mac has */
+      bool local = MemorySegmentGroup == DXGI_MEMORY_SEGMENT_GROUP_LOCAL;
+      pVideoMemoryInfo->Budget = local ? SilverUnifiedMemoryCap(device_) : 0;
+      pVideoMemoryInfo->CurrentUsage = local ? device_.currentAllocatedSize() : 0;
+    } else {
+      pVideoMemoryInfo->Budget = device_.recommendedMaxWorkingSetSize();
+      pVideoMemoryInfo->CurrentUsage = device_.currentAllocatedSize();
+    }
+''', None),
+]
+# each edit: (the lines in the source, the new text, None to replace the lines or '' to go before them)
+for old, new, keep in edits:
+    if s.count(old) != 1:
+        sys.exit('ERROR: %s is not as this edit expects it (%s)' % (path, old.splitlines()[0].strip()))
+for old, new, keep in edits:
+    s = s.replace(old, new if keep is None else new + old)
+with open(path, 'w', encoding='utf-8') as f:
+    f.write(s)
 print('applied ' + mark)
 PY
 }
