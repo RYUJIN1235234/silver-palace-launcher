@@ -56,10 +56,15 @@ The big button walks you through the steps:
 4. **Play**: the hidden official launcher starts the game. The game only runs when the official launcher starts it: it
    checks a one-time launch value (`-Key`, shared memory and a pipe) from the launcher and quits within seconds without it.
    The launcher presses the official launcher's own Start button, so that value never passes through this app.
+   If the official launcher or the game does not come up, it presses Start again after 5, 10 and 20 seconds (Settings >
+   Launcher > Retry when Play fails; a banner shows the countdown with **Try Now** and **Stop**).
 
 **Settings** (⌘,) slides in from the right: Game / Wine (the Silver Wine in use, winecfg, terminal) / Graphics (D3DMetal or DXMT,
 MetalFX, GPTK import, Retina, Metal HUD, macOS Game Mode) / Launcher (language, after the game, menu bar and shortcuts, playtime,
-background, updates) / Advanced (input, troubleshooting, anti-cheat, data folder, cleanup, uninstall).
+background, updates) / Advanced (input, troubleshooting, check-up, anti-cheat, data folder, cleanup, uninstall).
+**Check Everything** in Advanced checks the data folder disk, Wine, the Windows environment, Rosetta 2, the graphics engine,
+the game files, the official launcher, the download, free space, leftover Wine processes and the internet connection in
+one go, and offers a fix button where there is one. It changes nothing by itself.
 
 ### Features carried over from the Azur launcher
 
@@ -101,8 +106,10 @@ While you play, a few more things happen on their own:
 
 ### Launcher updates
 
-On start the launcher checks the latest GitHub release. When a newer version exists it shows a banner with **What's New**
-(the release notes). Updating downloads `SilverPalaceLauncher.zip`, checks its SHA-256 (computed by GitHub), bundle ID,
+On start and every 3 hours the launcher checks the latest GitHub release. When a newer version exists it shows a banner
+with **Update** and **What's New** (the release notes). With Settings > Launcher > Install new versions automatically (on
+by default) it updates by itself when the window opens, unless the game runs, Game Start or a download is in progress, or
+the official launcher window is shown. Updating downloads `SilverPalaceLauncher.zip`, checks its SHA-256 (computed by GitHub), bundle ID,
 version and code signature, then quits and reopens as the new version. The version it replaced is kept, so Settings >
 Launcher can roll back to it. It only replaces the app inside /Applications or ~/Applications. Game updates are done by
 the official launcher.
@@ -150,6 +157,7 @@ Without it the launcher falls back to DXMT and starts the game with `-dx11`.
                                        # for (the app), it is paused once ready and quit when that process ends
 ./silverctl.sh launcher-quit [--warm]  # quit the hidden official launcher (--warm: only a pre-started, idle one)
 ./silverctl.sh playtime                # total, today and the last 7 days
+./silverctl.sh diagnose                # one line per check: check=<id>|ok|warn|fail|<value>
 ./silverctl.sh report                  # English problem report with personal details hidden (logs/report-*.txt)
 ./silverctl.sh cleanup [--apply logs,runtime,temp,crashes,update]   # runtime: old Wine versions and cached archives
 ./silverctl.sh move-home <folder>      # move the data folder to another disk (move-home --internal moves it back)

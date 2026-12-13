@@ -121,7 +121,6 @@
 "런처" = "Launcher";
 "끄면 공식 실행기와 같은 배경 그림을 써요. 영상은 켤 때 공식 사이트에서 받아 이 맥에만 저장하고, 게임 중에는 멈춰요." = "When off, the launcher uses the same background art as the official launcher. The video is downloaded from the official site when you turn this on, stored only on this Mac, and paused while you play.";
 "지금 버전" = "Current version";
-"켤 때 새 버전 확인" = "Check for a new version at launch";
 "지금 확인" = "Check Now";
 "v%@ 으로 업데이트" = "Update to v%@";
 "런처 업데이트" = "Launcher Updates";
@@ -505,3 +504,11 @@
 "점검" = "Check-up";
 "Wine, Windows 환경, 게임 파일, 남은 공간, 공식 실행기, 인터넷 연결을 확인만 해요. 아무것도 바꾸지 않아요." = "Only checks Wine, the Windows environment, game files, free space, the official launcher and the internet connection. Nothing is changed.";
 "바꾸기" = "Switch";
+"게임이 켜지지 않아서 %@초 뒤에 다시 시도해요 (%@/%@)" = "The game didn't start. Trying again in %@ s (%@/%@)";
+"지금 다시" = "Try Now";
+"그만" = "Stop";
+"게임시작이 안 되면 다시 시도" = "Retry when Play fails";
+"다시 시도: 공식 실행기나 게임이 뜨지 않으면 5초, 10초, 20초 뒤에 세 번까지 게임시작을 다시 눌러요. 서버 접속 대기는 게임 안에서 해요." = "Retry: if the official launcher or the game doesn't come up, Play is pressed again after 5, 10 and 20 seconds, up to three times. Waiting for the server happens inside the game.";
+"새 버전 자동 확인" = "Check for new versions automatically";
+"새 버전을 알아서 설치" = "Install new versions automatically";
+"켤 때와 3시간마다 확인해요. 알아서 설치하면 런처 창을 열 때 바로 바꿔요. 게임 중이거나 다른 일을 하는 중이면 기다려요." = "Checked at launch and every 3 hours. With automatic install, the update happens when you open the launcher window. It waits while the game runs or something else is in progress.";

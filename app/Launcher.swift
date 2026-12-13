@@ -100,18 +100,43 @@ final class Runner: ObservableObject {
     /// 켤 때마다 GitHub 릴리스에 새 런처가 있는지 봐요 (설정에서 끌 수 있어요). force면 결과를 알려 줘요.
     func checkUpdate(force: Bool = false) {
         if !force && !(UserDefaults.standard.object(forKey: "autoUpdateCheck") as? Bool ?? true) { return }
+        lastUpdateCheck = Date()
         run(["check-update", "--app", appPath], quiet: true) { out, _ in
             let u = Runner.parse(out)["update"] ?? "unknown"
             var v: String? = (u == "none" || u == "unknown") ? nil : u
             // 되돌린 버전은 저절로 다시 권하지 않아요 (설정에서 직접 확인하면 보여요)
             if !force, v != nil, v == UserDefaults.standard.string(forKey: "skippedUpdate") { v = nil }
             self.newVersion = v
+            self.tryAutoUpdate()
             if force {
                 if u == "none" { self.showNotice(String(localized: "최신 버전이에요 (v\(self.appVersion)).")) }
                 else if u == "unknown" { self.showNotice(String(localized: "업데이트를 확인하지 못했어요. 잠시 뒤에 다시 해 보세요.")) }
             }
         }
     }
+    // MARK: 런처 자동 업데이트
+    static let autoInstallKey = "autoUpdateInstall"
+    static let updateCheckInterval: TimeInterval = 3 * 3600
+    private var lastUpdateCheck = Date.distantPast
+    private var autoUpdateTried: String?   // 이번 실행에서 알아서 설치하려던 버전 (실패하면 다시 하지 않아요)
+    private var windowOpenedAt = Date.distantPast
+    /// Installs a new launcher by itself, only right after the window opens (at app start, or when the user opens it
+    /// from the menu bar), so it never restarts under the user's hands, and only while nothing runs: no game, no Game
+    /// Start, no download, no launcher window, no command. Otherwise the banner keeps a one-click Update button.
+    private func tryAutoUpdate() {
+        let d = UserDefaults.standard
+        guard let v = newVersion, v != autoUpdateTried, v != d.string(forKey: "skippedUpdate"), windowOpen, windowOpenedAt.timeIntervalSinceNow > -60,
+              d.object(forKey: "autoUpdateCheck") as? Bool ?? true, d.object(forKey: Self.autoInstallKey) as? Bool ?? true,
+              !busy, !gameRunning, !downloading, !launcherShown, playRetry == nil else { return }
+        autoUpdateTried = v
+        startUpdate()
+    }
+    /// Every 3 hours (poll): look for a new launcher again, so a fix released while the app stays open shows up.
+    private func tryUpdateCheck() {
+        guard lastUpdateCheck.timeIntervalSinceNow < -Self.updateCheckInterval, !busy, !gameRunning else { return }
+        checkUpdate()
+    }
+
     /// 새 런처를 받아 검사하고, 이 런처가 꺼지면 바꿔서 다시 열어요.
     func startUpdate() {
         let pid = String(ProcessInfo.processInfo.processIdentifier)
@@ -323,6 +348,7 @@ final class Runner: ObservableObject {
             }
             self.tryWarm()
             self.tryPatchCheck()
+            self.tryUpdateCheck()
         }
         if tick % 2 == 0 && !busy { run(["status"], quiet: true) { out, _ in self.applyStatus(Runner.parse(out)) } }
     }
@@ -383,7 +409,7 @@ final class Runner: ObservableObject {
         warmTried = Date()
         run(["launcher-warm", String(ProcessInfo.processInfo.processIdentifier)], quiet: true) { _, _ in self.poll() }
     }
-    func windowOpened() { windowOpen = true; warmBlocked = false; tryWarm() }
+    func windowOpened() { windowOpen = true; windowOpenedAt = Date(); warmBlocked = false; tryWarm(); tryAutoUpdate() }
     private var windowClosedAt: Date?   // 창을 닫은 때 (메뉴 막대에만 있는 동안의 패치 확인에 써요)
 
     // MARK: 게임 패치 자동 확인
@@ -437,12 +463,55 @@ final class Runner: ObservableObject {
     /// 숨긴 공식 실행기가 게임을 켜요 (게임이 실행기의 일회용 실행 확인 값을 요구해서). silverctl이 게임 창이 뜰 때까지
     /// 단계를 보내서 카드에 진행이 보여요. 실행기가 게임 대신 업데이트를 받기 시작하면 알려요.
     func play() {
+        cancelPlayRetry()
+        playAttempt(0)
+    }
+
+    // MARK: 게임시작 자동 재시도
+    static let playRetryKey = "autoPlayRetry"
+    static let playRetryDelays = [5, 10, 20]   // 1, 2, 3번째 다시 시도 전에 기다리는 초
+    /// 다음 다시 시도까지 남은 초와 몇 번째인지 (기다리는 중일 때만)
+    @Published var playRetry: (left: Int, attempt: Int)?
+    private var playRetryTimer: Timer?
+
+    /// When Game Start fails because the official launcher's window or the game didn't come up (busy servers, a slow
+    /// first start), it tries again by itself after 5, 10 and 20 s. It doesn't retry when the launcher is downloading
+    /// an update, when the user opened the launcher window, or when the setting is off. It only presses Game Start
+    /// again: a queue inside the game is the game's.
+    private func playAttempt(_ n: Int) {
         warmBlocked = false
-        run(["play"]) { out, _ in
-            if Runner.parse(out)["play_result"] == "download" {
+        run(["play"]) { out, ok in
+            let res = Runner.parse(out)["play_result"] ?? ""
+            if res == "download" {
                 self.showNotice(String(localized: "업데이트를 받는 중이에요. 다 받으면 게임시작을 다시 눌러 주세요."))
+                return
+            }
+            guard !ok, ["gameexit", "nowindow", "nogame", "none"].contains(res), n < Self.playRetryDelays.count,
+                  UserDefaults.standard.object(forKey: Self.playRetryKey) as? Bool ?? true,
+                  !self.gameRunning, !self.launcherShown else { return }
+            // 실행기 창이 뜨지 않았으면 멈춘 실행기일 수 있어서 끄고 새로 켜요
+            if res == "nowindow" { self.run(["launcher-quit"], quiet: true) }
+            self.playRetry = (Self.playRetryDelays[n], n + 1)
+            self.playRetryTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+                MainActor.assumeIsolated { Runner.shared.playRetryTick() }
             }
         }
+    }
+    private func playRetryTick() {
+        guard let p = playRetry else { cancelPlayRetry(); return }
+        // 그동안 게임이 켜졌거나, 다른 일을 시작했거나, 실행기 창을 열었으면 그만둬요
+        if gameRunning || busy || launcherShown || downloading { cancelPlayRetry(); return }
+        if p.left > 1 { playRetry = (p.left - 1, p.attempt); return }
+        retryPlayNow()
+    }
+    func retryPlayNow() {
+        guard let p = playRetry else { return }
+        cancelPlayRetry()
+        playAttempt(p.attempt)
+    }
+    func cancelPlayRetry() {
+        playRetryTimer?.invalidate(); playRetryTimer = nil
+        playRetry = nil
     }
 
     private func gameStarted() { bringGameForward(tries: 45) }
@@ -1235,15 +1304,25 @@ struct ContentView: View {
                     }
                 }
             }
+            if let p = r.playRetry {
+                banner {
+                    Image(systemName: "arrow.clockwise.circle.fill")
+                    Text("게임이 켜지지 않아서 \(String(p.left))초 뒤에 다시 시도해요 (\(String(p.attempt))/\(String(Runner.playRetryDelays.count)))")
+                        .font(.system(size: 12, weight: .medium)).monospacedDigit()
+                    Button("지금 다시") { r.retryPlayNow() }
+                    Button("그만") { r.cancelPlayRetry() }.buttonStyle(.link).tint(.white.opacity(0.8))
+                }
+            }
             if let v = r.newVersion {
                 banner {
                     Image(systemName: "arrow.down.circle.fill")
                     Text("새 런처 v\(v)이 있어요 (지금 v\(r.appVersion))").font(.system(size: 12, weight: .medium))
+                    Button("업데이트") { r.startUpdate() }.disabled(r.maintenanceBlocked || r.gameRunning)
                     Button("변경 사항 보기") { r.showUpdate = true }
                     Button("나중에") { r.newVersion = nil }.buttonStyle(.link).tint(.white.opacity(0.8))
                 }
             }
-            if let e = r.lastError, !r.busy {
+            if let e = r.lastError, !r.busy, r.playRetry == nil {
                 // 무슨 일인지(오류 문장) + 할 일 하나(해결 단추) + 문제 보고
                 HStack(spacing: 10) {
                     Label(e, systemImage: "exclamationmark.triangle.fill")
@@ -1873,6 +1952,8 @@ struct SettingsPanel: View {
     @AppStorage("menuBarIcon") var menuBarIcon = true
     @AppStorage("hotkeys") var hotkeys = true
     @AppStorage("autoUpdateCheck") var autoUpdateCheck = true
+    @AppStorage("autoUpdateInstall") var autoUpdateInstall = true   // Runner.autoInstallKey
+    @AppStorage("autoPlayRetry") var autoPlayRetry = true   // Runner.playRetryKey
     @AppStorage("discordPresence") var discordPresence = true   // DiscordPresence.enabledKey
     @AppStorage("autoPatchCheck") var autoPatchCheck = true   // Runner.patchCheckKey
     @AppStorage("gameLanguageFollows") var gameLanguageFollows = true   // AppLanguage.followGameKey
@@ -1903,6 +1984,8 @@ struct SettingsPanel: View {
                 Toggle("런처를 열면 공식 실행기 미리 켜 두기", isOn: r.toggle("launcher_warm"))
                 Toggle("게임 창이 뜨면 공식 실행기 끄기", isOn: r.toggle("launcher_close"))
                 Toggle("게임 패치 자동 확인", isOn: $autoPatchCheck)
+                Toggle("게임시작이 안 되면 다시 시도", isOn: $autoPlayRetry)
+                    .onChange(of: autoPlayRetry) { _, on in if !on { r.cancelPlayRetry() } }
             } header: {
                 Text("게임할 때")
             } footer: {
@@ -1911,6 +1994,7 @@ struct SettingsPanel: View {
                     Text("미리 켜 두면 게임시작이 빨라져요. 공식 실행기는 창 없이 켜져 업데이트를 확인한 뒤 멈춰 있어서 CPU를 쓰지 않고, 런처를 닫으면 같이 꺼져요.")
                     Text("공식 실행기를 끄지 않으면 게임하는 동안 CPU 코어 하나를 계속 써요.")
                     Text("패치 자동 확인: 런처 창을 닫고 메뉴 막대에만 있을 때 6시간마다, 전원이 연결되어 있으면 공식 실행기를 창 없이 잠깐 켜서 패치가 있으면 받아요.")
+                    Text("다시 시도: 공식 실행기나 게임이 뜨지 않으면 5초, 10초, 20초 뒤에 세 번까지 게임시작을 다시 눌러요. 서버 접속 대기는 게임 안에서 해요.")
                 }
                 .font(.caption).foregroundStyle(.secondary)
             }
@@ -1948,7 +2032,8 @@ struct SettingsPanel: View {
             }
             Section {
                 LabeledContent("지금 버전") { Text(verbatim: "v\(r.appVersion)").foregroundStyle(.secondary) }
-                Toggle("켤 때 새 버전 확인", isOn: $autoUpdateCheck)
+                Toggle("새 버전 자동 확인", isOn: $autoUpdateCheck)
+                Toggle("새 버전을 알아서 설치", isOn: $autoUpdateInstall).disabled(!autoUpdateCheck)
                 HStack {
                     Button("지금 확인") { r.checkUpdate(force: true) }.disabled(r.busy)
                     if let v = r.newVersion {
@@ -1968,8 +2053,11 @@ struct SettingsPanel: View {
             } header: {
                 Text("런처 업데이트")
             } footer: {
-                Text("GitHub 릴리스에서 새 런처를 받아 체크섬과 서명을 확인한 뒤 바꾸고 다시 열어요. 바꾸기 전 버전은 하나 남겨 둬서 문제가 생기면 되돌릴 수 있어요. 게임 업데이트는 공식 실행기가 해요.")
-                    .font(.caption).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("GitHub 릴리스에서 새 런처를 받아 체크섬과 서명을 확인한 뒤 바꾸고 다시 열어요. 바꾸기 전 버전은 하나 남겨 둬서 문제가 생기면 되돌릴 수 있어요. 게임 업데이트는 공식 실행기가 해요.")
+                    Text("켤 때와 3시간마다 확인해요. 알아서 설치하면 런처 창을 열 때 바로 바꿔요. 게임 중이거나 다른 일을 하는 중이면 기다려요.")
+                }
+                .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

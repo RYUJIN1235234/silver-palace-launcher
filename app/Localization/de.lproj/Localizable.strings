@@ -121,7 +121,6 @@
 "런처" = "Launcher";
 "끄면 공식 실행기와 같은 배경 그림을 써요. 영상은 켤 때 공식 사이트에서 받아 이 맥에만 저장하고, 게임 중에는 멈춰요." = "Aus: Der Launcher nutzt dasselbe Hintergrundbild wie der offizielle Launcher. An: Das Video wird von der offiziellen Website geladen, nur auf diesem Mac gespeichert und pausiert, während du spielst.";
 "지금 버전" = "Aktuelle Version";
-"켤 때 새 버전 확인" = "Beim Start nach neuer Version suchen";
 "지금 확인" = "Jetzt prüfen";
 "v%@ 으로 업데이트" = "Auf v%@ aktualisieren";
 "런처 업데이트" = "Launcher-Updates";
@@ -505,3 +504,11 @@
 "점검" = "Prüfung";
 "Wine, Windows 환경, 게임 파일, 남은 공간, 공식 실행기, 인터넷 연결을 확인만 해요. 아무것도 바꾸지 않아요." = "Prüft nur Wine, Windows-Umgebung, Spieldateien, freien Speicher, offiziellen Launcher und Internetverbindung. Es wird nichts geändert.";
 "바꾸기" = "Wechseln";
+"게임이 켜지지 않아서 %@초 뒤에 다시 시도해요 (%@/%@)" = "Das Spiel ist nicht gestartet. Neuer Versuch in %@ s (%@/%@)";
+"지금 다시" = "Jetzt erneut";
+"그만" = "Abbrechen";
+"게임시작이 안 되면 다시 시도" = "Bei fehlgeschlagenem Start erneut versuchen";
+"다시 시도: 공식 실행기나 게임이 뜨지 않으면 5초, 10초, 20초 뒤에 세 번까지 게임시작을 다시 눌러요. 서버 접속 대기는 게임 안에서 해요." = "Erneut versuchen: Erscheint der offizielle Launcher oder das Spiel nicht, wird Spielen nach 5, 10 und 20 Sekunden erneut gedrückt, bis zu dreimal. Das Warten auf den Server passiert im Spiel.";
+"새 버전 자동 확인" = "Automatisch nach neuen Versionen suchen";
+"새 버전을 알아서 설치" = "Neue Versionen automatisch installieren";
+"켤 때와 3시간마다 확인해요. 알아서 설치하면 런처 창을 열 때 바로 바꿔요. 게임 중이거나 다른 일을 하는 중이면 기다려요." = "Wird beim Start und alle 3 Stunden geprüft. Mit automatischer Installation wird beim Öffnen des Launcher-Fensters aktualisiert. Während das Spiel läuft oder etwas anderes passiert, wird gewartet.";
