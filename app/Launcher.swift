@@ -39,7 +39,9 @@ final class Runner: ObservableObject {
     /// One runner for the whole app: the window, the menu bar icon and the hotkeys share it.
     static let shared = Runner()
 
-    @Published var log = ""
+    @Published var log = "" {   // 오래 켜 두어도 커지지 않게 뒤쪽 200KB쯤만 남겨요
+        didSet { if log.utf8.count > 300_000 { log = String(log.suffix(200_000)) } }
+    }
     @Published var busy = false
     @Published var stage = ""              // 마지막 '==> ' 줄
     @Published var stageDetail = ""        // progress 줄의 설명
@@ -485,6 +487,15 @@ final class Runner: ObservableObject {
     func logLine(_ text: String) {
         log += "[" + Date().formatted(date: .omitted, time: .standard) + "] " + text + "\n"
     }
+    /// 받기 카드와 로그에 쓰는 한 줄 (받은 크기, 속도, 조각)
+    var downloadDetail: String {
+        let gb = dl["gb"] ?? "0", rate = dl["rate_mb"] ?? "0", parts = dl["parts"] ?? "0"
+        switch dlState {
+        case "stalled": return String(localized: "\(gb)GB에서 2분 넘게 그대로예요. ‘실행기 보기’로 공식 실행기를 확인해 주세요.")
+        case "installing": return String(localized: "받은 \(parts)개 조각을 게임 폴더로 옮기고 있어요 · 남은 조각 \(gb)GB")
+        default: return String(localized: "\(gb)GB 받음 · \(rate)MB/s · 조각 \(parts)개 · 공식 실행기가 뒤에서 받아요")
+        }
+    }
     private var dlLogged = (state: "", at: Date.distantPast)
     /// Download progress goes into the log as well: on every state change, and every 30 s while it downloads.
     private func logDownload() {
@@ -494,13 +505,7 @@ final class Runner: ObservableObject {
         }
         // 상태가 바뀔 때마다, 받는 중에는 30초마다 한 줄
         guard st != dlLogged.state || (st == "downloading" && dlLogged.at.timeIntervalSinceNow < -30) else { return }
-        let gb = dl["gb"] ?? "0", rate = dl["rate_mb"] ?? "0", parts = dl["parts"] ?? "0"
-        switch st {
-        case "installing": logLine(String(localized: "받은 \(parts)개 조각을 게임 폴더로 옮기고 있어요 · 남은 조각 \(gb)GB"))
-        case "stalled": logLine(String(localized: "\(gb)GB에서 2분 넘게 그대로예요. ‘실행기 보기’로 공식 실행기를 확인해 주세요."))
-        case "done": logLine(String(localized: "게임을 다 받았어요"))
-        default: logLine(String(localized: "\(gb)GB 받음 · \(rate)MB/s · 조각 \(parts)개 · 공식 실행기가 뒤에서 받아요"))
-        }
+        logLine(st == "done" ? String(localized: "게임을 다 받았어요") : downloadDetail)
         dlLogged = (st, Date())
     }
 
@@ -540,7 +545,7 @@ final class Runner: ObservableObject {
         }
     }
     private func gameWatchTick(gen: Int, running: Bool, place: (onScreen: Bool, elsewhere: Bool), use: (memory: Int64, cpu: Int)) {
-        guard gen == gameWatchGen, gameWatch else { return }
+        guard gen == gameWatchGen else { return }
         let secs = Int(-gameWatchStart.timeIntervalSinceNow)
         guard running else {
             logLine(String(localized: "게임이 꺼졌어요 (\(String(secs))초)")); stopGameWatch(); return
@@ -1413,7 +1418,7 @@ struct ContentView: View {
                     }
                 }
             }
-            if liveLog && (r.busy || r.downloading || r.gameWatch) {
+            if liveLog && liveLogActive {
                 LiveLogPanel(r: r, showAll: { showLog = true }, hide: { liveLog = false })
             }
             if let p = r.playRetry {
@@ -1589,7 +1594,7 @@ struct ContentView: View {
                 HStack {
                     Text("준비 상태").font(.system(size: 14, weight: .bold))
                     Spacer()
-                    if r.gameWatch { showLogLink }   // 게임을 켠 뒤 창을 지켜보는 동안에도 숨긴 로그를 다시 열 수 있게
+                    showLogLink   // 게임을 켠 뒤 창을 지켜보는 동안에도 숨긴 로그를 다시 열 수 있게
                 }
                 .padding(.bottom, 1)
                 row(r.wineReady ? .ready : .next, "실행 환경", r.wineReady ? String(localized: "준비됨") : String(localized: "준비 전"),
@@ -1607,8 +1612,10 @@ struct ContentView: View {
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.06)))
     }
     /// 실시간 로그를 숨겨 두었으면 다시 켜는 작은 단추
+    /// 받기, 준비, 게임시작, 게임 창 지켜보기 가운데 하나가 돌고 있어요 (실시간 로그를 보여 줄 때)
+    var liveLogActive: Bool { r.busy || r.downloading || r.gameWatch }
     @ViewBuilder var showLogLink: some View {
-        if !liveLog {
+        if !liveLog && liveLogActive {
             Button("로그 보기") { liveLog = true }.buttonStyle(.link).tint(.white.opacity(0.8)).font(.system(size: 11))
         }
     }
@@ -1619,14 +1626,7 @@ struct ContentView: View {
         default: String(localized: "게임 받는 중")
         }
     }
-    var downloadDetail: String {
-        let gb = r.dl["gb"] ?? "0", rate = r.dl["rate_mb"] ?? "0", parts = r.dl["parts"] ?? "0"
-        switch r.dlState {
-        case "stalled": return String(localized: "\(gb)GB에서 2분 넘게 그대로예요. ‘실행기 보기’로 공식 실행기를 확인해 주세요.")
-        case "installing": return String(localized: "받은 \(parts)개 조각을 게임 폴더로 옮기고 있어요 · 남은 조각 \(gb)GB")
-        default: return String(localized: "\(gb)GB 받음 · \(rate)MB/s · 조각 \(parts)개 · 공식 실행기가 뒤에서 받아요")
-        }
-    }
+    var downloadDetail: String { r.downloadDetail }
     func row(_ s: LampState, _ t: LocalizedStringKey, _ d: String, help: String? = nil) -> some View {
         HStack(spacing: 8) {
             Circle().fill(s.color.opacity(s == .later ? 0.4 : 1)).frame(width: 7, height: 7)

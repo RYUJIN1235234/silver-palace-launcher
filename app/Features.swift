@@ -207,44 +207,38 @@ enum Screenshot {
     /// window of at least 640x360 on another Space (a full-screen game has its own) also counts when none is on screen.
     /// Window owners and bounds need no Screen Recording permission (only window titles do).
     static func gameWindowAndOwner(anySpace: Bool = false) -> (window: CGWindowID, pid: pid_t)? {
-        let pids = Set(gamePIDs())
-        guard !pids.isEmpty,
-              let list = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
-        else { return nil }
         var onScreen: (CGWindowID, pid_t, CGFloat)?, elsewhere: (CGWindowID, pid_t, CGFloat)?
-        for w in list {
-            guard let pid = (w[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value, pids.contains(pid),
-                  ((w[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 0) == 0,
-                  let num = (w[kCGWindowNumber as String] as? NSNumber)?.uint32Value,
-                  let bd = w[kCGWindowBounds as String] as? NSDictionary,
-                  let rect = CGRect(dictionaryRepresentation: bd as CFDictionary) else { continue }
-            let area = rect.width * rect.height
-            if (w[kCGWindowIsOnscreen as String] as? Bool) == true {
-                if area > (onScreen?.2 ?? 0) { onScreen = (num, pid, area) }
-            } else if anySpace, rect.width >= 640, rect.height >= 360, area > (elsewhere?.2 ?? 0) {
-                elsewhere = (num, pid, area)
+        for w in gameWindows(gamePIDs()) {
+            let area = w.rect.width * w.rect.height
+            if w.onScreen {
+                if area > (onScreen?.2 ?? 0) { onScreen = (w.id, w.pid, area) }
+            } else if anySpace, w.rect.width >= 640, w.rect.height >= 360, area > (elsewhere?.2 ?? 0) {
+                elsewhere = (w.id, w.pid, area)
             }
         }
         return (onScreen ?? elsewhere).map { ($0.0, $0.1) }
     }
-    static func gameWindow() -> CGWindowID? { gameWindowAndOwner()?.window }
-    /// For the game watch (runs off the main thread): does one of these processes have a game-sized (640x360 or more)
-    /// normal window on screen, or only elsewhere (another Space, full screen, minimized, hidden)?
-    nonisolated static func gameWindowPlace(_ pids: [pid_t]) -> (onScreen: Bool, elsewhere: Bool) {
+    /// Normal-layer windows these processes own, on this Space or not (also runs off the main thread).
+    nonisolated static func gameWindows(_ pids: [pid_t]) -> [(id: CGWindowID, pid: pid_t, rect: CGRect, onScreen: Bool)] {
         let ids = Set(pids)
         guard !ids.isEmpty,
               let list = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
-        else { return (false, false) }
-        var on = false, off = false
-        for w in list {
+        else { return [] }
+        return list.compactMap { w in
             guard let pid = (w[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value, ids.contains(pid),
                   ((w[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 0) == 0,
+                  let num = (w[kCGWindowNumber as String] as? NSNumber)?.uint32Value,
                   let bd = w[kCGWindowBounds as String] as? NSDictionary,
-                  let rect = CGRect(dictionaryRepresentation: bd as CFDictionary),
-                  rect.width >= 640, rect.height >= 360 else { continue }
-            if (w[kCGWindowIsOnscreen as String] as? Bool) == true { on = true } else { off = true }
+                  let rect = CGRect(dictionaryRepresentation: bd as CFDictionary) else { return nil }
+            return (num, pid, rect, (w[kCGWindowIsOnscreen as String] as? Bool) == true)
         }
-        return (on, off)
+    }
+    static func gameWindow() -> CGWindowID? { gameWindowAndOwner()?.window }
+    /// For the game watch: does one of these processes have a game-sized (640x360 or more) window on screen, or only
+    /// elsewhere (another Space, full screen, minimized, hidden)?
+    nonisolated static func gameWindowPlace(_ pids: [pid_t]) -> (onScreen: Bool, elsewhere: Bool) {
+        let big = gameWindows(pids).filter { $0.rect.width >= 640 && $0.rect.height >= 360 }
+        return (big.contains { $0.onScreen }, big.contains { !$0.onScreen })
     }
 
     static func take() {
