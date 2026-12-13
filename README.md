@@ -82,6 +82,12 @@ one go, and offers a fix button where there is one. It changes nothing by itself
   your Mac's memory (40% when macOS reports critical memory pressure) and the game still has no window, it pauses the
   game, saves a memory report for Report a Problem, and quits the game before macOS starts pausing apps. A game that
   has shown its window is never quit for its memory use.
+- **Diagnostic log and graphics check-up**: when the game never shows a window, turn on Settings > Advanced > Diagnostic
+  log and press Game Start once: the launcher records what Wine and the graphics engine were doing (errors, missing
+  features, loaded DLLs, exceptions) in a size-capped log. Every problem report also runs a short graphics check-up
+  without the game (does the GPU clock answer, what the graphics engine reports) and starts with a short view of the
+  most telling lines, so they survive when the report is shortened for the GitHub link. Nothing here touches the game's
+  files.
 - **Report a Problem**: builds an English report (environment, state and recent logs) with email addresses, your user name,
   home folder path and launch tokens hidden, lets you read and edit it, then opens a prefilled GitHub issue.
 - **Game Mode**: optionally forces macOS Game Mode on while you play (uses `gamepolicyctl`, which comes with Xcode).
@@ -164,13 +170,14 @@ Without it the launcher falls back to DXMT and starts the game with `-dx11`.
 ./silverctl.sh playtime                # total, today and the last 7 days
 ./silverctl.sh diagnose                # one line per check: check=<id>|ok|warn|fail|<value>
 ./silverctl.sh memory                  # what the memory guard sees now: Wine processes, their memory, the limits
+./silverctl.sh gfx-probe               # graphics check-up without the game: what the engine reports, GPU clock (read-only)
 ./silverctl.sh report                  # English problem report with personal details hidden (logs/report-*.txt)
 ./silverctl.sh cleanup [--apply logs,runtime,temp,crashes,update]   # runtime: old Wine versions and cached archives
 ./silverctl.sh move-home <folder>      # move the data folder to another disk (move-home --internal moves it back)
 ./silverctl.sh uninstall --keep-game   # or --all to remove the game too
 ```
 Settings: `./silverctl.sh set engine d3dmetal|dxmt`, `set dx auto|11|12`, `set metal_hud 1`, `set extra_args "-windowed"`,
-`set game_mode_force 1`, `set auto_quit 1`, `set mem_guard 0|1` (the memory guard, on by default), `set game_hangul 0|1`, `set left_cmd_ctrl 0|1`, `set launcher_close 0|1`, `set launcher_warm 0|1`, `set launcher_bg 0|1`,
+`set game_mode_force 1`, `set auto_quit 1`, `set mem_guard 0|1` (the memory guard, on by default), `set wine_log 0|1|2` (diagnostic log; 2 also records memory allocations), `set game_hangul 0|1`, `set left_cmd_ctrl 0|1`, `set launcher_close 0|1`, `set launcher_warm 0|1`, `set launcher_bg 0|1`,
 `set tpshell 0|1` (Silver Wine only, on by default. When on, Wine gives Tencent's protection shell stand-ins for two
 ntdll functions; ACE may treat that as tampering, so the account could be banned. The value is always passed to Wine as
 `WINE_SILVER_TPSHELL`, because Silver Wine builds disagree on what an unset value means.),
