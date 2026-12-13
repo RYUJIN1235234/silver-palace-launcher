@@ -15,6 +15,19 @@ Proyek tidak resmi dan tidak berafiliasi dengan Elementa Games, Apple, atau Code
 | Ruang disk | 115 GB untuk game (persyaratan resmi PC, sekitar 124 GB menurut hitungan macOS) dan sekitar 1 GB untuk Wine. Launcher memeriksa ruang kosong sebelum mengunduh game |
 | Apple GPTK | Disarankan (lihat [D3DMetal](#d3dmetal-apple-gptk) di bawah) |
 
+### Perkiraan spesifikasi Mac (estimasi)
+
+Ini perkiraan, bukan batas yang sudah diuji: sejauh ini baru satu Mac yang diuji, dan hanya sampai layar judul (server dibuka 14 Desember 2026). Game ini adalah game PC Windows yang berjalan lewat Wine dan Rosetta 2, jadi Mac butuh lebih dari yang disebut spesifikasi Windows resmi (minimum GTX 1060 dan RAM 12 GB, rekomendasi RTX 3060 dan 16 GB). Laporan dari Mac lain sangat diterima.
+
+| | Minimum (estimasi) | Rekomendasi (estimasi) | Diuji |
+|---|---|---|---|
+| Chip | M1 Pro, M2 Pro, M3, atau M4 | M3 Max, M4 Pro, M5 Pro atau lebih baru | M5 Pro (GPU 16 inti) |
+| Memori | 16 GB (Mac 8 GB diperkirakan tidak lancar) | 24 GB atau lebih | |
+| macOS | 14 Sonoma | 15 Sequoia atau lebih baru | 27 |
+| Ruang kosong | 115 GB untuk game + sekitar 1 GB untuk Wine | Sama, plus ruang untuk patch | |
+| Silver Wine | Ringan (unduhan sekitar 56 MB, sekitar 1 GB lebih hemat disk; tidak lebih cepat) | Standar | Keduanya |
+| Pengaturan | Kualitas rendah, upscaler aktif, batas 30 FPS | Kualitas tinggi, DLSS (MetalFX), 60 FPS | Layar judul 3600x2338, kualitas tinggi: 60 FPS pada 60 Hz (GPU sekitar 12 ms per frame); 107-120 FPS pada 120 Hz dengan DLSS (MetalFX). Pada 60 FPS game memakai sekitar 2,2-2,8 GB memori dan 1,5-2,5 inti CPU |
+
 ## Instalasi
 
 1. Unduh `SilverPalaceLauncher.dmg` dari [Releases](https://github.com/SELCORE/silver-palace-launcher/releases/latest).

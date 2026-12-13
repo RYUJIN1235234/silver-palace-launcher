@@ -29,7 +29,8 @@
  *                                                    실행기 창이 뜨거나 바뀌었어요 (vis=0: 우리가 숨겼어요)
  *                       event=wnd ms=… id=… gone=1   실행기 창이 닫혔어요
  *                       event=shown ms=… on=1|0      사용자가 ‘실행기 보기’로 실행기를 열었어요(1) 또는 다시 숨겼어요(0).
- *                                                    여는 동안에는 숨기지도 누르지도 않아요 (SPWIN_SHOW_FLAG)
+ *                                                    여는 동안에는 숨기지 않고, 게임 시작은 10초 간격으로만 눌러요
+ *                                                    (SPWIN_SHOW_FLAG)
  *                       event=game ms=… n=…          게임 프로세스가 떴어요 (n: 게임 프로세스 수)
  *                       event=gamewin ms=… size=…    게임 창이 보여요 (WxH)
  *                     마지막 줄: result=ok (종료 코드 0), nowindow 또는 nogame (1), nogamewin (3), download (4),
@@ -403,13 +404,16 @@ static int start(double sx, double sy, double dx, double dy, int seconds, const 
             if (now - t0 < 300) first = 0;
             event(L"window", NULL);
         }
-        if (best && !showing)
+        /* 사용자가 ‘실행기 보기’로 창을 열어 둔 동안에도 게임 시작은 눌러요 (숨기지만 않아요). 실행기가 검증 같은 일을
+           하느라 단추가 잠깐 바뀌어 있다가 다시 ‘게임 시작’이 되면, 보고 있던 사람이 따로 누르지 않아도 이어서 켜지게.
+           창을 보는 동안에는 느린 간격(10초)으로만 눌러요. */
+        if (best)
         {
             int nth = 0;
             HWND note = note_to_press(clicks, now, &nth);
-            ULONGLONG gap = unanswered < max_clicks && dl0 < 0 ? (ULONGLONG)every : (ULONGLONG)slow;
+            ULONGLONG gap = !showing && unanswered < max_clicks && dl0 < 0 ? (ULONGLONG)every : (ULONGLONG)slow;
             main_win = best;
-            if (shown) enum_as(HIDE);   /* 실행기가 창을 다시 띄워도 곧바로 숨겨요 */
+            if (shown && !showing) enum_as(HIDE);   /* 실행기가 창을 다시 띄워도 곧바로 숨겨요 */
             if (note && dialogs < 10)
             {
                 press(note, dx, dy); dialogs++; last = now;

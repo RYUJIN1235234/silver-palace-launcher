@@ -15,6 +15,19 @@ Projet non officiel, sans lien avec Elementa Games, Apple ou CodeWeavers. Les ri
 | Espace disque | 115 Go pour le jeu (configuration PC officielle, environ 124 Go selon le calcul de macOS) et environ 1 Go pour Wine. Le lanceur vérifie l'espace libre avant de télécharger le jeu |
 | Apple GPTK | Recommandé (voir [D3DMetal](#d3dmetal-apple-gptk) plus bas) |
 
+### Configuration Mac attendue (estimations)
+
+Ce sont des estimations, pas des limites testées : un seul Mac a été testé jusqu'ici, et seulement jusqu'à l'écran titre (les serveurs ouvrent le 14 décembre 2026). Le jeu est un jeu PC Windows qui passe par Wine et Rosetta 2 : un Mac a donc besoin de plus que ce que suggère la configuration Windows officielle (minimum GTX 1060 et 12 Go de RAM, recommandé RTX 3060 et 16 Go). Les retours d'autres Mac sont les bienvenus.
+
+| | Minimum (estimation) | Recommandé (estimation) | Testé |
+|---|---|---|---|
+| Puce | M1 Pro, M2 Pro, M3 ou M4 | M3 Max, M4 Pro, M5 Pro ou plus récent | M5 Pro (GPU 16 cœurs) |
+| Mémoire | 16 Go (les Mac à 8 Go ne devraient pas le faire tourner correctement) | 24 Go ou plus | |
+| macOS | 14 Sonoma | 15 Sequoia ou plus récent | 27 |
+| Espace libre | 115 Go pour le jeu + environ 1 Go pour Wine | Idem, avec de la marge pour les patchs | |
+| Silver Wine | Allégé (environ 56 Mo à télécharger, environ 1 Go de moins sur le disque ; pas plus rapide) | Standard | Les deux |
+| Réglages | Qualité basse, upscaler activé, limite à 30 FPS | Qualité élevée, DLSS (MetalFX), 60 FPS | Écran titre en 3600x2338, qualité élevée : 60 FPS à 60 Hz (GPU environ 12 ms par image) ; 107-120 FPS à 120 Hz avec DLSS (MetalFX). Le jeu utilisait environ 2,2-2,8 Go de mémoire et 1,5-2,5 cœurs CPU à 60 FPS |
+
 ## Installation
 
 1. Téléchargez `SilverPalaceLauncher.dmg` depuis les [Releases](https://github.com/SELCORE/silver-palace-launcher/releases/latest).

@@ -14,6 +14,19 @@ Not affiliated with Elementa Games, Epic Games, Apple or CodeWeavers. Any risk t
 | Rosetta 2 | Required (`softwareupdate --install-rosetta --agree-to-license`) |
 | Disk | 115 GB free for the game (the official PC requirement; about 124 GB as macOS counts it), plus about 1 GB for Wine. The launcher checks this before it downloads the game |
 
+### Expected Mac specs (estimates)
+
+These are estimates, not tested limits: so far only one Mac has been tested, and only up to the title screen (the servers open on December 14, 2026). The game is a Windows PC game that runs through Wine and Rosetta 2, so a Mac needs more than the official Windows specs (GTX 1060 and 12 GB RAM minimum, RTX 3060 and 16 GB recommended) suggest. Reports from other Macs are welcome.
+
+| | Minimum (estimate) | Recommended (estimate) | Tested |
+|---|---|---|---|
+| Chip | M1 Pro, M2 Pro, M3 or M4 | M3 Max, M4 Pro, M5 Pro or later | M5 Pro (16-core GPU) |
+| Memory | 16 GB (8 GB Macs are not expected to run it well) | 24 GB or more | |
+| macOS | 14 Sonoma | 15 Sequoia or later | 27 |
+| Free space | 115 GB for the game + about 1 GB for Wine | Same, plus room for patches | |
+| Silver Wine | Low-spec (about 56 MB download, about 1 GB less on disk; not faster) | Standard | Both |
+| Settings | Low quality, upscaler on, 30 FPS limit | High quality, DLSS (MetalFX), 60 FPS | Title screen at 3600x2338, high quality: 60 FPS at 60 Hz (GPU about 12 ms a frame); 107-120 FPS at 120 Hz with DLSS (MetalFX). The game used about 2.2-2.8 GB of memory and 1.5-2.5 CPU cores at 60 FPS |
+
 ## Install
 
 1. Download `SilverPalaceLauncher.dmg` from [Releases](https://github.com/SELCORE/silver-palace-launcher/releases).
@@ -43,10 +56,15 @@ The big button walks you through the steps:
 4. **Play**: the hidden official launcher starts the game. The game only runs when the official launcher starts it: it
    checks a one-time launch value (`-Key`, shared memory and a pipe) from the launcher and quits within seconds without it.
    The launcher presses the official launcher's own Start button, so that value never passes through this app.
+   If the official launcher or the game does not come up, it presses Start again after 5, 10 and 20 seconds (Settings >
+   Launcher > Retry when Play fails; a banner shows the countdown with **Try Now** and **Stop**).
 
 **Settings** (⌘,) slides in from the right: Game / Wine (the Silver Wine in use, winecfg, terminal) / Graphics (D3DMetal or DXMT,
 MetalFX, GPTK import, Retina, Metal HUD, macOS Game Mode) / Launcher (language, after the game, menu bar and shortcuts, playtime,
-background, updates) / Advanced (input, troubleshooting, anti-cheat, data folder, cleanup, uninstall).
+background, updates) / Advanced (input, troubleshooting, check-up, anti-cheat, data folder, cleanup, uninstall).
+**Check Everything** in Advanced checks the data folder disk, Wine, the Windows environment, Rosetta 2, the graphics engine,
+the game files, the official launcher, the download, free space, leftover Wine processes and the internet connection in
+one go, and offers a fix button where there is one. It changes nothing by itself.
 
 ### Features carried over from the Azur launcher
 
@@ -88,8 +106,10 @@ While you play, a few more things happen on their own:
 
 ### Launcher updates
 
-On start the launcher checks the latest GitHub release. When a newer version exists it shows a banner with **What's New**
-(the release notes). Updating downloads `SilverPalaceLauncher.zip`, checks its SHA-256 (computed by GitHub), bundle ID,
+On start and every 3 hours the launcher checks the latest GitHub release. When a newer version exists it shows a banner
+with **Update** and **What's New** (the release notes). With Settings > Launcher > Install new versions automatically (on
+by default) it updates by itself when the window opens, unless the game runs, Game Start or a download is in progress, or
+the official launcher window is shown. Updating downloads `SilverPalaceLauncher.zip`, checks its SHA-256 (computed by GitHub), bundle ID,
 version and code signature, then quits and reopens as the new version. The version it replaced is kept, so Settings >
 Launcher can roll back to it. It only replaces the app inside /Applications or ~/Applications. Game updates are done by
 the official launcher.
@@ -137,6 +157,7 @@ Without it the launcher falls back to DXMT and starts the game with `-dx11`.
                                        # for (the app), it is paused once ready and quit when that process ends
 ./silverctl.sh launcher-quit [--warm]  # quit the hidden official launcher (--warm: only a pre-started, idle one)
 ./silverctl.sh playtime                # total, today and the last 7 days
+./silverctl.sh diagnose                # one line per check: check=<id>|ok|warn|fail|<value>
 ./silverctl.sh report                  # English problem report with personal details hidden (logs/report-*.txt)
 ./silverctl.sh cleanup [--apply logs,runtime,temp,crashes,update]   # runtime: old Wine versions and cached archives
 ./silverctl.sh move-home <folder>      # move the data folder to another disk (move-home --internal moves it back)
@@ -154,9 +175,9 @@ Play restarts it.)
 
 ## Wine runtime
 
-The launcher uses one Wine: Silver Wine (`silver-wine-cx26.3.0-dxmt0.80-sp3`), built only for this game from CrossOver
+The launcher uses one Wine: Silver Wine (`silver-wine-cx26.3.0-dxmt0.80-sp7`), built only for this game from CrossOver
 26.3 sources with DXMT 0.80 and the ACE patches below. It is built on a Mac with `runtime/release-wine-mac.sh` and
-published as the `wine-sp3` release; the launcher checks its SHA-256 before installing it. Since sp3 a game window
+published as the `wine-sp7` release (and `wine-sp7-lite` for slower Macs); the launcher checks its SHA-256 before installing it. Since sp3 a game window
 that cannot be seen (behind other windows, or with the screen locked) draws at most 60 frames a second, as a visible
 one does on a 60 Hz display: on the title screen behind another window that saved about 0.8 CPU core.
 
@@ -180,3 +201,10 @@ callbacks and server objects that ACE's kernel component needs, and NtDelayExecu
 `.silver-wine` marker says `ace=builtin`, so they are always on; Settings > Advanced only has the tpshell switch (see
 `set tpshell` above). No patch files are stored here: `runtime/build-wine.sh` downloads them at pinned commits, and its
 header lists each one.
+
+## License
+
+The launcher's own code is under the [MIT License](LICENSE). The Silver Wine runtime it downloads is built from Wine
+(LGPL 2.1+), DXMT (LGPL 2.1+) and the Endfield_FineWine patches (GPL 3.0), so each runtime archive is distributed
+under the GPL 3.0; sources and details are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Silver Palace and its
+official launcher belong to Happy Elements; this project is not affiliated with them.

@@ -15,6 +15,19 @@ Elementa Games、Apple、CodeWeavers とは関係のない非公式プロジェ�
 | ストレージ | ゲームに 115 GB（公式の PC 要件。macOS の数え方では約 124 GB）、Wine に約 1 GB。ゲームをダウンロードする前にランチャーが空き容量を確認します |
 | Apple GPTK | 推奨（下の [D3DMetal](#d3dmetal-apple-gptk) を参照） |
 
+### Mac の推定スペック（目安）
+
+テストで確かめた限界ではなく目安です。これまでに確認したのは Mac 1 台、それもタイトル画面までです（サーバーは 2026 年 12 月 14 日に開きます）。Windows PC 向けのゲームを Wine と Rosetta 2 で動かすため、公式の Windows スペック（最低 GTX 1060・RAM 12 GB、推奨 RTX 3060・16 GB）より余裕が必要です。ほかの Mac での結果もお待ちしています。
+
+| | 最低（目安） | 推奨（目安） | テストした Mac |
+|---|---|---|---|
+| チップ | M1 Pro、M2 Pro、M3、M4 | M3 Max、M4 Pro、M5 Pro 以降 | M5 Pro（GPU 16 コア） |
+| メモリ | 16 GB（8 GB の Mac では快適に動かない見込み） | 24 GB 以上 | |
+| macOS | 14 Sonoma | 15 Sequoia 以降 | 27 |
+| 空き容量 | ゲームに 115 GB + Wine に約 1 GB | 同じ＋パッチ用の余裕 | |
+| Silver Wine | 低スペック版（ダウンロード約 56 MB、ディスク約 1 GB 節約。速くはなりません） | 標準 | 両方 |
+| ゲーム設定 | 低画質、アップスケーラーオン、30 FPS 制限 | 高画質、DLSS（MetalFX）、60 FPS | タイトル画面、3600x2338、高画質：60 Hz で 60 FPS（GPU 1 フレーム約 12 ms）、120 Hz で DLSS（MetalFX）使用時 107〜120 FPS。60 FPS のときゲームはメモリ約 2.2〜2.8 GB、CPU 1.5〜2.5 コア分を使用 |
+
 ## インストール
 
 1. [Releases](https://github.com/SELCORE/silver-palace-launcher/releases/latest) から `SilverPalaceLauncher.dmg` をダウンロードします。
