@@ -1627,9 +1627,10 @@ mem_mark_detail() { # <Wine pid들> <게임 pid> <보고서 파일>  느린 부�
   {
     echo; echo "--- Wine processes (MEM as in Activity Monitor)"
     wine_mem_table "$1"
-    echo; echo "--- The same processes in ps (pid, %cpu, rss KB, elapsed, state, command)"
+    # 이름(comm)만 적어요. 명령줄(command)에는 공식 실행기가 게임에 넘긴 일회용 실행 확인 값이 있어서 읽지 않아요.
+    echo; echo "--- The same processes in ps (pid, %cpu, rss KB, elapsed, state, name)"
     # shellcheck disable=SC2086
-    ps -o pid=,%cpu=,rss=,etime=,state=,command= -p "$(echo $1 | tr ' ' ',')" 2>/dev/null | LC_ALL=C cut -c1-200 || true
+    ps -o pid=,%cpu=,rss=,etime=,state=,comm= -p "$(echo $1 | tr ' ' ',')" 2>/dev/null | LC_ALL=C cut -c1-200 || true
     if [ -n "$2" ]; then
       echo; echo "--- Graphics libraries loaded by the game"
       lsof -p "$2" 2>/dev/null | awk '{ print $NF }' | grep -iE 'd3d|dxgi|dxmt|winemetal|vulkan|moltenvk|nvngx|nvapi' | sed 's|.*/||' | sort -u || true
