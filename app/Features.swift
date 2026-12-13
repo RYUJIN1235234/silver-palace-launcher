@@ -903,7 +903,7 @@ enum MacNotice {
     }
     static var tooOld: Bool { ProcessInfo.processInfo.operatingSystemVersion.majorVersion < needed }
     static var text: String {
-        String(localized: "이 맥은 macOS \(versionText)이에요.") + " "
+        String(localized: "이 맥은 지금 macOS \(versionText) 버전이에요.") + " "
             + String(localized: "macOS 27보다 낮은 버전에서는 게임 창이 뜨지 않고 메모리만 늘어난다는 보고가 있어요. macOS를 27 이상으로 업데이트해 주세요.")
     }
     @MainActor static func openSoftwareUpdate() {

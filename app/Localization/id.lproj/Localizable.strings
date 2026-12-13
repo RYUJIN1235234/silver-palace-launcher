@@ -541,7 +541,7 @@
 "진단 기록을 켜면 다음 게임시작부터 Wine과 그래픽 엔진이 하는 일을 로그에 적어요. 게임이 켜지지 않을 때만 켜고, 문제 보고를 보낸 뒤에는 꺼 주세요." = "Jika log diagnostik aktif, launcher mencatat apa yang dilakukan Wine dan mesin grafis mulai saat game dijalankan berikutnya. Aktifkan hanya saat game tidak mau mulai, dan matikan setelah mengirim laporan masalah.";
 "그래픽 점검 파일(spgfx.exe)이 없어요." = "File pemeriksaan grafis (spgfx.exe) tidak ada.";
 "wine_log는 0, 1, 2" = "wine_log harus 0, 1, atau 2";
-"이 맥은 macOS %@이에요." = "Mac ini memakai macOS %@.";
+"이 맥은 지금 macOS %@ 버전이에요." = "Mac ini memakai macOS %@.";
 "macOS 27보다 낮은 버전에서는 게임 창이 뜨지 않고 메모리만 늘어난다는 보고가 있어요. macOS를 27 이상으로 업데이트해 주세요." = "Di macOS yang lebih lama dari 27, dilaporkan jendela game tidak pernah muncul sementara memorinya terus bertambah. Perbarui macOS ke versi 27 atau yang lebih baru.";
 "소프트웨어 업데이트 열기" = "Buka Pembaruan Perangkat Lunak";
 "그래도 게임시작" = "Tetap main";
