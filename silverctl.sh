@@ -133,7 +133,7 @@ download() {
 setting_default() {
   case "$1" in
     engine) echo d3dmetal ;; dx) echo auto ;; runtime_flavor) echo standard ;; metal_hud|retina|game_mode_force|auto_quit|power_preset|wine_log) echo 0 ;;
-    left_cmd_ctrl|game_hangul|tpshell|launcher_bg|launcher_close|launcher_warm|mem_guard) echo 1 ;; metalfx) echo "$METALFX_DEFAULT" ;; log_keep_days|log_max_gb) echo 0 ;; extra_args) echo "" ;; *) echo "" ;;
+    left_cmd_ctrl|game_hangul|tpshell|launcher_bg|launcher_close|launcher_warm|mem_guard) echo 1 ;; metalfx) echo "$METALFX_DEFAULT" ;; log_keep_days|log_max_gb) echo 0 ;; *) echo "" ;;
   esac
 }
 setting() { # <이름>
@@ -433,9 +433,8 @@ cmd_engine() {
 # 다운로드 폴더와 바탕화면은 보지 않아요: 상태를 볼 때마다 읽으면 macOS가 런처를 켤 때마다(새 버전마다) 접근 권한을 물어요.
 # 사용자가 직접 받은 설치 파일은 ‘설치 파일로 설치…’에서 고르면 돼요.
 installer_find() {
-  local d f n t best="" bt=0
-  for d in "$INSTALLER_DIR"; do
-    [ -d "$d" ] || continue
+  local f n t best="" bt=0
+  if [ -d "$INSTALLER_DIR" ]; then
     while IFS= read -r -d '' f; do
       # 맥 파일 이름의 한글은 자모가 풀린(NFD) 꼴이라 맞추기 전에 모아 써요
       n="$(basename "$f" | iconv -f UTF-8-MAC -t UTF-8 2>/dev/null || basename "$f")"
@@ -445,8 +444,8 @@ installer_find() {
           t="$(stat -f%m "$f" 2>/dev/null || echo 0)"
           if [ "$t" -gt "$bt" ]; then bt="$t"; best="$f"; fi ;;
       esac
-    done < <(find "$d" -maxdepth 2 -type f -iname '*.exe' -print0 2>/dev/null)
-  done
+    done < <(find "$INSTALLER_DIR" -maxdepth 2 -type f -iname '*.exe' -print0 2>/dev/null)
+  fi
   echo "$best"
 }
 cmd_install_launcher() { # [설치 프로그램 .exe]
@@ -2624,7 +2623,7 @@ main() {
   case "$c" in
     setup) cmd_setup ;; install-runtime) cmd_install_runtime "$@" ;; init-prefix) cmd_init_prefix ;;
     gptk-import) cmd_gptk_import "$@" ;; engine) cmd_engine "$@" ;;
-    install|install-launcher) cmd_install_launcher "$@" ;; get-game) cmd_get_game "$@" ;; get-installer) cmd_get_installer ;; set-exe) cmd_set_exe "$@" ;; installer-find) installer_find ;;
+    install|install-launcher) cmd_install_launcher "$@" ;; get-game) cmd_get_game "$@" ;; get-installer) cmd_get_installer ;; set-exe) cmd_set_exe "$@" ;;
     open-c) cmd_open_c ;; open-game) cmd_open_game ;;
     check-update) cmd_check_update "$@" ;; self-update) cmd_self_update "$@" ;; update-result) cmd_update_result ;;
     self-rollback) cmd_self_rollback "$@" ;; link-game) cmd_link_game "$@" ;; find-exes) need_prefix; find_exes ;;

@@ -460,7 +460,6 @@ int wmain(int argc, wchar_t **argv)
         out(L"gamewin=%ldx%ld\n", game_w, game_h);
         return 0;
     }
-    if (argc > 1 && !_wcsicmp(argv[1], L"/count")) { out(L"procs=%d\n", nlauncher); return 0; }
     if (argc > 1 && !_wcsicmp(argv[1], L"/hide")) m = HIDE;
     else if (argc > 1 && !_wcsicmp(argv[1], L"/show")) m = SHOW;
     enum_as(m);
