@@ -1271,12 +1271,20 @@ digest_part() { # <awk가 찍은 것> <꼬리표> <줄 수> [sort 방식: n 작�
 }
 # 보고서가 볼 진단 기록 고르기: 게임이 켜졌던 가장 새 실행기 로그. 앱을 다시 열거나 패치 확인을 하면 실행기만 뜬 새 로그가
 # 생겨서, 가장 새 로그에는 게임이 없을 수 있어요. 여덟 개까지만 거슬러 보고, 없으면 아무것도 찍지 않아요.
-diag_log_pick() {
-  local f n=0
-  ls -t "$LOG_DIR"/launcher-*.log 2>/dev/null | while IFS= read -r f; do
+diag_log_has_game() { # <로그>  앞부분이나 꼬리 조각에 게임이 켜진 줄이 있으면 참
+  local p
+  while IFS= read -r p; do
+    if grep -aF -m1 -- '-Win64-Shipping.exe" at ' "$p" >/dev/null 2>&1; then return 0; fi
+  done <<< "$(wine_log_parts "$1")"
+  return 1
+}
+diag_log_pick() { # 게임이 켜진 가장 새 로그. 그 줄이 꼬리에서 밀려났으면 꼬리 조각이 있는 가장 새 로그
+  local f n=0 big=""
+  ls -t "$LOG_DIR"/launcher-*.log 2>/dev/null | { while IFS= read -r f; do
     n=$((n + 1)); [ $n -le 8 ] || break
-    if grep -aF -m1 -- '-Win64-Shipping.exe" at ' "$f" >/dev/null 2>&1; then echo "$f"; break; fi
-  done || true
+    if diag_log_has_game "$f"; then echo "$f"; exit 0; fi
+    if [ -z "$big" ] && [ -f "$f.tail-a" ]; then big="$f"; fi
+  done; if [ -n "$big" ]; then echo "$big"; fi; } || true
 }
 # 보고서용 요약: 어느 프로세스가 무엇인지, 줄의 종류, 오류 줄 전체, 예외(주소와 모듈), 게임이 마지막에 올린 모듈, 끝부분.
 # 로그의 대부분을 차지하는 종류(전체의 30% 넘게 되풀이된 줄)는 세기만 하고 끝부분에서는 빼요. 진단 기록이 아니면 아무것도 찍지 않아요.
