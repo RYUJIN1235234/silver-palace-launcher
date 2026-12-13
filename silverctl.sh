@@ -1956,7 +1956,8 @@ report_short() { # <메모리 보고서 파일> <그 시각 epoch> <그래픽 �
       END { if (!n) exit; printf "Samples (min:sec all/game MB): "; m = n < 8 ? n : 8
         for (i = 1; i <= m; i++) { j = m == 1 ? 1 : int(1 + (i - 1) * (n - 1) / (m - 1) + 0.5); printf "%s%s", a[j], i < m ? ", " : "" }
         for (i = 1; i <= n; i++) if (c[i] ~ /^[0-9]/) { printf "; game CPU time %s -> %s", c[i], c[n]; break }
-        for (i = 1; i <= n; i++) if (h[i] ~ /^[1-9]/) { printf "; game threads %s -> %s", h[i], h[n]; break }
+        for (i = n; i >= 1; i--) if (h[i] ~ /^[1-9]/) { hl = h[i]; break }
+        for (i = 1; i <= n; i++) if (h[i] ~ /^[1-9]/) { printf "; game threads %s -> %s", h[i], hl; break }
         printf "\n" }' "$src" || true
   fi
   if [ -n "$gfx" ] && [ -f "$gfx" ]; then
