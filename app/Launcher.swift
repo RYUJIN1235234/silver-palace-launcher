@@ -89,7 +89,7 @@ final class Runner: ObservableObject {
     /// 앱이 켜질 때 한 번: 상태를 읽고, 3초마다 받기 상태, 6초마다 전체 상태를 봐요 (창을 닫아도 메뉴 막대를 위해 계속).
     func start() {
         guard timer == nil else { return }
-        refresh(); readUpdateResult(); checkUpdate(); poll()
+        refresh(); readUpdateResult { self.checkUpdate() }; poll()   // 되돌린 결과를 읽은 뒤에 확인해요 (되돌린 버전을 다시 깔지 않게)
         run(["logs-prune"], quiet: true)   // 오래된 로그와 보고서 지우기 (설정 > 고급)
         timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { _ in
             MainActor.assumeIsolated { Runner.shared.poll() }
@@ -103,11 +103,14 @@ final class Runner: ObservableObject {
         lastUpdateCheck = Date()
         run(["check-update", "--app", appPath], quiet: true) { out, _ in
             let u = Runner.parse(out)["update"] ?? "unknown"
-            var v: String? = (u == "none" || u == "unknown") ? nil : u
-            // 되돌린 버전은 저절로 다시 권하지 않아요 (설정에서 직접 확인하면 보여요)
-            if !force, v != nil, v == UserDefaults.standard.string(forKey: "skippedUpdate") { v = nil }
-            self.newVersion = v
-            self.tryAutoUpdate()
+            // 확인하지 못했으면(네트워크, GitHub 제한) 보이던 배너를 그대로 둬요
+            if u != "unknown" {
+                var v: String? = u == "none" ? nil : u
+                // 되돌린 버전과 이번에 ‘나중에’를 누른 버전은 저절로 다시 권하지 않아요 (설정에서 직접 확인하면 보여요)
+                if !force, let x = v, x == UserDefaults.standard.string(forKey: "skippedUpdate") || x == self.dismissedUpdate { v = nil }
+                self.newVersion = v
+                if !force { self.tryAutoUpdate() }
+            }
             if force {
                 if u == "none" { self.showNotice(String(localized: "최신 버전이에요 (v\(self.appVersion)).")) }
                 else if u == "unknown" { self.showNotice(String(localized: "업데이트를 확인하지 못했어요. 잠시 뒤에 다시 해 보세요.")) }
@@ -118,17 +121,19 @@ final class Runner: ObservableObject {
     static let autoInstallKey = "autoUpdateInstall"
     static let updateCheckInterval: TimeInterval = 3 * 3600
     private var lastUpdateCheck = Date.distantPast
-    private var autoUpdateTried: String?   // 이번 실행에서 알아서 설치하려던 버전 (실패하면 다시 하지 않아요)
+    private var dismissedUpdate: String?   // 배너에서 ‘나중에’를 누른 버전 (이번 실행 동안 다시 띄우지 않아요)
+    func dismissUpdate() { dismissedUpdate = newVersion; newVersion = nil }
     private var windowOpenedAt = Date.distantPast
     /// Installs a new launcher by itself, only right after the window opens (at app start, or when the user opens it
     /// from the menu bar), so it never restarts under the user's hands, and only while nothing runs: no game, no Game
     /// Start, no download, no launcher window, no command. Otherwise the banner keeps a one-click Update button.
     private func tryAutoUpdate() {
         let d = UserDefaults.standard
-        guard let v = newVersion, v != autoUpdateTried, v != d.string(forKey: "skippedUpdate"), windowOpen, windowOpenedAt.timeIntervalSinceNow > -60,
+        // 알아서 설치하려던 버전은 한 번만 해요 (실패하면 다음부터는 배너의 업데이트 단추로)
+        guard let v = newVersion, v != d.string(forKey: "autoUpdateTried"), v != d.string(forKey: "skippedUpdate"), windowOpen, windowOpenedAt.timeIntervalSinceNow > -60,
               d.object(forKey: "autoUpdateCheck") as? Bool ?? true, d.object(forKey: Self.autoInstallKey) as? Bool ?? true,
               !busy, !gameRunning, !downloading, !launcherShown, playRetry == nil else { return }
-        autoUpdateTried = v
+        d.set(v, forKey: "autoUpdateTried")
         startUpdate()
     }
     /// Every 3 hours (poll): look for a new launcher again, so a fix released while the app stays open shows up.
@@ -146,8 +151,9 @@ final class Runner: ObservableObject {
         }
     }
     /// 지난 업데이트나 되돌리기 결과 (새로 켜진 런처가 읽어요)
-    func readUpdateResult() {
+    func readUpdateResult(then: (() -> Void)? = nil) {
         run(["update-result"], quiet: true) { out, _ in
+            defer { then?() }
             guard let r = Runner.parse(out)["update_result"] else { return }
             let f = r.split(separator: " ", maxSplits: 2).map(String.init)
             switch f.first {
@@ -237,6 +243,7 @@ final class Runner: ObservableObject {
         do { try p.run() } catch {
             log += String(localized: "실행 실패: \(error.localizedDescription)") + "\n"
             if !quiet { busy = false }
+            then?("", false)
         }
     }
 
@@ -404,7 +411,7 @@ final class Runner: ObservableObject {
     private func tryWarm() {
         // Only with the game fully there ("done"): a half-finished download left behind would keep the launcher busy
         // and Game Start greyed out.
-        guard windowOpen, !warmBlocked, canPlay, !launcherRunning, dlState == "done", settings["launcher_warm"] != "0",
+        guard windowOpen, !warmBlocked, playRetry == nil, canPlay, !launcherRunning, dlState == "done", settings["launcher_warm"] != "0",
               !(runtimeUpdate && !runtimeUpdateTried), warmTried.timeIntervalSinceNow < -60 else { return }
         warmTried = Date()
         run(["launcher-warm", String(ProcessInfo.processInfo.processIdentifier)], quiet: true) { _, _ in self.poll() }
@@ -489,12 +496,15 @@ final class Runner: ObservableObject {
             guard !ok, ["gameexit", "nowindow", "nogame", "none"].contains(res), n < Self.playRetryDelays.count,
                   UserDefaults.standard.object(forKey: Self.playRetryKey) as? Bool ?? true,
                   !self.gameRunning, !self.launcherShown else { return }
-            // 실행기 창이 뜨지 않았으면 멈춘 실행기일 수 있어서 끄고 새로 켜요
-            if res == "nowindow" { self.run(["launcher-quit"], quiet: true) }
             self.playRetry = (Self.playRetryDelays[n], n + 1)
-            self.playRetryTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-                MainActor.assumeIsolated { Runner.shared.playRetryTick() }
+            let countdown = {
+                guard self.playRetry != nil else { return }   // 그사이 ‘그만’
+                self.playRetryTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+                    MainActor.assumeIsolated { Runner.shared.playRetryTick() }
+                }
             }
+            // 실행기 창이 뜨지 않았으면 멈춘 실행기일 수 있어서, 다 끈 뒤에 세기 시작해요 (그동안 미리 켜기도 쉬어요)
+            if res == "nowindow" { self.run(["launcher-quit"], quiet: true) { _, _ in countdown() } } else { countdown() }
         }
     }
     private func playRetryTick() {
@@ -1319,7 +1329,7 @@ struct ContentView: View {
                     Text("새 런처 v\(v)이 있어요 (지금 v\(r.appVersion))").font(.system(size: 12, weight: .medium))
                     Button("업데이트") { r.startUpdate() }.disabled(r.maintenanceBlocked || r.gameRunning)
                     Button("변경 사항 보기") { r.showUpdate = true }
-                    Button("나중에") { r.newVersion = nil }.buttonStyle(.link).tint(.white.opacity(0.8))
+                    Button("나중에") { r.dismissUpdate() }.buttonStyle(.link).tint(.white.opacity(0.8))
                 }
             }
             if let e = r.lastError, !r.busy, r.playRetry == nil {

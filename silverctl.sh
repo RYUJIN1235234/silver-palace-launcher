@@ -522,7 +522,7 @@ cmd_link_game() { # <게임 폴더>
 # 실행기와 게임 exe를 찾아 기록해요. 게임은 공식 실행기가 켜는 맨 위 SilverPalaceClient.exe를 먼저 써요.
 # 이 파일이 <프로젝트>/Binaries/Win64/SilverPalaceClient-Win64-Shipping.exe를 띄우고, 안티치트(ACE)도 이 순서로 올라와요.
 # Shipping exe를 바로 켜면 그 과정을 건너뛰어서, 맨 위 파일이 없을 때만 써요.
-find_exes() {
+exe_scan() { # 찾기만 하고 기록하지 않아요: game=<exe> launcher=<exe>
   local game launcher
   game="$(find "$DRIVE_C" -type f -iname 'SilverPalaceClient.exe' -not -path '*/windows/*' 2>/dev/null | head -1)"
   [ -n "$game" ] || game="$(find "$DRIVE_C" -type f -iname '*-Win64-Shipping.exe' -not -path '*/windows/*' 2>/dev/null | head -1)"
@@ -531,10 +531,16 @@ find_exes() {
      -not -path '*/windows/*' -not -iname '*uninst*' -not -iname '*crash*' -not -iname '*monitor*' -not -iname '*update*' \
      -not -iname '*helper*' -not -iname '*client*' -not -iname '*-Win64-Shipping.exe' 2>/dev/null \
      | awk '{ n=tolower($0); sub(/.*\//, "", n); print (n=="launcher.exe" ? 0 : 1) "\t" $0 }' | sort -s -n -k1,1 | head -1 | cut -f2-)"
+  echo "game=$game"; echo "launcher=$launcher"
+}
+find_exes() {
+  local found game launcher
+  found="$(exe_scan)"
+  game="$(printf '%s\n' "$found" | sed -n 's/^game=//p')"; launcher="$(printf '%s\n' "$found" | sed -n 's/^launcher=//p')"
   if [ -z "$game$launcher" ] && grep -q '^manual=1' "$APP_HOME/exes.conf" 2>/dev/null; then
     echo "직접 정한 실행 파일을 그대로 둬요."; return 0
   fi
-  { echo "game=$game"; echo "launcher=$launcher"; } > "$APP_HOME/exes.conf"
+  printf '%s\n' "$found" > "$APP_HOME/exes.conf"
   echo "게임: ${game:-못 찾음}"; echo "실행기: ${launcher:-못 찾음}"
 }
 exe_of() { [ -f "$APP_HOME/exes.conf" ] || find_exes >/dev/null; awk -F= -v k="$1" '$1==k {sub(/^[^=]*=/, ""); print}' "$APP_HOME/exes.conf"; }
@@ -1093,8 +1099,12 @@ cmd_status() {
 # 한 번에 점검: "check=<항목>|<ok|warn|fail>|<값>" 줄을 찍어요 (앱이 항목마다 설명과 고치기 단추를 붙여요).
 # 아무것도 켜거나 바꾸지 않아요. 항목: disk runtime prefix rosetta graphics game launcher download space leftovers network
 diag() { echo "check=$1|$2|${3:-}"; }
+leftover_wine() {
+  wine_running && ! game_up && ! launcher_up && [ ! -f "$PLAY_STARTING" ] \
+    && ! pgrep -if '(winecfg|regedit|cmd|wineboot|winetricks|explorer /desktop|control|taskmgr)(\.exe)?( |$)' >/dev/null 2>&1
+}
 cmd_diagnose() {
-  local g l v free need st
+  local g l v free need st conf sample
   if home_missing; then diag disk fail "$(readlink "$APP_HOME")"; return 0; fi
   diag disk ok "$(home_real)"
   if [ ! -x "$WINE_DIR/bin/wine" ]; then diag runtime fail ""
@@ -1104,7 +1114,10 @@ cmd_diagnose() {
   if /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null; then diag rosetta ok ""; else diag rosetta fail ""; fi
   v="$(cat "$ENGINE_DIR/d3dmetal/VERSION" 2>/dev/null || true)"
   if [ -n "$v" ]; then diag graphics ok "D3DMetal $v"; else diag graphics warn "DXMT"; fi
-  g="$( (exe_of game) 2>/dev/null || true)"; l="$( (exe_of launcher) 2>/dev/null || true)"
+  # 점검은 아무것도 쓰지 않아요: 실행 파일 기록이 없으면 찾기만 해요
+  if [ -f "$APP_HOME/exes.conf" ]; then conf="$(cat "$APP_HOME/exes.conf")"
+  elif [ -d "$DRIVE_C" ]; then conf="$(exe_scan)"; else conf=""; fi
+  g="$(printf '%s\n' "$conf" | sed -n 's/^game=//p')"; l="$(printf '%s\n' "$conf" | sed -n 's/^launcher=//p')"
   if [ -f "$g" ]; then
     v="$(find "$(game_dir)" -maxdepth 4 -path '*Saved/Version/Version.txt' 2>/dev/null | head -1 || true)"
     [ -n "$v" ] && v="$(head -c 40 "$v" | tr -d '\r\n')"
@@ -1115,7 +1128,9 @@ cmd_diagnose() {
   elif [ -f "$SHOW_FLAG" ] && launcher_up; then diag launcher ok shown
   elif launcher_up; then diag launcher ok "$([ -f "$PAUSED_FLAG" ] && echo paused || echo running)"
   else diag launcher ok off; fi
-  st="$(dl_state)"
+  # 받기 상태는 표본 파일의 복사본으로 읽어요 (앱이 3초마다 재는 속도와 멈춤 판단을 흐트리지 않게)
+  sample="$(mktemp)"; cp "$DL_SAMPLE" "$sample" 2>/dev/null || : > "$sample"
+  st="$(DL_SAMPLE="$sample" dl_state)"; rm -f "$sample"
   case "$st" in
     downloading|installing) diag download ok "$st" ;;
     stalled) diag download warn "$st" ;;
@@ -1126,8 +1141,10 @@ cmd_diagnose() {
   if [ "$need" -gt 0 ] && [ "$free" -lt "$need" ]; then diag space fail "$free|$need"
   elif [ "$free" -lt 10737418240 ]; then diag space warn "$free|$need"
   else diag space ok "$free|$need"; fi
-  if wine_running && ! game_up && ! launcher_up; then diag leftovers warn ""; else diag leftovers ok ""; fi
-  if curl -fsS -o /dev/null --max-time 6 https://api.github.com 2>/dev/null; then diag network ok ""; else diag network warn ""; fi
+  # 남은 Wine: 게임과 실행기 없이 wineserver만 3초 넘게 떠 있고, winecfg나 터미널 같은 Wine 도구도 쓰지 않을 때
+  if leftover_wine && sleep 3 && leftover_wine; then diag leftovers warn ""; else diag leftovers ok ""; fi
+  # 응답이 오면(제한에 걸린 403이어도) 인터넷은 닿는 거예요
+  if curl -sS -o /dev/null --max-time 6 https://api.github.com 2>/dev/null; then diag network ok ""; else diag network warn ""; fi
   return 0
 }
 cmd_logs() { mkdir -p "$LOG_DIR"; open "$LOG_DIR"; }

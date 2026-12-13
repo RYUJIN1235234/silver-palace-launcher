@@ -917,7 +917,7 @@ struct DiagItem: Identifiable {
         switch id {
         case "disk": return ok ? String(localized: "연결되어 있어요") : String(localized: "데이터 폴더가 있는 디스크가 연결되어 있지 않아요. 디스크를 연결해 주세요.")
         case "runtime":
-            if ok { return value }
+            if ok { return value.isEmpty ? String(localized: "설치되어 있어요") : value }
             return state == "warn" ? String(localized: "새 실버 와인이 있어요. 바꾸기를 누르면 받아서 바꿔요.") : String(localized: "설치되어 있지 않아요.")
         case "prefix": return ok ? String(localized: "준비되어 있어요") : String(localized: "아직 만들어지지 않았어요.")
         case "rosetta": return ok ? String(localized: "설치되어 있어요") : String(localized: "설치되어 있지 않아요. 터미널에서 softwareupdate --install-rosetta 를 실행해 주세요.")
@@ -960,6 +960,7 @@ struct DiagItem: Identifiable {
 /// Settings > Advanced: one button that checks everything and shows what is wrong, with a fix button where there is one
 struct DiagnosisSection: View {
     @ObservedObject var r: Runner
+    @State private var recheck = false   // 고치기 단추를 눌렀으면 그 일이 끝난 뒤 다시 점검해요
 
     var body: some View {
         Section {
@@ -983,13 +984,16 @@ struct DiagnosisSection: View {
             Text("Wine, Windows 환경, 게임 파일, 남은 공간, 공식 실행기, 인터넷 연결을 확인만 해요. 아무것도 바꾸지 않아요.")
                 .font(.caption).foregroundStyle(.secondary)
         }
+        .onChange(of: r.busy) { _, busy in
+            if !busy && recheck { recheck = false; r.diagnose() }
+        }
     }
 
     @ViewBuilder func fix(_ d: DiagItem) -> some View {
         switch (d.id, d.state) {
-        case ("runtime", "warn"): Button("바꾸기") { r.updateRuntime() }.disabled(r.maintenanceBlocked)
-        case ("runtime", "fail"), ("prefix", "fail"): Button("Wine 준비하기") { r.run(["setup"]) }.disabled(r.busy)
-        case ("leftovers", "warn"): Button("런처 고치기") { r.repair() }.disabled(r.busy || r.gameRunning)
+        case ("runtime", "warn"): Button("바꾸기") { recheck = true; r.updateRuntime() }.disabled(r.maintenanceBlocked)
+        case ("runtime", "fail"), ("prefix", "fail"): Button("Wine 준비하기") { recheck = true; r.run(["setup"]) }.disabled(r.busy)
+        case ("leftovers", "warn"): Button("런처 고치기") { recheck = true; r.repair() }.disabled(r.busy || r.gameRunning)
         case ("download", "warn"):
             if d.value == "stalled" { Button("실행기 보기") { r.launcherWindow(true) } }
         default: EmptyView()
