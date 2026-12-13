@@ -188,7 +188,7 @@ enum Screenshot {
     }
 
     /// Process ids of the game (the Shipping exe owns the window; the bootstrap exe only when it is alone).
-    static func gamePIDs() -> [pid_t] {
+    nonisolated static func gamePIDs() -> [pid_t] {
         for pattern in ["SilverPalaceClient-Win64-Shipping\\.exe", "SilverPalaceClient\\.exe"] {
             let p = Process(), pipe = Pipe()
             p.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
@@ -207,27 +207,39 @@ enum Screenshot {
     /// window of at least 640x360 on another Space (a full-screen game has its own) also counts when none is on screen.
     /// Window owners and bounds need no Screen Recording permission (only window titles do).
     static func gameWindowAndOwner(anySpace: Bool = false) -> (window: CGWindowID, pid: pid_t)? {
-        let pids = Set(gamePIDs())
-        guard !pids.isEmpty,
-              let list = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
-        else { return nil }
         var onScreen: (CGWindowID, pid_t, CGFloat)?, elsewhere: (CGWindowID, pid_t, CGFloat)?
-        for w in list {
-            guard let pid = (w[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value, pids.contains(pid),
-                  ((w[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 0) == 0,
-                  let num = (w[kCGWindowNumber as String] as? NSNumber)?.uint32Value,
-                  let bd = w[kCGWindowBounds as String] as? NSDictionary,
-                  let rect = CGRect(dictionaryRepresentation: bd as CFDictionary) else { continue }
-            let area = rect.width * rect.height
-            if (w[kCGWindowIsOnscreen as String] as? Bool) == true {
-                if area > (onScreen?.2 ?? 0) { onScreen = (num, pid, area) }
-            } else if anySpace, rect.width >= 640, rect.height >= 360, area > (elsewhere?.2 ?? 0) {
-                elsewhere = (num, pid, area)
+        for w in gameWindows(gamePIDs()) {
+            let area = w.rect.width * w.rect.height
+            if w.onScreen {
+                if area > (onScreen?.2 ?? 0) { onScreen = (w.id, w.pid, area) }
+            } else if anySpace, w.rect.width >= 640, w.rect.height >= 360, area > (elsewhere?.2 ?? 0) {
+                elsewhere = (w.id, w.pid, area)
             }
         }
         return (onScreen ?? elsewhere).map { ($0.0, $0.1) }
     }
+    /// Normal-layer windows these processes own, on this Space or not (also runs off the main thread).
+    nonisolated static func gameWindows(_ pids: [pid_t]) -> [(id: CGWindowID, pid: pid_t, rect: CGRect, onScreen: Bool)] {
+        let ids = Set(pids)
+        guard !ids.isEmpty,
+              let list = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+        else { return [] }
+        return list.compactMap { w in
+            guard let pid = (w[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value, ids.contains(pid),
+                  ((w[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 0) == 0,
+                  let num = (w[kCGWindowNumber as String] as? NSNumber)?.uint32Value,
+                  let bd = w[kCGWindowBounds as String] as? NSDictionary,
+                  let rect = CGRect(dictionaryRepresentation: bd as CFDictionary) else { return nil }
+            return (num, pid, rect, (w[kCGWindowIsOnscreen as String] as? Bool) == true)
+        }
+    }
     static func gameWindow() -> CGWindowID? { gameWindowAndOwner()?.window }
+    /// For the game watch: does one of these processes have a game-sized (640x360 or more) window on screen, or only
+    /// elsewhere (another Space, full screen, minimized, hidden)?
+    nonisolated static func gameWindowPlace(_ pids: [pid_t]) -> (onScreen: Bool, elsewhere: Bool) {
+        let big = gameWindows(pids).filter { $0.rect.width >= 640 && $0.rect.height >= 360 }
+        return (big.contains { $0.onScreen }, big.contains { !$0.onScreen })
+    }
 
     static func take() {
         let r = Runner.shared
@@ -874,5 +886,182 @@ final class DiscordPresence: @unchecked Sendable {
         if header[0] == 2 { return false }
         let reply = (try? JSONSerialization.jsonObject(with: Data(body))) as? [String: Any]
         return reply?["evt"] as? String != "ERROR"
+    }
+}
+
+// MARK: - 한 번에 점검
+
+/// One line of `silverctl diagnose`: "check=<id>|<ok|warn|fail>|<value>"
+struct DiagItem: Identifiable {
+    let id: String
+    let state: String
+    let value: String
+    init?(line: String) {
+        guard line.hasPrefix("check=") else { return nil }
+        let f = line.dropFirst(6).split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+        guard f.count == 3 else { return nil }
+        id = f[0]; state = f[1]; value = f[2]
+    }
+    var icon: String {
+        switch state { case "ok": "checkmark.circle.fill"; case "warn": "exclamationmark.triangle.fill"; default: "xmark.octagon.fill" }
+    }
+    var color: Color {
+        switch state { case "ok": Ink.ready; case "warn": Ink.waiting; default: Ink.danger }
+    }
+    var title: String {
+        switch id {
+        case "disk": String(localized: "데이터 폴더 디스크")
+        case "runtime": String(localized: "Wine 런타임")
+        case "prefix": String(localized: "Windows 환경")
+        case "rosetta": "Rosetta 2"
+        case "graphics": String(localized: "그래픽 엔진")
+        case "game": String(localized: "게임 파일")
+        case "launcher": String(localized: "공식 실행기")
+        case "download": String(localized: "게임 받기")
+        case "space": String(localized: "남은 공간")
+        case "leftovers": String(localized: "남은 Wine 프로세스")
+        case "network": String(localized: "인터넷 연결")
+        default: id
+        }
+    }
+    var detail: String {
+        let ok = state == "ok"
+        switch id {
+        case "disk": return ok ? String(localized: "연결되어 있어요") : String(localized: "데이터 폴더가 있는 디스크가 연결되어 있지 않아요. 디스크를 연결해 주세요.")
+        case "runtime":
+            if ok { return value.isEmpty ? String(localized: "설치되어 있어요") : value }
+            return state == "warn" ? String(localized: "새 실버 와인이 있어요. 바꾸기를 누르면 받아서 바꿔요.") : String(localized: "설치되어 있지 않아요.")
+        case "prefix": return ok ? String(localized: "준비되어 있어요") : String(localized: "아직 만들어지지 않았어요.")
+        case "rosetta": return ok ? String(localized: "설치되어 있어요") : String(localized: "설치되어 있지 않아요. 터미널에서 softwareupdate --install-rosetta 를 실행해 주세요.")
+        case "graphics": return ok ? value : String(localized: "D3DMetal이 없어서 DXMT(DX11)로만 켜요. 설정 > 그래픽에서 가져올 수 있어요.")
+        case "game":
+            if !ok { return String(localized: "게임 파일을 찾지 못했어요.") }
+            return value.isEmpty ? String(localized: "있어요") : String(localized: "버전 \(value)")
+        case "launcher":
+            if state == "fail" { return String(localized: "공식 실행기를 찾지 못했어요.") }
+            switch value {
+            case "game": return String(localized: "게임을 켜 둔 상태예요")
+            case "shown": return String(localized: "창이 열려 있어요")
+            case "paused": return String(localized: "미리 켜 두고 쉬는 중이에요")
+            case "running": return String(localized: "숨어서 켜져 있어요")
+            default: return String(localized: "꺼져 있어요")
+            }
+        case "download":
+            switch value {
+            case "stalled", "paused": return String(localized: "받다 멈춘 업데이트가 있어요. 이어 받기를 누르면 공식 실행기에서 계속 받아요.")
+            case "downloading": return String(localized: "받는 중이에요")
+            case "installing": return String(localized: "설치하는 중이에요")
+            default: return String(localized: "받을 게 없어요")
+            }
+        case "space":
+            let f = value.split(separator: "|").map(String.init)
+            let free = Fmt.bytes(f.first), need = Fmt.bytes(f.count > 1 ? f[1] : nil)
+            switch state {
+            case "fail": return String(localized: "\(free) 남았어요. 게임을 받으려면 \(need) 더 필요해요.")
+            case "warn": return String(localized: "\(free) 남았어요. 패치를 받기에 빠듯할 수 있어요.")
+            default: return String(localized: "\(free) 남았어요")
+            }
+        case "leftovers": return ok ? String(localized: "없어요") : String(localized: "게임과 실행기가 꺼져 있는데 Wine이 남아 있어요. 런처 고치기로 정리할 수 있어요.")
+        case "network": return ok ? String(localized: "연결되어 있어요") : String(localized: "GitHub에 닿지 않아요. 인터넷 연결을 확인해 주세요.")
+        default: return value
+        }
+    }
+}
+
+/// Settings > Advanced: one button that checks everything and shows what is wrong, with a fix button where there is one
+struct DiagnosisSection: View {
+    @ObservedObject var r: Runner
+    @State private var recheck = false   // 고치기 단추를 눌렀으면 그 일이 끝난 뒤 다시 점검해요
+
+    var body: some View {
+        Section {
+            Button(r.diagnosing ? LocalizedStringKey("점검하는 중…") : LocalizedStringKey("한 번에 점검")) { r.diagnose() }
+                .disabled(r.diagnosing)
+            ForEach(r.diagnosis) { d in
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: d.icon).foregroundStyle(d.color)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: d.title).font(.system(size: 12, weight: .semibold))
+                        Text(verbatim: d.detail).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
+                    fix(d)
+                }
+            }
+        } header: {
+            Text("점검")
+        } footer: {
+            Text("Wine, Windows 환경, 게임 파일, 남은 공간, 공식 실행기, 인터넷 연결을 확인만 해요. 아무것도 바꾸지 않아요.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .onChange(of: r.busy) { _, busy in
+            if !busy && recheck { recheck = false; r.diagnose() }
+        }
+    }
+
+    @ViewBuilder func fix(_ d: DiagItem) -> some View {
+        switch (d.id, d.state) {
+        case ("runtime", "warn"): Button("바꾸기") { recheck = true; r.updateRuntime() }.disabled(r.maintenanceBlocked)
+        case ("runtime", "fail"), ("prefix", "fail"): Button("Wine 준비하기") { recheck = true; r.run(["setup"]) }.disabled(r.busy)
+        case ("leftovers", "warn"): Button("런처 고치기") { recheck = true; r.repair() }.disabled(r.busy || r.gameRunning)
+        case ("download", "warn"): Button("이어 받기") { recheck = true; r.resumeDownload() }.disabled(r.busy || r.gameRunning)
+        default: EmptyView()
+        }
+    }
+}
+
+
+// MARK: - Game memory and CPU (live log)
+
+/// Memory and CPU of the game's processes, for the live log after Game Start. Reads them with proc_pidinfo, which
+/// needs no permission for the user's own processes. CPU is the share since the last sample (100 = one core), counted
+/// per process so a process that starts or ends between samples doesn't skew it. One instance per watch, used only on
+/// the watch's own queue.
+final class GameUsage: @unchecked Sendable {
+    private var prev: [pid_t: UInt64] = [:], prevAt: UInt64 = 0
+    func sample(_ pids: [pid_t]) -> (memory: Int64, cpu: Int) {
+        var mem: UInt64 = 0, delta: UInt64 = 0, now: [pid_t: UInt64] = [:]
+        var tb = mach_timebase_info_data_t(); mach_timebase_info(&tb)
+        let size = Int32(MemoryLayout<proc_taskinfo>.size)
+        for pid in pids {
+            var info = proc_taskinfo()
+            guard proc_pidinfo(pid, PROC_PIDTASKINFO, 0, &info, size) == size else { continue }
+            mem += info.pti_resident_size
+            // Mach time units on Apple silicon -> ns
+            let ns = (info.pti_total_user + info.pti_total_system) * UInt64(tb.numer) / UInt64(max(tb.denom, 1))
+            now[pid] = ns
+            if let p = prev[pid], ns >= p { delta += ns - p }
+        }
+        let at = DispatchTime.now().uptimeNanoseconds
+        let pct = prevAt > 0 && at > prevAt ? Int(delta * 100 / (at - prevAt)) : 0
+        prev = now; prevAt = at
+        return (Int64(mem), pct)
+    }
+}
+
+// MARK: - Official launcher disk reads (verify progress)
+
+/// How many bytes the official launcher processes have read from disk in their lifetime (proc_pid_rusage, same user,
+/// no permission needed). While Game Start waits, a fast climb with no game yet means the official launcher is
+/// verifying the game files; the share of the game folder read so far gives a rough percentage.
+enum LauncherIO {
+    nonisolated static func bytesRead() -> UInt64 {
+        let p = Process(), pipe = Pipe()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
+        p.arguments = ["-f", "SilverPalaceLauncherGlobal\\.exe"]
+        p.standardOutput = pipe; p.standardError = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return 0 }
+        p.waitUntilExit()
+        let out = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        var total: UInt64 = 0
+        for pid in out.split(separator: "\n").compactMap({ pid_t($0.trimmingCharacters(in: .whitespaces)) }) {
+            var info = rusage_info_v2()
+            let rc = withUnsafeMutablePointer(to: &info) {
+                $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V2, $0) }
+            }
+            if rc == 0 { total += info.ri_diskio_bytesread }
+        }
+        return total
     }
 }

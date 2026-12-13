@@ -39,7 +39,9 @@ final class Runner: ObservableObject {
     /// One runner for the whole app: the window, the menu bar icon and the hotkeys share it.
     static let shared = Runner()
 
-    @Published var log = ""
+    @Published var log = "" {   // 오래 켜 두어도 커지지 않게 뒤쪽 200KB쯤만 남겨요
+        didSet { if log.utf8.count > 300_000 { log = String(log.suffix(200_000)) } }
+    }
     @Published var busy = false
     @Published var stage = ""              // 마지막 '==> ' 줄
     @Published var stageDetail = ""        // progress 줄의 설명
@@ -61,6 +63,8 @@ final class Runner: ObservableObject {
     @Published var dl: [String: String] = [:]
     @Published var playtime: [String: String] = [:]
     @Published var homeInfo: [String: String] = [:]
+    @Published var diagnosis: [DiagItem] = []   // 한 번에 점검 결과 (silverctl diagnose)
+    @Published var diagnosing = false
     @Published var configBackups: [String] = []   // 게임 설정 백업 id, 새것부터 ("20261212-095600-auto")
     @Published var cleanItems: [CleanItem] = []
     @Published var rollbackVersion: String?
@@ -87,7 +91,7 @@ final class Runner: ObservableObject {
     /// 앱이 켜질 때 한 번: 상태를 읽고, 3초마다 받기 상태, 6초마다 전체 상태를 봐요 (창을 닫아도 메뉴 막대를 위해 계속).
     func start() {
         guard timer == nil else { return }
-        refresh(); readUpdateResult(); checkUpdate(); poll()
+        refresh(); readUpdateResult { self.checkUpdate() }; poll()   // 되돌린 결과를 읽은 뒤에 확인해요 (되돌린 버전을 다시 깔지 않게)
         run(["logs-prune"], quiet: true)   // 오래된 로그와 보고서 지우기 (설정 > 고급)
         timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { _ in
             MainActor.assumeIsolated { Runner.shared.poll() }
@@ -98,18 +102,48 @@ final class Runner: ObservableObject {
     /// 켤 때마다 GitHub 릴리스에 새 런처가 있는지 봐요 (설정에서 끌 수 있어요). force면 결과를 알려 줘요.
     func checkUpdate(force: Bool = false) {
         if !force && !(UserDefaults.standard.object(forKey: "autoUpdateCheck") as? Bool ?? true) { return }
+        lastUpdateCheck = Date()
         run(["check-update", "--app", appPath], quiet: true) { out, _ in
             let u = Runner.parse(out)["update"] ?? "unknown"
-            var v: String? = (u == "none" || u == "unknown") ? nil : u
-            // 되돌린 버전은 저절로 다시 권하지 않아요 (설정에서 직접 확인하면 보여요)
-            if !force, v != nil, v == UserDefaults.standard.string(forKey: "skippedUpdate") { v = nil }
-            self.newVersion = v
+            // 확인하지 못했으면(네트워크, GitHub 제한) 보이던 배너를 그대로 둬요
+            if u != "unknown" {
+                var v: String? = u == "none" ? nil : u
+                // 되돌린 버전과 이번에 ‘나중에’를 누른 버전은 저절로 다시 권하지 않아요 (설정에서 직접 확인하면 보여요)
+                if !force, let x = v, x == UserDefaults.standard.string(forKey: "skippedUpdate") || x == self.dismissedUpdate { v = nil }
+                self.newVersion = v
+                if !force { self.tryAutoUpdate() }
+            }
             if force {
                 if u == "none" { self.showNotice(String(localized: "최신 버전이에요 (v\(self.appVersion)).")) }
                 else if u == "unknown" { self.showNotice(String(localized: "업데이트를 확인하지 못했어요. 잠시 뒤에 다시 해 보세요.")) }
             }
         }
     }
+    // MARK: 런처 자동 업데이트
+    static let autoInstallKey = "autoUpdateInstall"
+    static let updateCheckInterval: TimeInterval = 3 * 3600
+    private var lastUpdateCheck = Date.distantPast
+    private var dismissedUpdate: String?   // 배너에서 ‘나중에’를 누른 버전 (이번 실행 동안 다시 띄우지 않아요)
+    func dismissUpdate() { dismissedUpdate = newVersion; newVersion = nil }
+    private var windowOpenedAt = Date.distantPast
+    /// Installs a new launcher by itself, only right after the window opens (at app start, or when the user opens it
+    /// from the menu bar), so it never restarts under the user's hands, and only while nothing runs: no game, no Game
+    /// Start, no download, no launcher window, no command. Otherwise the banner keeps a one-click Update button.
+    private func tryAutoUpdate() {
+        let d = UserDefaults.standard
+        // 알아서 설치하려던 버전은 한 번만 해요 (실패하면 다음부터는 배너의 업데이트 단추로)
+        guard let v = newVersion, v != d.string(forKey: "autoUpdateTried"), v != d.string(forKey: "skippedUpdate"), windowOpen, windowOpenedAt.timeIntervalSinceNow > -60,
+              d.object(forKey: "autoUpdateCheck") as? Bool ?? true, d.object(forKey: Self.autoInstallKey) as? Bool ?? true,
+              !busy, !gameRunning, !downloading, !launcherShown, playRetry == nil else { return }
+        d.set(v, forKey: "autoUpdateTried")
+        startUpdate()
+    }
+    /// Every 3 hours (poll): look for a new launcher again, so a fix released while the app stays open shows up.
+    private func tryUpdateCheck() {
+        guard lastUpdateCheck.timeIntervalSinceNow < -Self.updateCheckInterval, !busy, !gameRunning else { return }
+        checkUpdate()
+    }
+
     /// 새 런처를 받아 검사하고, 이 런처가 꺼지면 바꿔서 다시 열어요.
     func startUpdate() {
         let pid = String(ProcessInfo.processInfo.processIdentifier)
@@ -119,8 +153,9 @@ final class Runner: ObservableObject {
         }
     }
     /// 지난 업데이트나 되돌리기 결과 (새로 켜진 런처가 읽어요)
-    func readUpdateResult() {
+    func readUpdateResult(then: (() -> Void)? = nil) {
         run(["update-result"], quiet: true) { out, _ in
+            defer { then?() }
             guard let r = Runner.parse(out)["update_result"] else { return }
             let f = r.split(separator: " ", maxSplits: 2).map(String.init)
             switch f.first {
@@ -210,6 +245,7 @@ final class Runner: ObservableObject {
         do { try p.run() } catch {
             log += String(localized: "실행 실패: \(error.localizedDescription)") + "\n"
             if !quiet { busy = false }
+            then?("", false)
         }
     }
 
@@ -220,10 +256,16 @@ final class Runner: ObservableObject {
                 guard !quiet else { continue }
                 let parts = l.dropFirst("progress=".count).split(separator: " ", maxSplits: 1)
                 if let first = parts.first, let n = Double(first) { progress = min(max(n / 100, 0), 1) }
-                if parts.count > 1 { stageDetail = L10n.message(String(parts[1])) }
+                if parts.count > 1 {
+                    let d = L10n.message(String(parts[1]))
+                    // 단계 설명이 바뀔 때마다 로그에도 한 줄 (실시간 로그에서 어디까지 갔는지 보여요)
+                    if d != stageDetail { log += "  · " + d + "\n" }
+                    stageDetail = d
+                }
                 continue
             }
             guard !quiet else { continue }
+            if l.hasPrefix("game_kb=") { verifyTotal = (UInt64(l.dropFirst(8)) ?? 0) * 1024; continue }
             var shown = L10n.message(l)
             if l.hasPrefix("==> ") {
                 stage = L10n.message(String(l.dropFirst(4))); stageDetail = ""; progress = nil
@@ -297,6 +339,11 @@ final class Runner: ObservableObject {
     var maintenanceBlocked: Bool { busy || wineBusy }
     var dlState: String { dl["state"] ?? "" }
     var downloading: Bool { ["downloading", "installing", "stalled"].contains(dlState) }
+    /// 받다 멈춘 받기 (일시정지했거나 실행기를 중간에 껐어요): ‘이어 받기’로 다시 시작해요
+    var dlResumable: Bool { dlState == "stalled" || dlState == "paused" }
+    /// 새 버전 패치를 받는 중이면 그 버전 (Downloading/<지금>_<새 버전>)
+    var dlTarget: String { dl["target"] ?? "" }
+    func resumeDownload() { warmBlocked = false; run(["download-resume"]) { _, _ in self.poll() } }
     var canPlay: Bool { loaded && wineReady && !game.isEmpty && !gameRunning && !downloading && !busy }
     var playedToday: Int { Int(status["playtime_today"] ?? "") ?? 0 }
     var playedTotal: Int { Int(status["playtime_total"] ?? "") ?? 0 }
@@ -316,11 +363,13 @@ final class Runner: ObservableObject {
         let before = dlState
         run(["download-status"], quiet: true) { out, _ in
             self.dl = Runner.parse(out)
+            self.logDownload()
             if self.dlState == "done" && (before != "done" || self.game.isEmpty) && !before.isEmpty {
                 self.run(["find-exes"], quiet: true) { _, _ in self.refresh() }
             }
             self.tryWarm()
             self.tryPatchCheck()
+            self.tryUpdateCheck()
         }
         if tick % 2 == 0 && !busy { run(["status"], quiet: true) { out, _ in self.applyStatus(Runner.parse(out)) } }
     }
@@ -376,12 +425,12 @@ final class Runner: ObservableObject {
     private func tryWarm() {
         // Only with the game fully there ("done"): a half-finished download left behind would keep the launcher busy
         // and Game Start greyed out.
-        guard windowOpen, !warmBlocked, canPlay, !launcherRunning, dlState == "done", settings["launcher_warm"] != "0",
+        guard windowOpen, !warmBlocked, playRetry == nil, canPlay, !launcherRunning, dlState == "done", settings["launcher_warm"] != "0",
               !(runtimeUpdate && !runtimeUpdateTried), warmTried.timeIntervalSinceNow < -60 else { return }
         warmTried = Date()
         run(["launcher-warm", String(ProcessInfo.processInfo.processIdentifier)], quiet: true) { _, _ in self.poll() }
     }
-    func windowOpened() { windowOpen = true; warmBlocked = false; tryWarm() }
+    func windowOpened() { windowOpen = true; windowOpenedAt = Date(); warmBlocked = false; tryWarm(); tryAutoUpdate() }
     private var windowClosedAt: Date?   // 창을 닫은 때 (메뉴 막대에만 있는 동안의 패치 확인에 써요)
 
     // MARK: 게임 패치 자동 확인
@@ -435,12 +484,199 @@ final class Runner: ObservableObject {
     /// 숨긴 공식 실행기가 게임을 켜요 (게임이 실행기의 일회용 실행 확인 값을 요구해서). silverctl이 게임 창이 뜰 때까지
     /// 단계를 보내서 카드에 진행이 보여요. 실행기가 게임 대신 업데이트를 받기 시작하면 알려요.
     func play() {
-        warmBlocked = false
-        run(["play"]) { out, _ in
-            if Runner.parse(out)["play_result"] == "download" {
-                self.showNotice(String(localized: "업데이트를 받는 중이에요. 다 받으면 게임시작을 다시 눌러 주세요."))
+        cancelPlayRetry()
+        playAttempt(0)
+    }
+
+    // MARK: 실시간 로그 (받기와 게임시작이 어디까지 갔는지)
+    /// 시각을 붙여 로그에 한 줄 더해요
+    func logLine(_ text: String) {
+        log += "[" + Date().formatted(date: .omitted, time: .standard) + "] " + text + "\n"
+    }
+    /// 받기 카드와 로그에 쓰는 한 줄 (받은 크기, 속도, 조각)
+    var downloadDetail: String {
+        let gb = dl["gb"] ?? "0", rate = dl["rate_mb"] ?? "0", parts = dl["parts"] ?? "0"
+        switch dlState {
+        case "stalled", "paused": return String(localized: "\(gb)GB에서 멈춰 있어요. 이어 받기를 누르면 공식 실행기에서 계속 받아요.")
+        case "installing": return String(localized: "받은 \(parts)개 조각을 게임 폴더로 옮기고 있어요 · 남은 조각 \(gb)GB")
+        default:
+            // 전체 크기는 공식 실행기만 알아요 (암호화된 목록). 받은 양과 다 받은 1GB 조각 수를 보여요
+            if !dlTarget.isEmpty { return String(localized: "새 버전 \(dlTarget) · \(gb)GB 받음 (1GB 조각 \(parts)개 완료) · \(rate)MB/s") }
+            return String(localized: "\(gb)GB 받음 · \(rate)MB/s · 조각 \(parts)개 · 공식 실행기가 뒤에서 받아요")
+        }
+    }
+    private var dlLogged = (state: "", at: Date.distantPast)
+    /// Download progress goes into the log as well: on every state change, and every 30 s while it downloads.
+    private func logDownload() {
+        let st = dlState
+        guard ["downloading", "installing", "stalled", "paused", "done"].contains(st), !(st == "done" && dlLogged.state.isEmpty) else {
+            dlLogged.state = st; return
+        }
+        // 상태가 바뀔 때마다, 받는 중에는 30초마다 한 줄
+        guard st != dlLogged.state || (st == "downloading" && dlLogged.at.timeIntervalSinceNow < -30) else { return }
+        logLine(st == "done" ? String(localized: "게임을 다 받았어요") : downloadDetail)
+        dlLogged = (st, Date())
+    }
+
+    /// Watching the game after Game Start: some Macs report the bar reaching 100 % with no game on screen. The first
+    /// start can spend minutes building shaders (memory slowly grows), or the window can open on another Space. Every 5 s
+    /// (pgrep and the window list run off the main thread) it notes where the game window is; every 15 s it logs that with
+    /// the game's memory and CPU. Without a window on screen after 60 s it explains what may be going on, once. It ends
+    /// 60 s after the window is on screen, when the game quits, or after 10 minutes.
+    @Published var gameWatch = false
+    private var gameWatchTimer: Timer?
+    private var gameWatchGen = 0   // 끝난 감시의 늦은 결과는 버려요
+    private var gameWatchBusy = false
+    private var gameWatchStart = Date(), gameWatchLine = Date(), gameWatchSeen: Date?, gameWatchHinted = false
+    private let gameWatchQueue = DispatchQueue(label: "silver.gamewatch")
+    private func startGameWatch() {
+        stopGameWatch()
+        gameWatch = true
+        gameWatchStart = Date(); gameWatchLine = Date(); gameWatchSeen = nil; gameWatchHinted = false
+        let gen = gameWatchGen, usage = GameUsage()
+        gameWatchTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                let r = Runner.shared
+                guard !r.gameWatchBusy else { return }
+                r.gameWatchBusy = true
+                r.gameWatchQueue.async {
+                    let pids = Screenshot.gamePIDs()
+                    let place = Screenshot.gameWindowPlace(pids)
+                    let use = usage.sample(pids)   // 5초마다 재서 CPU는 지난 5초 몫이에요
+                    DispatchQueue.main.async {
+                        MainActor.assumeIsolated {
+                            Runner.shared.gameWatchBusy = false
+                            Runner.shared.gameWatchTick(gen: gen, running: !pids.isEmpty, place: place, use: use)
+                        }
+                    }
+                }
             }
         }
+    }
+    private func gameWatchTick(gen: Int, running: Bool, place: (onScreen: Bool, elsewhere: Bool), use: (memory: Int64, cpu: Int)) {
+        guard gen == gameWatchGen else { return }
+        let secs = Int(-gameWatchStart.timeIntervalSinceNow)
+        guard running else {
+            logLine(String(localized: "게임이 꺼졌어요 (\(String(secs))초)")); stopGameWatch(); return
+        }
+        if place.onScreen && gameWatchSeen == nil {
+            gameWatchSeen = Date()
+            logLine(String(localized: "게임 창이 화면에 떴어요 (\(String(secs))초)"))
+        }
+        if gameWatchLine.timeIntervalSinceNow < -14 {   // 첫 줄은 15초 뒤 (그때까지 CPU를 재 둬요)
+            gameWatchLine = Date()
+            let mem = Fmt.bytes(use.memory), cpu = String(use.cpu) + "%"
+            logLine(place.onScreen
+                ? String(localized: "게임 창이 화면에 있어요 · 메모리 \(mem) · CPU \(cpu)")
+                : place.elsewhere
+                ? String(localized: "게임 창이 다른 데스크톱이나 전체 화면에 있거나 Dock에 내려가 있어요 · 메모리 \(mem) · CPU \(cpu)")
+                : String(localized: "게임은 켜져 있고 창을 준비하는 중이에요 · 메모리 \(mem) · CPU \(cpu)"))
+        }
+        if secs >= 60 && !place.onScreen && !gameWatchHinted {
+            gameWatchHinted = true
+            logLine(place.elsewhere
+                ? String(localized: "Mission Control(F3)이나 Dock의 게임 아이콘으로 게임 창을 찾을 수 있어요.")
+                : String(localized: "처음 켤 때는 그래픽 셰이더를 만드느라 몇 분 걸릴 수 있어요. 메모리나 CPU가 움직이고 있으면 조금 더 기다려 주세요."))
+        }
+        if secs >= 600 || (gameWatchSeen.map { $0.timeIntervalSinceNow < -60 } ?? false) { stopGameWatch() }
+    }
+    func stopGameWatch() {
+        gameWatchTimer?.invalidate(); gameWatchTimer = nil
+        gameWatchGen += 1; gameWatchBusy = false; gameWatch = false
+    }
+
+    // MARK: 공식 실행기 검증 진행 (게임시작 중)
+    /// While Game Start waits for the game, the official launcher may first verify the game files ("검증 중" on its own
+    /// button, which we can't read: its window is hidden and draws its own text). Every 2 s it samples how much the
+    /// official launcher has read from disk; reading faster than 50 MB/s with no game yet counts as verifying, and the
+    /// amount read since Game Start against the game folder size (silverctl game_kb) gives a rough percentage.
+    @Published var verifyPercent: Int?   // 검증 중이면 어림한 %, 아니면 nil
+    private var verifyTotal: UInt64 = 0
+    private var verifyTimer: Timer?
+    private var verifyGen = 0
+    private func startVerifyWatch() {
+        stopVerifyWatch()
+        let gen = verifyGen, queue = gameWatchQueue   // 첫 표본은 기준만 잡아요 (verifySample)
+        verifyTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
+            queue.async {
+                let read = LauncherIO.bytesRead()
+                DispatchQueue.main.async { MainActor.assumeIsolated { Runner.shared.verifySample(gen: gen, read: read) } }
+            }
+        }
+    }
+    private var verifyBase: UInt64?, verifyLast: UInt64 = 0
+    private func verifySample(gen: Int, read: UInt64) {
+        guard gen == verifyGen else { return }
+        guard let base = verifyBase else { verifyBase = read; verifyLast = read; return }
+        let rate = read >= verifyLast ? (read - verifyLast) / 2 : 0   // 바이트/초
+        verifyLast = read
+        if gameRunning { stopVerifyWatch(); return }
+        if rate > 50_000_000 {
+            let pct = verifyTotal > 0 ? min(99, Int((read - min(read, base)) * 100 / verifyTotal)) : 0
+            if verifyPercent == nil { logLine(String(localized: "공식 실행기가 게임 파일을 검증하는 중이에요")) }
+            verifyPercent = pct
+        } else if verifyPercent != nil && rate < 5_000_000 {
+            verifyPercent = nil
+            logLine(String(localized: "공식 실행기가 검증을 마쳤어요. 게임 시작을 누르는 중이에요"))
+        }
+    }
+    private func stopVerifyWatch() {
+        verifyTimer?.invalidate(); verifyTimer = nil
+        verifyGen += 1; verifyBase = nil; verifyPercent = nil
+    }
+
+    // MARK: 게임시작 자동 재시도
+    static let playRetryKey = "autoPlayRetry"
+    static let playRetryDelays = [5, 10, 20]   // 1, 2, 3번째 다시 시도 전에 기다리는 초
+    /// 다음 다시 시도까지 남은 초와 몇 번째인지 (기다리는 중일 때만)
+    @Published var playRetry: (left: Int, attempt: Int)?
+    private var playRetryTimer: Timer?
+
+    /// When Game Start fails because the official launcher's window or the game didn't come up (busy servers, a slow
+    /// first start), it tries again by itself after 5, 10 and 20 s. It doesn't retry when the launcher is downloading
+    /// an update, when the user opened the launcher window, or when the setting is off. It only presses Game Start
+    /// again: a queue inside the game is the game's.
+    private func playAttempt(_ n: Int) {
+        warmBlocked = false
+        verifyTotal = 0
+        startVerifyWatch()
+        run(["play"]) { out, ok in
+            self.stopVerifyWatch()
+            let res = Runner.parse(out)["play_result"] ?? ""
+            if ok && (res == "ok" || res == "nogamewin") { self.startGameWatch() }
+            if res == "download" {
+                self.showNotice(String(localized: "업데이트를 받는 중이에요. 다 받으면 게임시작을 다시 눌러 주세요."))
+                return
+            }
+            guard !ok, ["gameexit", "nowindow", "nogame", "none"].contains(res), n < Self.playRetryDelays.count,
+                  UserDefaults.standard.object(forKey: Self.playRetryKey) as? Bool ?? true,
+                  !self.gameRunning, !self.launcherShown else { return }
+            self.playRetry = (Self.playRetryDelays[n], n + 1)
+            let countdown = {
+                guard self.playRetry != nil else { return }   // 그사이 ‘그만’
+                self.playRetryTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+                    MainActor.assumeIsolated { Runner.shared.playRetryTick() }
+                }
+            }
+            // 실행기 창이 뜨지 않았으면 멈춘 실행기일 수 있어서, 다 끈 뒤에 세기 시작해요 (그동안 미리 켜기도 쉬어요)
+            if res == "nowindow" { self.run(["launcher-quit"], quiet: true) { _, _ in countdown() } } else { countdown() }
+        }
+    }
+    private func playRetryTick() {
+        guard let p = playRetry else { cancelPlayRetry(); return }
+        // 그동안 게임이 켜졌거나, 다른 일을 시작했거나, 실행기 창을 열었으면 그만둬요
+        if gameRunning || busy || launcherShown || downloading { cancelPlayRetry(); return }
+        if p.left > 1 { playRetry = (p.left - 1, p.attempt); return }
+        retryPlayNow()
+    }
+    func retryPlayNow() {
+        guard let p = playRetry else { return }
+        cancelPlayRetry()
+        playAttempt(p.attempt)
+    }
+    func cancelPlayRetry() {
+        playRetryTimer?.invalidate(); playRetryTimer = nil
+        playRetry = nil
     }
 
     private func gameStarted() { bringGameForward(tries: 45) }
@@ -553,6 +789,14 @@ final class Runner: ObservableObject {
     func loadStorage() {
         run(["home-info"], quiet: true) { out, _ in self.homeInfo = Runner.parse(out) }
         loadCleanItems()
+    }
+    /// 한 번에 점검: Wine, 게임 파일, 남은 공간, 공식 실행기 상태를 읽기만 해요
+    func diagnose() {
+        diagnosing = true
+        run(["diagnose"], quiet: true) { out, _ in
+            self.diagnosis = out.split(separator: "\n").compactMap { DiagItem(line: String($0)) }
+            self.diagnosing = false
+        }
     }
     /// 정리 항목 크기만 다시 읽어요 (데이터 폴더 전체 크기는 무거워서 따로)
     func loadCleanItems() {
@@ -1023,6 +1267,7 @@ struct ContentView: View {
     @State var settingsTab = 0      // 설정 창을 열 때 처음 보여 줄 칸
     @State var serverOpened = Date() >= ServerOpen.date
     @AppStorage(ServerOpen.alertKey) var serverAlert = false
+    @AppStorage("liveLog") var liveLog = true   // 받기·게임시작·준비 중에 메인 화면에 실시간 로그
     @AppStorage("countdownExact") var countdownExact = false   // 남은 시간을 시·분·초로 (글자를 눌러 바꿔요)
     @State var askExe = false
     @StateObject var official = OfficialArt()
@@ -1038,7 +1283,7 @@ struct ContentView: View {
     static let artTop: CGFloat = 8
     static let barHeight: CGFloat = 124   // 아래 막대 (빈 줄 없이 낮게; 그만큼 그림 아래쪽 빈 부분이 잘려요)
 
-    enum Primary { case loading, missing, busy, setup, install, download, downloading, play, running }
+    enum Primary { case loading, missing, busy, setup, install, download, downloading, resume, play, running }
     var primary: Primary {
         if !r.loaded { return .loading }
         if r.homeMissing { return .missing }
@@ -1046,6 +1291,7 @@ struct ContentView: View {
         if !r.wineReady { return .setup }
         if !r.hasGame { return .install }
         if r.gameRunning { return .running }
+        if r.dlResumable { return .resume }
         if r.downloading { return .downloading }
         if r.game.isEmpty { return .download }
         return .play
@@ -1225,15 +1471,28 @@ struct ContentView: View {
                     }
                 }
             }
+            if liveLog && liveLogActive {
+                LiveLogPanel(r: r, showAll: { showLog = true }, hide: { liveLog = false })
+            }
+            if let p = r.playRetry {
+                banner {
+                    Image(systemName: "arrow.clockwise.circle.fill")
+                    Text("게임이 켜지지 않아서 \(String(p.left))초 뒤에 다시 시도해요 (\(String(p.attempt))/\(String(Runner.playRetryDelays.count)))")
+                        .font(.system(size: 12, weight: .medium)).monospacedDigit()
+                    Button("지금 다시") { r.retryPlayNow() }
+                    Button("그만") { r.cancelPlayRetry() }.buttonStyle(.link).tint(.white.opacity(0.8))
+                }
+            }
             if let v = r.newVersion {
                 banner {
                     Image(systemName: "arrow.down.circle.fill")
                     Text("새 런처 v\(v)이 있어요 (지금 v\(r.appVersion))").font(.system(size: 12, weight: .medium))
+                    Button("업데이트") { r.startUpdate() }.disabled(r.maintenanceBlocked || r.gameRunning)
                     Button("변경 사항 보기") { r.showUpdate = true }
-                    Button("나중에") { r.newVersion = nil }.buttonStyle(.link).tint(.white.opacity(0.8))
+                    Button("나중에") { r.dismissUpdate() }.buttonStyle(.link).tint(.white.opacity(0.8))
                 }
             }
-            if let e = r.lastError, !r.busy {
+            if let e = r.lastError, !r.busy, r.playRetry == nil {
                 // 무슨 일인지(오류 문장) + 할 일 하나(해결 단추) + 문제 보고
                 HStack(spacing: 10) {
                     Label(e, systemImage: "exclamationmark.triangle.fill")
@@ -1363,26 +1622,35 @@ struct ContentView: View {
     /// 왼쪽 카드: 평소에는 준비 상태 네 줄, 작업 중에는 단계와 진행 막대
     var statusCard: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if !r.busy && r.downloading {
-                Text(verbatim: downloadTitle).font(.system(size: 13, weight: .bold)).lineLimit(1)
+            if !r.busy && (r.downloading || r.dlResumable) {
+                HStack { Text(verbatim: downloadTitle).font(.system(size: 13, weight: .bold)).lineLimit(1); Spacer(); showLogLink }
                 ProgressView().progressViewStyle(.linear).tint(.white)
                 Text(verbatim: downloadDetail)
                     .font(.system(size: 11)).foregroundStyle(.white.opacity(0.65)).lineLimit(2)
                 Spacer(minLength: 0)
             } else if r.busy {
-                Text(verbatim: r.stage.isEmpty ? String(localized: "작업 중") : r.stage).font(.system(size: 13, weight: .bold)).lineLimit(1)
+                HStack {
+                    Text(verbatim: r.stage.isEmpty ? String(localized: "작업 중") : r.stage).font(.system(size: 13, weight: .bold)).lineLimit(1)
+                    Spacer(); showLogLink
+                }
                 Group {
                     if let p = r.progress { ProgressView(value: p) } else { ProgressView() }
                 }
                 .progressViewStyle(.linear).tint(.white)
-                Text(verbatim: r.stageDetail.isEmpty ? String(localized: "자세한 진행은 ‘기록’에서 볼 수 있어요") : r.stageDetail)
+                Text(verbatim: r.verifyPercent.map { String(localized: "공식 실행기가 게임 파일을 검증하는 중 · 약 \(String($0))%") }
+                     ?? (r.stageDetail.isEmpty ? String(localized: "자세한 진행은 ‘기록’에서 볼 수 있어요") : r.stageDetail))
                     .font(.system(size: 11)).foregroundStyle(.white.opacity(0.65)).lineLimit(2)
                 Spacer(minLength: 0)
             } else if r.game.isEmpty {
                 firstRunSteps
             } else {
                 // 메인 화면에는 쉬운 말만: 자세한 이름(Wine 판, D3DMetal 판, 게임 경로)은 마우스를 올리면 보여요
-                Text("준비 상태").font(.system(size: 14, weight: .bold)).padding(.bottom, 1)
+                HStack {
+                    Text("준비 상태").font(.system(size: 14, weight: .bold))
+                    Spacer()
+                    showLogLink   // 게임을 켠 뒤 창을 지켜보는 동안에도 숨긴 로그를 다시 열 수 있게
+                }
+                .padding(.bottom, 1)
                 row(r.wineReady ? .ready : .next, "실행 환경", r.wineReady ? String(localized: "준비됨") : String(localized: "준비 전"),
                     help: r.status["runtime"])
                 row(r.gptkOK ? .ready : .warn, "그래픽", r.gptkOK ? String(localized: "준비됨") : String(localized: "기본 모드 · 설정 > 그래픽"),
@@ -1397,21 +1665,22 @@ struct ContentView: View {
         .background(.black.opacity(0.3), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.06)))
     }
+    /// 실시간 로그를 숨겨 두었으면 다시 켜는 작은 단추
+    /// 받기, 준비, 게임시작, 게임 창 지켜보기 가운데 하나가 돌고 있어요 (실시간 로그를 보여 줄 때)
+    var liveLogActive: Bool { r.busy || r.downloading || r.gameWatch }
+    @ViewBuilder var showLogLink: some View {
+        if !liveLog && liveLogActive {
+            Button("로그 보기") { liveLog = true }.buttonStyle(.link).tint(.white.opacity(0.8)).font(.system(size: 11))
+        }
+    }
     var downloadTitle: String {
         switch r.dlState {
         case "installing": String(localized: "게임 파일을 푸는 중")
-        case "stalled": String(localized: "받기가 멈췄어요")
-        default: String(localized: "게임 받는 중")
+        case "stalled", "paused": String(localized: "받기가 멈췄어요")
+        default: r.dlTarget.isEmpty ? String(localized: "게임 받는 중") : String(localized: "새 버전 받는 중")
         }
     }
-    var downloadDetail: String {
-        let gb = r.dl["gb"] ?? "0", rate = r.dl["rate_mb"] ?? "0", parts = r.dl["parts"] ?? "0"
-        switch r.dlState {
-        case "stalled": return String(localized: "\(gb)GB에서 2분 넘게 그대로예요. ‘실행기 보기’로 공식 실행기를 확인해 주세요.")
-        case "installing": return String(localized: "받은 \(parts)개 조각을 게임 폴더로 옮기고 있어요 · 남은 조각 \(gb)GB")
-        default: return String(localized: "\(gb)GB 받음 · \(rate)MB/s · 조각 \(parts)개 · 공식 실행기가 뒤에서 받아요")
-        }
-    }
+    var downloadDetail: String { r.downloadDetail }
     func row(_ s: LampState, _ t: LocalizedStringKey, _ d: String, help: String? = nil) -> some View {
         HStack(spacing: 8) {
             Circle().fill(s.color.opacity(s == .later ? 0.4 : 1)).frame(width: 7, height: 7)
@@ -1461,7 +1730,7 @@ struct ContentView: View {
             ? String(localized: "공식 사이트에서 설치 파일을 받아 공식 실행기를 설치하고, 이어서 게임(약 42GB)을 받아요")
             : String(localized: "받아 둔 실버 팰리스 설치 파일(.exe)") + ": " + short(r.installer)
         case .download: return String(localized: "공식 실행기가 창 없이 뒤에서 받아요 (약 42GB). 진행은 여기에 보여요.")
-        case .downloading: return downloadDetail
+        case .downloading, .resume: return downloadDetail
         case .play, .running:
             return r.game.isEmpty
                 ? String(localized: "공식 실행기에서 게임을 받아요 · 런처 v\(r.appVersion)")
@@ -1473,22 +1742,24 @@ struct ContentView: View {
         switch primary {
         case .loading: String(localized: "확인 중…")
         case .missing: String(localized: "디스크 없음")
-        case .busy: r.progress.map { String(localized: "작업 중 \(Int($0 * 100))%") } ?? String(localized: "작업 중…")
+        case .busy: r.verifyPercent.map { String(localized: "검증 중 \(String($0))%") }
+            ?? r.progress.map { String(localized: "작업 중 \(Int($0 * 100))%") } ?? String(localized: "작업 중…")
         case .setup: String(localized: "준비 시작")
         case .install: r.installer.isEmpty ? String(localized: "다운로드") : String(localized: "게임 설치")
         case .download: String(localized: "게임 받기")
-        case .downloading: r.dlState == "installing" ? String(localized: "설치 중…")
-            : (r.dlState == "stalled" ? String(localized: "받기 멈춤") : String(localized: "받는 중 \(r.dl["gb"] ?? "0")GB"))
+        case .downloading: r.dlState == "installing" ? String(localized: "설치 중…") : String(localized: "받는 중 \(r.dl["gb"] ?? "0")GB")
+        case .resume: String(localized: "이어 받기")
         case .play: String(localized: "게임시작")
         case .running: String(localized: "게임 실행 중")
         }
     }
-    var primaryEnabled: Bool { [.setup, .install, .download, .play].contains(primary) }
+    var primaryEnabled: Bool { [.setup, .install, .download, .resume, .play].contains(primary) }
     func primaryAction() {
         switch primary {
         case .setup: r.run(["setup"])
         case .install: r.getGame { askExe = true }
         case .download: r.gameUpdate()
+        case .resume: r.resumeDownload()
         case .play: r.play()
         default: break
         }
@@ -1551,6 +1822,37 @@ struct BigButton: View {
 }
 
 // MARK: - 기록 창
+
+/// Main window, above the bottom bar: the last lines of the log while something runs (download, Game Start, setup), so
+/// it is clear where it stops. Hidden with ×, back with ‘로그 보기’ on the left card; ‘전체 보기’ opens the whole log.
+struct LiveLogPanel: View {
+    @ObservedObject var r: Runner
+    let showAll: () -> Void
+    let hide: () -> Void
+    var lines: [String] {
+        r.log.suffix(4000).split(separator: "\n").suffix(6).map(String.init)
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 12) {
+                Label("실시간 로그", systemImage: "text.alignleft").font(.system(size: 11, weight: .semibold))
+                Spacer()
+                Button("전체 보기", action: showAll).buttonStyle(.link).tint(.white.opacity(0.85)).font(.system(size: 11))
+                Button(action: hide) { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)) }
+                    .buttonStyle(.plain).foregroundStyle(.white.opacity(0.7)).help("숨기기")
+            }
+            .padding(.bottom, 2)
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
+                Text(verbatim: l).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(.white.opacity(0.82))
+                    .lineLimit(1).truncationMode(.tail)
+            }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 7)
+        .frame(maxWidth: 600, alignment: .leading)
+        .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
+        .padding(.horizontal, 16).padding(.bottom, 8)
+    }
+}
 
 struct LogSheet: View {
     @ObservedObject var r: Runner
@@ -1863,6 +2165,8 @@ struct SettingsPanel: View {
     @AppStorage("menuBarIcon") var menuBarIcon = true
     @AppStorage("hotkeys") var hotkeys = true
     @AppStorage("autoUpdateCheck") var autoUpdateCheck = true
+    @AppStorage("autoUpdateInstall") var autoUpdateInstall = true   // Runner.autoInstallKey
+    @AppStorage("autoPlayRetry") var autoPlayRetry = true   // Runner.playRetryKey
     @AppStorage("discordPresence") var discordPresence = true   // DiscordPresence.enabledKey
     @AppStorage("autoPatchCheck") var autoPatchCheck = true   // Runner.patchCheckKey
     @AppStorage("gameLanguageFollows") var gameLanguageFollows = true   // AppLanguage.followGameKey
@@ -1893,6 +2197,8 @@ struct SettingsPanel: View {
                 Toggle("런처를 열면 공식 실행기 미리 켜 두기", isOn: r.toggle("launcher_warm"))
                 Toggle("게임 창이 뜨면 공식 실행기 끄기", isOn: r.toggle("launcher_close"))
                 Toggle("게임 패치 자동 확인", isOn: $autoPatchCheck)
+                Toggle("게임시작이 안 되면 다시 시도", isOn: $autoPlayRetry)
+                    .onChange(of: autoPlayRetry) { _, on in if !on { r.cancelPlayRetry() } }
             } header: {
                 Text("게임할 때")
             } footer: {
@@ -1901,6 +2207,7 @@ struct SettingsPanel: View {
                     Text("미리 켜 두면 게임시작이 빨라져요. 공식 실행기는 창 없이 켜져 업데이트를 확인한 뒤 멈춰 있어서 CPU를 쓰지 않고, 런처를 닫으면 같이 꺼져요.")
                     Text("공식 실행기를 끄지 않으면 게임하는 동안 CPU 코어 하나를 계속 써요.")
                     Text("패치 자동 확인: 런처 창을 닫고 메뉴 막대에만 있을 때 6시간마다, 전원이 연결되어 있으면 공식 실행기를 창 없이 잠깐 켜서 패치가 있으면 받아요.")
+                    Text("다시 시도: 공식 실행기나 게임이 뜨지 않으면 5초, 10초, 20초 뒤에 세 번까지 게임시작을 다시 눌러요. 서버 접속 대기는 게임 안에서 해요.")
                 }
                 .font(.caption).foregroundStyle(.secondary)
             }
@@ -1938,7 +2245,8 @@ struct SettingsPanel: View {
             }
             Section {
                 LabeledContent("지금 버전") { Text(verbatim: "v\(r.appVersion)").foregroundStyle(.secondary) }
-                Toggle("켤 때 새 버전 확인", isOn: $autoUpdateCheck)
+                Toggle("새 버전 자동 확인", isOn: $autoUpdateCheck)
+                Toggle("새 버전을 알아서 설치", isOn: $autoUpdateInstall).disabled(!autoUpdateCheck)
                 HStack {
                     Button("지금 확인") { r.checkUpdate(force: true) }.disabled(r.busy)
                     if let v = r.newVersion {
@@ -1958,8 +2266,11 @@ struct SettingsPanel: View {
             } header: {
                 Text("런처 업데이트")
             } footer: {
-                Text("GitHub 릴리스에서 새 런처를 받아 체크섬과 서명을 확인한 뒤 바꾸고 다시 열어요. 바꾸기 전 버전은 하나 남겨 둬서 문제가 생기면 되돌릴 수 있어요. 게임 업데이트는 공식 실행기가 해요.")
-                    .font(.caption).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("GitHub 릴리스에서 새 런처를 받아 체크섬과 서명을 확인한 뒤 바꾸고 다시 열어요. 바꾸기 전 버전은 하나 남겨 둬서 문제가 생기면 되돌릴 수 있어요. 게임 업데이트는 공식 실행기가 해요.")
+                    Text("켤 때와 3시간마다 확인해요. 알아서 설치하면 런처 창을 열 때 바로 바꿔요. 게임 중이거나 다른 일을 하는 중이면 기다려요.")
+                }
+                .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -1990,6 +2301,7 @@ struct SettingsPanel: View {
                 Text("게임 창이 맨 앞에 있는데 30초 넘게 아무 반응이 없으면 멈춘 것으로 봐요. 자동 종료를 켜면 1분 더 기다린 뒤에 꺼요. 문제 보고는 개인 정보를 가린 영어 보고서로 GitHub 이슈를 열어요. 런처 고치기는 남은 Wine 프로세스를 끄고 Wine, Windows 환경 설정, 그래픽 파일을 다시 맞춰요 (게임 파일은 건드리지 않아요).")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            DiagnosisSection(r: r)
             Section {
                 Toggle("tpshell 호환 처리 (실버 와인)", isOn: r.toggle("tpshell")).disabled(!r.aceBuiltin)
                 Text("켜면 텐센트 보호 셸이 찾는 ntdll 함수 두 개 대신 쓸 함수를 넘겨줘요. ACE가 이를 변조로 보면 계정이 정지될 수 있어요.")

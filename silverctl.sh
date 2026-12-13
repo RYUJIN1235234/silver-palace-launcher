@@ -23,11 +23,12 @@
 #   ./silverctl.sh playtime              플레이 시간 (모두, 오늘, 최근 7일)
 #   ./silverctl.sh report [--app <앱>]   문제 보고서(영어, 개인 정보 가림)를 logs/report-*.txt로 만들어요
 #   ./silverctl.sh cleanup [--apply logs,runtime,temp,crashes,update]   지워도 되는 파일 보기 / 지우기
+#   ./silverctl.sh diagnose              한 번에 점검: Wine, 게임 파일, 남은 공간, 공식 실행기 상태 (check=항목|ok/warn/fail|값)
 #   ./silverctl.sh logs-prune            로그와 보고서 자동 삭제 (log_keep_days일, log_max_gb GB 넘으면 오래된 것부터)
 #   ./silverctl.sh uninstall --keep-game|--all   런처 데이터 지우기 (게임은 두거나 함께)
 #   ./silverctl.sh home-info | move-home <폴더>|--internal   데이터 폴더(게임 포함)를 다른 디스크로 옮기거나 되돌려요
 #   ./silverctl.sh game-update [--show] [--force]  공식 실행기를 창 없이 띄워 게임을 받거나 패치해요 (끝나면 실행기를 꺼요)
-#   ./silverctl.sh download-status | launcher-window <show|hide|list> | launcher-quit [--warm]
+#   ./silverctl.sh download-status | download-resume | launcher-window <show|hide|list> | launcher-quit [--warm]
 #   ./silverctl.sh preset <quiet|balanced|performance>   게임 그래픽 프리셋 (프레임 제한과 품질 단계만, 게임이 꺼져 있을 때)
 #   ./silverctl.sh config-backup [이름] | config-backups | config-restore <id>   게임 설정 파일 백업과 되돌리기
 #   ./silverctl.sh repair                고치기: 남은 Wine 프로세스를 끄고, Wine·Windows 환경 설정·그래픽 파일을 다시 맞춰요
@@ -210,10 +211,11 @@ reg_add() { w reg add "$@" /f >/dev/null 2>&1 || die "레지스트리 설정 실
 need_wine()   { [ -x "$WINE_DIR/bin/wine" ] || die "Wine이 없어요. 먼저 ./silverctl.sh setup"; }
 need_prefix() { need_wine; [ -d "$DRIVE_C" ] || die "Windows 환경이 없어요. 먼저 ./silverctl.sh setup"; }
 
+rosetta_ok() { /usr/bin/pgrep -q oahd || /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null; }
 check_mac() {
   [ "$(uname -m)" = arm64 ] || die "Apple Silicon 맥(M1 이상)에서만 돼요."
   [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ] || die "macOS 14 Sonoma 이상이 필요해요."
-  if ! /usr/bin/pgrep -q oahd && ! arch -x86_64 /usr/bin/true 2>/dev/null; then
+  if ! rosetta_ok; then
     die "Rosetta 2가 없어요. 터미널에서: softwareupdate --install-rosetta --agree-to-license"
   fi
 }
@@ -666,6 +668,8 @@ cmd_play_official() {
     game_update_start 0 >/dev/null
   fi
   watch_start
+  # 공식 실행기가 게임 시작 전에 파일을 검증하면 앱이 그 진행을 어림해요 (실행기가 읽은 양 ÷ 게임 폴더 크기)
+  echo "game_kb=$(du -sk "$(game_dir)" 2>/dev/null | awk '{print $1 + 0}')"
   e="$(spwin_exe)"
   while IFS= read -r line; do
     line="${line%$'\r'}"; echo "$line" >> "$log"
@@ -678,8 +682,8 @@ cmd_play_official() {
       event=gamewin*) tgw="$ms"; progress 100 "게임 창까지 %s초 걸렸어요" "$(secs_since "$tgw" "$t0")" ;;
       result=*) res="${line#result=}" ;;
     esac
-  # 게임시작 중에 ‘실행기 보기’를 누르면 spwin이 그동안 숨기지도 누르지도 않게 표시 파일 경로를 넘겨요
-  done < <(SPWIN_SHOW_FLAG="$(winpath "$SHOW_FLAG")" w "$e" /start "${START_AT[@]}" "${DIALOG_OK_AT[@]}" 180 "$(winpath "$(game_dir)/Downloading")" 2>/dev/null)
+  # 게임시작 중에 ‘실행기 보기’를 누르면 spwin이 그동안 숨기지 않게 표시 파일 경로를 넘겨요 (게임 시작은 느린 간격으로 계속 눌러요)
+  done < <(SPWIN_SHOW_FLAG="$(winpath "$SHOW_FLAG")" w "$e" /start "${START_AT[@]}" "${DIALOG_OK_AT[@]}" 300 "$(winpath "$(game_dir)/Downloading")" 2>/dev/null)
   # 실행기가 받다 만 업데이트를 이어 받느라 게임을 켜지 않았으면 받는 중이라고 알려요
   case "$res" in nogame|nowindow) if launcher_downloading; then res=download; fi ;; esac
   echo "play_result=${res:-none}"
@@ -822,7 +826,10 @@ cmd_download_status() {
       state=downloading; changed=$now
       [ "$now" -gt "$last" ] && rate=$(( (bytes - lastb) / (now - last) / 1048576 ))
     elif [ "$last" -gt 0 ] && [ "$bytes" -lt "$lastb" ]; then state=installing; changed=$now
-    elif [ $(( now - ${changed:-0} )) -gt 120 ]; then
+    elif [ "$last" -eq 0 ]; then state=downloading   # 첫 표본: 아직 비교할 게 없어요
+    # 그대로인 채로 실행기가 꺼져 있으면 30초, 떠 있으면 90초(푸는 중이나 잠깐 쉬는 틈일 수 있어요) 넘으면 멈춘 거예요
+    elif ! launcher_up && [ $(( now - ${changed:-0} )) -gt 30 ]; then state=paused
+    elif [ $(( now - ${changed:-0} )) -gt 90 ]; then
       if launcher_up; then state=stalled; else state=paused; fi
     else state=downloading; fi
     [ "${changed:-0}" -gt 0 ] || changed=$now
@@ -839,8 +846,42 @@ cmd_download_status() {
   echo "launcher=$(launcher_up && echo running || echo off)"
   echo "window=$([ -f "$SHOW_FLAG" ] && echo shown || echo hidden)"
   echo "game_dir=$dir"
+  # 새 버전 패치(사전 다운로드 포함)는 Downloading/<지금 버전>_<새 버전>/ 에 큰 임시 파일로 받아요
+  local t; t="$(ls -1d "$dl"/*_*/ 2>/dev/null | head -1 || true)"; t="${t%/}"; t="${t##*/}"
+  echo "target=${t:+${t#*_}}"
   [ -f "$DL_RESULT" ] && echo "last_result=$(cat "$DL_RESULT")"
   return 0
+}
+# 이어 받기: 받다 멈춘(일시정지했거나 중간에 끈) 받기를 공식 실행기의 ‘계속 다운로드’ 단추로 다시 시작해요. 게임시작처럼
+# 숨긴 실행기가 자기 단추를 누르게 해요(같은 자리). 그 단추는 누를 때마다 받기와 일시정지가 바뀌어서, 누르기 전에
+# 4초 동안 받는 폴더가 그대로인지 보고(커지거나 줄면 이미 받거나 푸는 중이라 누르지 않아요), 딱 한 번만 누른 뒤
+# 폴더가 다시 커지는지 10초 동안 확인해요.
+dl_kb() { du -sk "$1" 2>/dev/null | awk '{print $1 + 0}'; }
+cmd_download_resume() {
+  local e dl b0 b1 i
+  need_prefix
+  game_up && die "게임을 켜 둔 동안에는 이어 받을 수 없어요."
+  dl="$(game_dir)/Downloading"
+  [ -d "$dl" ] || die "이어 받을 게 없어요."
+  e="$(spwin_exe)" || die "실행기 도우미(spwin.exe)가 없어요."
+  say "공식 실행기에서 이어 받는 중"
+  rm -f "$SHOW_FLAG"
+  if launcher_up; then
+    launcher_resume; keeper_ensure
+  else
+    # 꺼져 있으면 창 없이 켜고 본 창이 뜰 때까지 기다려요
+    game_update_start 0 >/dev/null
+    spwin /wait 45 >/dev/null 2>&1 || die "공식 실행기 창이 뜨지 않았어요. ‘실행기 보기’로 실행기를 확인해 주세요."
+  fi
+  b0="$(dl_kb "$dl")"; sleep 4; b1="$(dl_kb "$dl")"
+  if [ "$b1" != "$b0" ]; then echo "download_resume=already"; return 0; fi
+  # 한 번만 눌러요: 창이 있으면 곧바로 누르고, 다음 누름(10초 뒤) 전에 끝나게 8초만 줘요
+  SPWIN_SHOW_FLAG="$(winpath "$SHOW_FLAG")" w "$e" /start "${START_AT[@]}" "${DIALOG_OK_AT[@]}" 8 "$(winpath "$dl")" >/dev/null 2>&1 || true
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    sleep 1
+    [ "$(dl_kb "$dl")" -gt "$b1" ] && { echo "download_resume=ok"; return 0; }
+  done
+  die "이어 받지 못했어요. ‘실행기 보기’로 공식 실행기에서 계속 다운로드를 눌러 주세요."
 }
 cmd_launcher_window() { # show|hide|list
   need_prefix
@@ -1088,6 +1129,52 @@ cmd_status() {
   echo "auto_quit_at=$(cat "$AUTOQUIT_FLAG" 2>/dev/null || echo 0)"
   echo "game_mode_forced=$([ -f "$GM_FORCED" ] && echo 1 || echo 0)"
   cmd_playtime | grep -E '^playtime_(total|today)='
+}
+# 한 번에 점검: "check=<항목>|<ok|warn|fail>|<값>" 줄을 찍어요 (앱이 항목마다 설명과 고치기 단추를 붙여요).
+# 아무것도 켜거나 바꾸지 않아요. 항목: disk runtime prefix rosetta graphics game launcher download space leftovers network
+diag() { echo "check=$1|$2|${3:-}"; }
+# 게임 폴더의 게임 버전 (Saved/Version/Version.txt, 없으면 빈칸)
+game_version() {
+  local v; v="$(find "$(game_dir)" -maxdepth 4 -path '*Saved/Version/Version.txt' 2>/dev/null | head -1 || true)"
+  if [ -n "$v" ]; then head -c 40 "$v" | tr -d '\r\n'; fi
+}
+# 남은 Wine: 게임과 실행기, 게임시작 없이 wineserver만 떠 있고 winecfg나 터미널 같은 Wine 도구도 쓰지 않을 때
+leftover_wine() {
+  wine_running && ! game_up && ! launcher_up && ! play_starting \
+    && ! pgrep -if '(winecfg|regedit|cmd|wineboot|winetricks|explorer /desktop|control|taskmgr)(\.exe)?( |$)' >/dev/null 2>&1
+}
+cmd_diagnose() {
+  local g="" l="" v free need st net
+  if home_missing; then diag disk fail "$(readlink "$APP_HOME")"; return 0; fi
+  # 인터넷 확인은 다른 점검과 겹쳐 돌려요 (응답이 오면, 제한에 걸린 403이어도 닿는 거예요)
+  curl -sS -o /dev/null --max-time 6 https://api.github.com 2>/dev/null & net=$!
+  diag disk ok "$(home_real)"
+  if [ ! -x "$WINE_DIR/bin/wine" ]; then diag runtime fail ""
+  elif runtime_outdated; then diag runtime warn "$(runtime_active)"
+  else diag runtime ok "$(runtime_active)"; fi
+  if [ -d "$DRIVE_C" ]; then diag prefix ok ""; else diag prefix fail ""; fi
+  if rosetta_ok; then diag rosetta ok ""; else diag rosetta fail ""; fi
+  v="$(cat "$ENGINE_DIR/d3dmetal/VERSION" 2>/dev/null || true)"
+  if [ -n "$v" ]; then diag graphics ok "D3DMetal $v"; else diag graphics warn "DXMT"; fi
+  if [ -d "$DRIVE_C" ]; then g="$(exe_of game)"; l="$(exe_of launcher)"; fi
+  if [ -n "$g" ] && [ -f "$g" ]; then diag game ok "$(game_version)"; else diag game fail ""; fi
+  if [ -z "$l" ] || [ ! -f "$l" ]; then diag launcher fail ""
+  elif game_up; then diag launcher ok game
+  elif launcher_up; then
+    if [ -f "$SHOW_FLAG" ]; then diag launcher ok shown
+    elif [ -f "$PAUSED_FLAG" ]; then diag launcher ok paused
+    else diag launcher ok running; fi
+  else diag launcher ok off; fi
+  st="$(dl_state)"
+  case "$st" in stalled|paused) diag download warn "$st" ;; *) diag download ok "${st:-none}" ;; esac
+  need="$(space_need)"; free="$(free_bytes "$(game_dir)")"; free="${free:-0}"
+  if [ "$need" -gt 0 ] && [ "$free" -lt "$need" ]; then diag space fail "$free|$need"
+  elif [ "$free" -lt 10737418240 ]; then diag space warn "$free|$need"
+  else diag space ok "$free|$need"; fi
+  # 3초 넘게 남아 있을 때만 (게임이 막 꺼진 뒤 wineserver가 잠깐 남는 건 빼요)
+  if leftover_wine && sleep 3 && leftover_wine; then diag leftovers warn ""; else diag leftovers ok ""; fi
+  if wait "$net"; then diag network ok ""; else diag network warn ""; fi
+  return 0
 }
 cmd_logs() { mkdir -p "$LOG_DIR"; open "$LOG_DIR"; }
 # 지워도 되는 로그 폴더 파일을 오래된 것부터 한 줄에 하나씩 찍어요 (정리의 ‘로그와 문제 보고서’와 자동 삭제가 같이 써요).
@@ -1515,8 +1602,7 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
   [ "${1:-}" = --app ] && app="${2:-}"
   mkdir -p "$LOG_DIR"; f="$LOG_DIR/report-$(date +%Y%m%d-%H%M%S).txt"
   ver="?"; [ -n "$app" ] && ver="$(plist_get "$app" CFBundleShortVersionString)"
-  gv="$(find "$(game_dir)" -maxdepth 4 -path '*Saved/Version/Version.txt' 2>/dev/null | head -1 || true)"
-  [ -n "$gv" ] && gv="$(head -c 40 "$gv" | tr -d '\r\n')"
+  gv="$(game_version)"
   [ -f "$HUNG_FLAG" ] && hung="$(cut -d' ' -f2- "$HUNG_FLAG")"
   [ -f "$AUTOQUIT_FLAG" ] && aq="$(date -r "$(cat "$AUTOQUIT_FLAG")" '+%Y-%m-%d %H:%M' 2>/dev/null || true)"
   {
@@ -1904,7 +1990,7 @@ main() {
   # 데이터 폴더를 외장 디스크로 옮겨 두고 그 디스크를 뺐으면, 고칠 수 있는 명령 말고는 멈춰요
   if home_missing; then
     case "$c" in
-      status|home-info|uninstall|check-update|update-result|self-rollback|-h|--help|help) ;;
+      status|diagnose|home-info|uninstall|check-update|update-result|self-rollback|-h|--help|help) ;;
       *) die "데이터 폴더가 있는 디스크가 연결되어 있지 않아요: %s" "$(readlink "$APP_HOME")" ;;
     esac
   fi
@@ -1918,12 +2004,12 @@ main() {
     self-rollback) cmd_self_rollback "$@" ;; link-game) cmd_link_game "$@" ;; find-exes) need_prefix; find_exes ;;
     preset) cmd_preset "$@" ;; config-backup) cmd_config_backup "$@" ;; config-backups) cmd_config_backups ;; config-restore) cmd_config_restore "$@" ;;
     probe) cmd_probe "$@" ;; play) cmd_play "$@" ;; stop) cmd_stop ;; repair) cmd_repair ;; status) cmd_status ;; logs) cmd_logs ;;
-    download-status) cmd_download_status ;; game-update) cmd_game_update "$@" ;; launcher-keeper) cmd_launcher_keeper ;;
+    download-status) cmd_download_status ;; download-resume) cmd_download_resume ;; game-update) cmd_game_update "$@" ;; launcher-keeper) cmd_launcher_keeper ;;
     launcher-window) cmd_launcher_window "$@" ;; launcher-quit) cmd_launcher_quit "$@" ;;
     launcher-warm) cmd_launcher_warm "$@" ;; launcher-close-soon) cmd_launcher_close_soon ;;
     settings) cmd_settings ;; set) cmd_set "$@" ;; get) setting "${1:?}" ;;
     play-watch) cmd_play_watch ;; playtime) cmd_playtime ;; report) cmd_report "$@" ;;
-    cleanup) cmd_cleanup "$@" ;; logs-prune) logs_prune ;; uninstall) cmd_uninstall "$@" ;; home-info) cmd_home_info ;; move-home) cmd_move_home "$@" ;;
+    cleanup) cmd_cleanup "$@" ;; logs-prune) logs_prune ;; diagnose) cmd_diagnose ;; uninstall) cmd_uninstall "$@" ;; home-info) cmd_home_info ;; move-home) cmd_move_home "$@" ;;
     wine-terminal) cmd_wine_terminal ;; winecfg) need_prefix; w winecfg ;;
     -h|--help|help) awk 'NR > 1 && /^#/ {sub(/^# ?/, ""); print; next} NR > 1 {exit}' "$0" ;;
     *) die "모르는 명령이에요: %s (./silverctl.sh help)" "$c" ;;
