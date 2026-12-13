@@ -1432,6 +1432,7 @@ cmd_diagnose() {
   if [ -d "$DRIVE_C" ]; then diag prefix ok ""; else diag prefix fail ""; fi
   if rosetta_ok; then diag rosetta ok ""; else diag rosetta fail ""; fi
   if macos_old || macos_below_recommended; then diag macos warn "$(macos_version)"; else diag macos ok "$(macos_version)"; fi
+  if [ "$(mac_memory_mb)" -lt 16384 ]; then diag memory warn "$(mac_memory_mb)"; else diag memory ok "$(mac_memory_mb)"; fi   # 게임 권장 16GB
   v="$(cat "$ENGINE_DIR/d3dmetal/VERSION" 2>/dev/null || true)"
   if [ -n "$v" ]; then diag graphics ok "D3DMetal $v"; else diag graphics warn "DXMT"; fi
   if [ -d "$DRIVE_C" ]; then g="$(exe_of game)"; l="$(exe_of launcher)"; fi

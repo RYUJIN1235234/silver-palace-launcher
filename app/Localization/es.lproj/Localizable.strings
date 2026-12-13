@@ -544,6 +544,8 @@
 "wine_log는 0, 1, 2" = "wine_log debe ser 0, 1 o 2";
 "이 맥은 지금 macOS %@ 버전이에요." = "Este Mac usa macOS %@.";
 "macOS 27로 업데이트하는 걸 권장해요. 게임은 macOS 27에서 가장 많이 확인됐어요." = "Te recomendamos actualizar a macOS 27. Es donde más se ha comprobado el juego.";
+"메모리" = "Memoria";
+"이 맥은 메모리가 %@예요. 게임은 16GB 이상을 권장해서 빠듯할 수 있어요. 게임할 때는 다른 앱을 닫아 주세요." = "Este Mac tiene %@ de memoria. El juego recomienda 16 GB o más, así que puede ir justo. Cierra otras apps mientras juegas.";
 "macOS 26.2에서는 게임 창이 뜨지 않고 메모리만 늘어난다는 보고가 있어요. 26.6과 27에서는 게임이 켜졌어요. 게임이 안 켜지면 macOS를 업데이트해 주세요." = "Se ha informado de que en macOS 26.2 la ventana del juego nunca aparece mientras su memoria no deja de crecer. En 26.6 y 27 el juego se abrió. Si el juego no se abre, actualiza macOS.";
 "소프트웨어 업데이트 열기" = "Abrir Actualización de software";
 "그래도 게임시작" = "Jugar de todos modos";

@@ -918,6 +918,12 @@ enum MacNotice {
             + (tooOld ? String(localized: "macOS 26.2에서는 게임 창이 뜨지 않고 메모리만 늘어난다는 보고가 있어요. 26.6과 27에서는 게임이 켜졌어요. 게임이 안 켜지면 macOS를 업데이트해 주세요.")
                 : String(localized: "macOS 27로 업데이트하는 걸 권장해요. 게임은 macOS 27에서 가장 많이 확인됐어요."))
     }
+    /// 메모리가 16GB보다 적은 맥 (게임 권장 16GB). 막지는 않고 한 번 알려요 (사용자 요청 12/13)
+    static let ramRecommendedGB: UInt64 = 16
+    static var lowRAM: Bool { ProcessInfo.processInfo.physicalMemory < ramRecommendedGB << 30 }
+    static var ramText: String {
+        String(localized: "이 맥은 메모리가 \(Fmt.memory(Int64(ProcessInfo.processInfo.physicalMemory)))예요. 게임은 16GB 이상을 권장해서 빠듯할 수 있어요. 게임할 때는 다른 앱을 닫아 주세요.")
+    }
     @MainActor static func openSoftwareUpdate() {
         if let u = URL(string: "x-apple.systempreferences:com.apple.Software-Update-Settings.extension") { NSWorkspace.shared.open(u) }
     }
@@ -947,6 +953,7 @@ struct DiagItem: Identifiable {
         case "prefix": String(localized: "Windows 환경")
         case "rosetta": "Rosetta 2"
         case "macos": "macOS"
+        case "memory": String(localized: "메모리")
         case "graphics": String(localized: "그래픽 엔진")
         case "game": String(localized: "게임 파일")
         case "launcher": String(localized: "공식 실행기")
@@ -967,6 +974,7 @@ struct DiagItem: Identifiable {
         case "prefix": return ok ? String(localized: "준비되어 있어요") : String(localized: "아직 만들어지지 않았어요.")
         case "rosetta": return ok ? String(localized: "설치되어 있어요") : String(localized: "설치되어 있지 않아요. 터미널에서 softwareupdate --install-rosetta 를 실행해 주세요.")
         case "macos": return ok ? value : MacNotice.text
+        case "memory": return ok ? Fmt.memory((Int64(value) ?? 0) * 1_048_576) : MacNotice.ramText
         case "graphics": return ok ? value : String(localized: "D3DMetal이 없어서 DXMT(DX11)로만 켜요. 설정 > 그래픽에서 가져올 수 있어요.")
         case "game":
             if !ok { return String(localized: "게임 파일을 찾지 못했어요.") }

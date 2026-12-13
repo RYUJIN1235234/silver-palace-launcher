@@ -512,6 +512,16 @@ final class Runner: ObservableObject {
             ])
             return
         }
+        // 메모리가 16GB보다 적으면 처음 한 번만 알려요
+        if MacNotice.lowRAM, !UserDefaults.standard.bool(forKey: "lowRamAck") {
+            showNotice(MacNotice.ramText, actions: [
+                (title: String(localized: "그래도 게임시작"), run: {
+                    UserDefaults.standard.set(true, forKey: "lowRamAck")
+                    self.play()
+                }),
+            ])
+            return
+        }
         cancelPlayRetry()
         playAttempt(0)
     }
