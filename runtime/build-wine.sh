@@ -1010,8 +1010,15 @@ write_marker() {
 # them. The Endfield_FineWine patches are under the GPL 3.0, so the package as a whole is
 # distributed under it (SOURCES.txt says so); its parts keep their own licenses.
 write_licenses() {
-  local to="$WORK/dist/wine/share/licenses" part dir f n
+  local to="$WORK/dist/wine/share/licenses" llvm="$WORK/llvm-project/llvm" part dir f n
   rm -rf "$to"
+  if [ ! -f "$llvm/LICENSE.TXT" ]; then   # the checkout is only there if this work folder built LLVM itself
+    llvm="$WORK/llvm-license"; mkdir -p "$llvm"
+    curl -fsSL --retry 5 --retry-all-errors -o "$llvm/LICENSE.TXT" \
+      https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-15.0.7/llvm/LICENSE.TXT
+    [ "$(sha_of "$llvm/LICENSE.TXT")" = 8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee ] ||
+      die "LLVM's LICENSE.TXT is not the pinned file"
+  fi
   while IFS='|' read -r part dir; do
     [ -n "$part" ] || continue
     mkdir -p "$to/$part"
@@ -1026,7 +1033,7 @@ write_licenses() {
 wine|$WORK/wine-src
 endfield-finewine|$PATCHES
 dxmt|$WORK/dxmt-src
-llvm|$WORK/llvm-project/llvm
+llvm|$llvm
 gmp|$WORK/libsrc/gmp
 nettle|$WORK/libsrc/nettle
 gnutls|$WORK/libsrc/gnutls
@@ -1034,7 +1041,7 @@ freetype|$WORK/libsrc/freetype
 azur-promilia-launcher|$BASE
 silver-palace-launcher|$HERE/..
 EOF
-  chmod -R u+rw,go+r "$to"
+  chmod -R u+rwX,go+rX "$to"
 }
 
 # Silver Palace's engine defaults (base apply.py 12). Only what is justified stays in. The sp1
