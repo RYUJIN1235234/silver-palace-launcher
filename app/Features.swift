@@ -56,6 +56,8 @@ enum Fmt {
     }
     static func bytes(_ n: Int64) -> String { ByteCountFormatter.string(fromByteCount: n, countStyle: .file) }
     static func bytes(_ s: String?) -> String { bytes(Int64(s ?? "") ?? 0) }
+    /// Memory sizes count in 1024s, like Activity Monitor (file sizes above count in 1000s, like Finder).
+    static func memory(_ n: Int64) -> String { ByteCountFormatter.string(fromByteCount: n, countStyle: .memory) }
 }
 
 // MARK: - Server open countdown

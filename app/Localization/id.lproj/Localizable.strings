@@ -535,3 +535,4 @@
 "공식 실행기가 게임 파일을 검증하는 중 · 약 %@%%" = "Launcher resmi memverifikasi file game · sekitar %@%%";
 "검증 중 %@%%" = "Memverifikasi %@%%";
 "게임 창이 뜨기 전에 게임이 메모리를 %@ 넘게 써서, 맥이 멈추기 전에 껐어요. 문제 보고를 보내 주면 원인을 찾는 데 도움이 돼요." = "Game memakai lebih dari %@ memori sebelum jendelanya muncul, jadi game ditutup sebelum Mac macet. Mengirim laporan masalah membantu menemukan penyebabnya.";
+"게임 창이 뜨기 전에 메모리를 너무 많이 써서 게임을 껐어요." = "Game memakai terlalu banyak memori sebelum jendelanya muncul, jadi game ditutup.";

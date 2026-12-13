@@ -77,6 +77,11 @@ one go, and offers a fix button where there is one. It changes nothing by itself
 - **Playtime**: today, the last 7 days, the total and the number of sessions, recorded on your Mac only.
 - **Freeze watch**: when the game window is in front and the game has not responded for more than 30 seconds, the launcher
   warns you. Optionally it quits the frozen game after one more minute.
+- **Memory guard**: until the game window appears, the launcher adds up the memory of every Wine process it started (the
+  game, the official launcher, Wine's own services), counted the way Activity Monitor counts it. If that passes 70% of
+  your Mac's memory (40% when macOS reports critical memory pressure) and the game still has no window, it pauses the
+  game, saves a memory report for Report a Problem, and quits the game before macOS starts pausing apps. A game that
+  has shown its window is never quit for its memory use.
 - **Report a Problem**: builds an English report (environment, state and recent logs) with email addresses, your user name,
   home folder path and launch tokens hidden, lets you read and edit it, then opens a prefilled GitHub issue.
 - **Game Mode**: optionally forces macOS Game Mode on while you play (uses `gamepolicyctl`, which comes with Xcode).
@@ -158,13 +163,14 @@ Without it the launcher falls back to DXMT and starts the game with `-dx11`.
 ./silverctl.sh launcher-quit [--warm]  # quit the hidden official launcher (--warm: only a pre-started, idle one)
 ./silverctl.sh playtime                # total, today and the last 7 days
 ./silverctl.sh diagnose                # one line per check: check=<id>|ok|warn|fail|<value>
+./silverctl.sh memory                  # what the memory guard sees now: Wine processes, their memory, the limits
 ./silverctl.sh report                  # English problem report with personal details hidden (logs/report-*.txt)
 ./silverctl.sh cleanup [--apply logs,runtime,temp,crashes,update]   # runtime: old Wine versions and cached archives
 ./silverctl.sh move-home <folder>      # move the data folder to another disk (move-home --internal moves it back)
 ./silverctl.sh uninstall --keep-game   # or --all to remove the game too
 ```
 Settings: `./silverctl.sh set engine d3dmetal|dxmt`, `set dx auto|11|12`, `set metal_hud 1`, `set extra_args "-windowed"`,
-`set game_mode_force 1`, `set auto_quit 1`, `set game_hangul 0|1`, `set left_cmd_ctrl 0|1`, `set launcher_close 0|1`, `set launcher_warm 0|1`, `set launcher_bg 0|1`,
+`set game_mode_force 1`, `set auto_quit 1`, `set mem_guard 0|1` (the memory guard, on by default), `set game_hangul 0|1`, `set left_cmd_ctrl 0|1`, `set launcher_close 0|1`, `set launcher_warm 0|1`, `set launcher_bg 0|1`,
 `set tpshell 0|1` (Silver Wine only, on by default. When on, Wine gives Tencent's protection shell stand-ins for two
 ntdll functions; ACE may treat that as tampering, so the account could be banned. The value is always passed to Wine as
 `WINE_SILVER_TPSHELL`, because Silver Wine builds disagree on what an unset value means.),
@@ -205,6 +211,6 @@ header lists each one.
 ## License
 
 The launcher's own code is under the [MIT License](LICENSE). The Silver Wine runtime it downloads is built from Wine
-(LGPL 2.1+), DXMT (LGPL 2.1+) and the Endfield_FineWine patches (GPL 3.0), so each runtime archive is distributed
+(LGPL 2.1+), DXMT 0.80 (MIT) and the Endfield_FineWine patches (GPL 3.0), so each runtime archive is distributed
 under the GPL 3.0; sources and details are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Silver Palace and its
 official launcher belong to Happy Elements; this project is not affiliated with them.

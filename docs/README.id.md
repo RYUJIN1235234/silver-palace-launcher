@@ -68,6 +68,7 @@ Silver Palace adalah game Unreal Engine 5, jadi mesin grafis bawaannya adalah D3
 - **Saat bermain**: jendela launcher turun ke Dock dan muncul lagi saat game selesai (bisa diubah)
 - **Waktu bermain**: hari ini, 7 hari terakhir, dan total. Hanya disimpan di Mac ini
 - **Deteksi macet**: memberi tahu jika jendela game tidak merespons lebih dari 30 detik, dan jika Anda mau, menutup game setelah satu menit lagi
+- **Penjaga memori**: sampai jendela game muncul, launcher menjumlahkan memori semua proses Wine yang dijalankannya (game, launcher resmi, layanan Wine), dihitung seperti di Monitor Aktivitas. Jika melewati 70% memori Mac (40% saat tekanan memori kritis) dan game masih belum punya jendela, launcher menjeda game, menyimpan laporan memori untuk laporan masalah, lalu menutup game sebelum macOS mulai menjeda aplikasi. Game yang sudah menampilkan jendelanya tidak pernah ditutup karena pemakaian memorinya
 - **Laporkan masalah**: membuat laporan berbahasa Inggris dengan data pribadi disembunyikan untuk dikirim sebagai issue GitHub
 - **Perbaikan input teks**: mencegah teks Korea, Jepang, dan Tionghoa yang diketik di game terpecah
 - **Penyimpanan**: memindahkan folder data (Wine, lingkungan Windows, game) ke SSD eksternal, membersihkan, atau mencopot pemasangan

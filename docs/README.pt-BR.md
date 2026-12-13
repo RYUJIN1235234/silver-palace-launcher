@@ -68,6 +68,7 @@ A **compatibilidade com tpshell** em **Avançado > Anticheat** vem ativada por p
 - **Enquanto você joga**: a janela do launcher vai para o Dock e volta quando o jogo fecha (dá para mudar)
 - **Tempo de jogo**: hoje, últimos 7 dias e total. Fica registrado só neste Mac
 - **Detecção de travamento**: avisa quando a janela do jogo fica mais de 30 segundos sem responder e, se você quiser, fecha o jogo depois de mais um minuto
+- **Guarda de memória**: até a janela do jogo aparecer, o launcher soma a memória de todos os processos do Wine que ele iniciou (o jogo, o launcher oficial, os serviços do Wine), contada como no Monitor de Atividade. Se passar de 70% da memória do Mac (40% com pressão de memória crítica) e o jogo ainda não tiver janela, ele pausa o jogo, salva um relatório de memória para o relatório de problema e fecha o jogo antes que o macOS comece a pausar apps. Um jogo que já mostrou a janela nunca é fechado por causa do uso de memória
 - **Relatar um problema**: cria um relatório em inglês com seus dados pessoais ocultos para enviar como issue no GitHub
 - **Correção de digitação**: evita que coreano, japonês ou chinês digitados no jogo se desmontem
 - **Armazenamento**: mover a pasta de dados (Wine, ambiente Windows, jogo) para um SSD externo, fazer limpeza ou desinstalar

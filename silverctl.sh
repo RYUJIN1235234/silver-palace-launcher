@@ -43,6 +43,7 @@
 #       launcher_warm(0/1, 런처 앱을 열면 공식 실행기를 숨긴 채 미리 켜 둬요)
 #       power_preset(0/1, 배터리로 게임을 켜면 그래픽을 ‘조용히’로, 전원을 꽂고 켜면 원래대로)
 #       runtime_flavor(standard/lite, 기본 실버 와인 또는 저사양 판. 바꾸면 install-runtime으로 그 자리에서 바꿔요)
+#       mem_guard(0/1, 게임 창이 뜨기 전에 Wine 메모리가 맥 메모리의 70%를 넘으면 게임을 꺼요. 지금 값은 ./silverctl.sh memory)
 set -euo pipefail
 
 APP_HOME="${SILVER_HOME:-$HOME/Library/Application Support/Silver Palace Launcher}"
@@ -130,7 +131,7 @@ download() {
 setting_default() {
   case "$1" in
     engine) echo d3dmetal ;; dx) echo auto ;; runtime_flavor) echo standard ;; metal_hud|retina|game_mode_force|auto_quit|power_preset) echo 0 ;;
-    left_cmd_ctrl|game_hangul|tpshell|launcher_bg|launcher_close|launcher_warm) echo 1 ;; metalfx) echo "$METALFX_DEFAULT" ;; log_keep_days|log_max_gb) echo 0 ;; extra_args) echo "" ;; *) echo "" ;;
+    left_cmd_ctrl|game_hangul|tpshell|launcher_bg|launcher_close|launcher_warm|mem_guard) echo 1 ;; metalfx) echo "$METALFX_DEFAULT" ;; log_keep_days|log_max_gb) echo 0 ;; extra_args) echo "" ;; *) echo "" ;;
   esac
 }
 setting() { # <이름>
@@ -143,7 +144,7 @@ cmd_set() { # <이름> <값>
   case "$k" in
     engine) case "$v" in d3dmetal|dxmt) ;; *) die "engine은 d3dmetal 또는 dxmt" ;; esac ;;
     dx) case "$v" in auto|11|12) ;; *) die "dx는 auto, 11, 12" ;; esac ;;
-    metal_hud|retina|left_cmd_ctrl|metalfx|game_hangul|game_mode_force|auto_quit|tpshell|launcher_bg|launcher_close|launcher_warm|power_preset)
+    metal_hud|retina|left_cmd_ctrl|metalfx|game_hangul|game_mode_force|auto_quit|tpshell|launcher_bg|launcher_close|launcher_warm|power_preset|mem_guard)
       case "$v" in 0|1) ;; *) die "%s는 0 또는 1" "$k" ;; esac ;;
     extra_args) ;;
     log_keep_days) case "$v" in 0|1|3|5|14) ;; *) die "log_keep_days는 0, 1, 3, 5, 14" ;; esac ;;
@@ -181,7 +182,7 @@ cmd_set() { # <이름> <값>
 }
 cmd_settings() {
   local k
-  for k in engine metalfx dx metal_hud retina left_cmd_ctrl extra_args game_hangul game_mode_force auto_quit tpshell launcher_bg launcher_close launcher_warm power_preset runtime_flavor game_lang log_keep_days log_max_gb; do
+  for k in engine metalfx dx metal_hud retina left_cmd_ctrl extra_args game_hangul game_mode_force auto_quit tpshell launcher_bg launcher_close launcher_warm power_preset runtime_flavor game_lang log_keep_days log_max_gb mem_guard; do
     echo "$k=$(setting "$k")"
   done
   # 설정이 아니라 알림: 게임 모드를 강제로 켜는 도구(Xcode의 gamepolicyctl)가 있는지
@@ -612,6 +613,7 @@ cmd_play() { # [--official|--launcher|--direct]
     cmd_play_official; return
   fi
   log="$LOG_DIR/play-$(date +%Y%m%d-%H%M%S).log"
+  mkdir -p "$PLAY_DIR"; rm -f "$GAMEWIN_FLAG"
   engine_apply "$(setting engine)"
   apply_settings
   case "$mode" in
@@ -647,6 +649,7 @@ cmd_play_official() {
   mkdir -p "$LOG_DIR"; log="$LOG_DIR/play-$(date +%Y%m%d-%H%M%S).log"
   # 켜는 동안에는 숨김 지기가 미리 켜 둔 실행기를 멈추거나 끄지 않아요
   echo $$ > "$PLAY_STARTING"; trap 'rm -f "$PLAY_STARTING"' EXIT
+  mkdir -p "$PLAY_DIR"; rm -f "$GAMEWIN_FLAG"   # 이번 판에서 게임 창을 봤다는 표시 (메모리 지킴이가 봐요)
   say "게임을 켜는 중"
   engine_apply "$(setting engine)"
   # 바꾼 설정을 아직 모르는 실행기(MetalFX 같은 환경 값)는 껐다가 새로 켜요 (게임을 받는 중이면 그대로 두고 다음에 해요)
@@ -679,13 +682,16 @@ cmd_play_official() {
       event=click*) [ -n "$tc" ] || tc="$ms"; clicks=$((clicks + 1)) ;;
       event=dialog*\ n=1) dialogs=$((dialogs + 1)) ;;   # 알림 창 수 (같은 창을 다시 누른 건 빼요)
       event=game\ *) tg="$ms"; progress 70 "게임을 여는 중" ;;
-      event=gamewin*) tgw="$ms"; progress 100 "게임 창까지 %s초 걸렸어요" "$(secs_since "$tgw" "$t0")" ;;
+      event=gamewin*) tgw="$ms"; : > "$GAMEWIN_FLAG"; progress 100 "게임 창까지 %s초 걸렸어요" "$(secs_since "$tgw" "$t0")" ;;
       result=*) res="${line#result=}" ;;
     esac
   # 게임시작 중에 ‘실행기 보기’를 누르면 spwin이 그동안 숨기지 않게 표시 파일 경로를 넘겨요 (게임 시작은 느린 간격으로 계속 눌러요)
   done < <(SPWIN_SHOW_FLAG="$(winpath "$SHOW_FLAG")" w "$e" /start "${START_AT[@]}" "${DIALOG_OK_AT[@]}" 300 "$(winpath "$(game_dir)/Downloading")" 2>/dev/null)
   # 실행기가 받다 만 업데이트를 이어 받느라 게임을 켜지 않았으면 받는 중이라고 알려요
   case "$res" in nogame|nowindow) if launcher_downloading; then res=download; fi ;; esac
+  # 기다리는 동안 메모리 지킴이가 게임을 껐으면 (창 없이 메모리가 한도를 넘었어요) 그렇게 알려요. 앱은 다시 시도하지 않고
+  # 알림을 띄워요 (status의 mem_quit).
+  if [ "$res" != ok ] && mem_quit_since "$((t0 / 1000))"; then res=memory; fi
   echo "play_result=${res:-none}"
   echo "$(date '+%Y-%m-%d %H:%M:%S') from=$from window=$(secs_since "$tw" "$t0") click=$(secs_since "$tc" "$t0") game=$(secs_since "$tg" "$t0") gamewin=$(secs_since "$tgw" "$t0") clicks=$clicks dialogs=$dialogs result=${res:-none}" >> "$PLAY_TIMES"
   case "$res" in
@@ -695,6 +701,7 @@ cmd_play_official() {
       return 0 ;;
     nogamewin) echo "$(fmt "게임은 켜졌는데 창이 아직 안 보여요. 처음 켤 때는 더 걸릴 수 있어요.")"; return 0 ;;
     download) echo "$(fmt "업데이트를 받는 중이에요. 다 받으면 게임시작을 다시 눌러 주세요.")"; return 0 ;;
+    memory) echo "$(fmt "게임 창이 뜨기 전에 메모리를 너무 많이 써서 게임을 껐어요.")"; return 0 ;;
     gameexit) die "게임이 켜졌다가 창이 뜨기 전에 꺼졌어요. ‘기록’에서 자세한 내용을 볼 수 있어요." ;;
     nowindow) die "공식 실행기 창이 뜨지 않았어요. ‘실행기 보기’로 실행기를 확인해 주세요." ;;
     *) die "게임이 켜지지 않았어요. ‘실행기 보기’로 실행기 화면을 확인해 주세요." ;;
@@ -1184,7 +1191,7 @@ cmd_logs() { mkdir -p "$LOG_DIR"; open "$LOG_DIR"; }
 log_candidates() {
   local keep name NL=$'\n'
   [ -d "$LOG_DIR" ] || return 0
-  keep="$NL$PLAY_TIMES$NL$(newest "$LOG_DIR"/play-*.log)$NL$(newest "$LOG_DIR"/launcher-*.log)$NL$(if [ -f "$HUNG_FLAG" ]; then cut -d' ' -f2- "$HUNG_FLAG"; fi)$NL"
+  keep="$NL$PLAY_TIMES$NL$(newest "$LOG_DIR"/play-*.log)$NL$(newest "$LOG_DIR"/launcher-*.log)$NL$(if [ -f "$HUNG_FLAG" ]; then cut -d' ' -f2- "$HUNG_FLAG"; fi)$NL$(if [ -f "$MEMQUIT_FLAG" ]; then cut -d' ' -f3- "$MEMQUIT_FLAG"; fi)$NL"
   ls -1tr "$LOG_DIR" 2>/dev/null | while IFS= read -r name; do
     [ -f "$LOG_DIR/$name" ] || continue
     case "$keep" in *"$NL$LOG_DIR/$name$NL"*) continue ;; esac
@@ -1399,20 +1406,25 @@ power_preset() {
 #   playtime/hung          게임이 멈춘 것 같을 때 "<때> <보고서 파일>"
 #   playtime/auto-quit     멈춘 게임을 자동으로 끈 마지막 때
 #   playtime/mem-quit      창 없이 메모리가 너무 커진 게임을 끈 마지막 때 "<때> <MB> <보고서 파일>"
+#   playtime/gamewin       이번 판에서 게임 창을 봤어요 (게임시작이나 감시꾼이 남기고, 판이 끝나면 지워요)
+#   playtime/memory-series 창이 뜨기 전에 잰 메모리 "<시각> <Wine 전체 MB> <게임 MB> <프로세스 수> <압박 단계>"
 PLAY_DIR="$APP_HOME/playtime"
 PLAY_LOG="$PLAY_DIR/sessions.log"
 PLAY_OPEN="$PLAY_DIR/open"
 HUNG_FLAG="$PLAY_DIR/hung"
 AUTOQUIT_FLAG="$PLAY_DIR/auto-quit"
 MEMQUIT_FLAG="$PLAY_DIR/mem-quit"
+GAMEWIN_FLAG="$PLAY_DIR/gamewin"
+MEM_SERIES="$PLAY_DIR/memory-series"
 WATCH_PID="$PLAY_DIR/watch.pid"
 GM_FORCED="$PLAY_DIR/game-mode-forced"
 HANG_CPU=2          # 게임 프로세스 CPU가 이보다 낮고 (코어 하나 기준 %)
 HANG_QUIET=30       # 게임 로그가 이만큼(초) 조용한 채로
 HANG_CHECKS=10      # 3초마다 재서 이만큼 이어지면 멈춘 걸로 봐요 (게임 창이 맨 앞일 때만 세요)
 HANG_QUIT_AFTER=60  # 자동 종료를 켜 두면 멈춘 뒤 이만큼(초) 더 기다렸다가 꺼요
-MEM_GUARD_PCT=70    # 게임 창이 한 번도 안 뜬 채 Wine 프로세스 모두의 메모리가 맥 메모리의 이만큼(%)을 넘으면 꺼요 (늘 켜져 있어요)
-MEM_GUARD_CRIT=40   # macOS 메모리 압박이 '위험'이면 이만큼(%)에서 꺼요
+MEM_GUARD_PCT=70    # 게임 창이 한 번도 안 뜬 채 Wine 프로세스 모두의 메모리가 맥 메모리의 이만큼(%)을 넘으면 꺼요
+MEM_GUARD_CRIT=40   # macOS 메모리 압박이 '위험'(4)이면 이만큼(%)에서 꺼요
+MEM_GUARD_EVERY=5   # 창이 뜨기 전에는 이만큼(초)마다 재요 (설정 mem_guard=0이면 재지 않아요)
 
 # macOS 게임 모드: 전체 화면 게임이면 macOS가 알아서 켜지만, Wine 게임은 못 알아볼 때가 많아요.
 # Xcode에 든 gamepolicyctl로 게임하는 동안만 강제로 켜고, 끝나면 자동으로 돌려놔요.
@@ -1496,47 +1508,224 @@ hang_mark() { # <pid> <cpu> <게임 로그>
   } 2>/dev/null | redact > "$f"
   echo "$(date +%s) $f" > "$HUNG_FLAG"
 }
-# 이 런처의 Wine으로 도는 프로세스 모두 (게임, 공식 실행기, wineserver, Wine 서비스): 실행 파일이 런타임 폴더 안에 있어요
-wine_pids_all() {
-  local a b
-  a="$WINE_DIR/"; b="$(home_real)/wine/"
-  ps -axo pid=,comm= 2>/dev/null | awk -v a="$a" -v b="$b" '{ p = $1; sub(/^ *[0-9]+ /, ""); if (index($0, a) == 1 || index($0, b) == 1) print p }' || true
+# ---------- 메모리 지킴이 (이슈 #5) ----------
+# 게임 창이 뜨기 전에 메모리가 끝없이 늘면 macOS가 앱을 멈추고 강제로 끄기 전에 게임을 꺼요. 감시꾼(play-watch)이 게임 창을
+# 볼 때까지 MEM_GUARD_EVERY초마다 재요. 재는 것은 이 런처의 Wine으로 도는 프로세스 모두(게임, 공식 실행기, wineserver,
+# Wine 서비스)의 메모리 합이에요. 값은 Activity Monitor의 '메모리'와 같은 것(압축되거나 스왑으로 나간 몫, 그래픽 메모리까지)
+# 이라 top으로 재요. RSS는 그 절반도 안 될 때가 있어요 (맥에서 잰 값: 541MB 대 224MB).
+
+# 명령이 <초> 안에 끝나지 않으면 끄고 실패(124)로 쳐요. macOS에는 timeout 명령이 없어요. lsof는 응답 없는 네트워크 디스크가
+# 붙어 있으면 멈출 수 있고, 메모리가 모자라면 무엇이든 느려져서, 지킴이가 그 때문에 서 있지 않게 해요.
+timed() { # <초> <명령…>
+  local t="$1" p i; shift
+  "$@" & p=$!
+  for i in $(seq $((t * 5))); do kill -0 "$p" 2>/dev/null || break; sleep 0.2; done
+  if kill -0 "$p" 2>/dev/null; then kill -KILL "$p" 2>/dev/null || true; wait "$p" 2>/dev/null || true; return 124; fi
+  wait "$p"
 }
-# 그 프로세스들의 메모리 합 (MB). 한 프로세스만 재면 일이 여러 프로세스로 나뉠 때 적게 잡혀요. 값은 Activity Monitor의
-# '메모리'와 같은 것(압축되거나 스왑으로 나간 몫, Metal 메모리까지)이라 top으로 재요. 못 재면 RSS 합.
-wine_footprint_mb() {
-  local args=() p mb
-  for p in $(wine_pids_all); do args+=(-pid "$p"); done
-  [ ${#args[@]} -gt 0 ] || { echo 0; return 0; }
-  mb="$(top -l 1 "${args[@]}" -stats mem 2>/dev/null | awk 'f && NF { v = $1; gsub(/[+-]/, "", v); u = substr(v, length(v)); n = v + 0
-    if (u == "K") n /= 1024; else if (u == "G") n *= 1024; else if (u == "B") n /= 1048576; t += n; c++ }
-    $1 == "MEM" { f = 1 } END { if (c) printf "%d\n", t }' || true)"
-  [ -n "$mb" ] || mb="$(ps -o rss= -p "$(wine_pids_all | paste -sd, -)" 2>/dev/null | awk '{ t += $1 } END { printf "%d\n", t / 1024 }' || true)"
-  echo "${mb:-0}"
+# Wine이 이 Windows 환경(prefix)에 만든 서버 폴더: /tmp/.wine-<uid>/server-<장치 번호 16진>-<inode 16진>
+wine_server_dir() {
+  local di
+  di="$(stat -L -f '%d %i' "$PREFIX" 2>/dev/null)" || return 1
+  # shellcheck disable=SC2086  # 숫자 두 개로 나눠 넘겨요
+  printf '/tmp/.wine-%s/server-%x-%x\n' "$(id -u)" $di
+}
+# 이 런처의 Wine 프로세스 (한 줄에 pid 하나). Windows 프로그램은 ps에 C:\… 이름으로 보이고 실행 파일도 임시 폴더의 복사본이라
+# 경로로는 못 찾아요. 그래서 두 가지로 찾아 합쳐요: 서버 폴더를 열고 있는 프로세스와, 런타임의 locale.nls를 올린 프로세스
+# (Wine 프로세스는 모두 올려요). 둘 다 이 런처의 것만 잡아서 다른 Wine(CrossOver 같은)의 프로세스는 섞이지 않아요.
+wine_pids_lsof() {
+  local srv nls="$WINE_DIR/share/wine/nls/locale.nls"
+  srv="$(wine_server_dir || true)"
+  {
+    if [ -n "$srv" ] && [ -d "$srv" ]; then timed 5 lsof -t +d "$srv" 2>/dev/null || true; fi
+    if [ -f "$nls" ]; then timed 5 lsof -t -- "$nls" 2>/dev/null || true; fi
+  } | awk '/^[0-9]+$/ && !seen[$1]++' || true
+}
+# 메모리를 잴 프로세스: 위 목록 그대로예요. 다만 명령줄이 게임인 프로세스가 그 목록에 하나도 없으면 (lsof가 답하지 않았거나
+# 게임을 놓쳤어요) 명령줄로 찾은 것을 더해서 게임은 꼭 재요.
+wine_pids_all() { # [wine_pids_lsof가 찍은 pid들]
+  local lw="${1-}" gm
+  [ $# -gt 0 ] || lw="$(wine_pids_lsof)"
+  gm="$(pgrep -f "$GAME_PAT" 2>/dev/null || true)"
+  if [ -n "$gm" ] && [ -z "$(game_pids_wine "$lw")" ]; then printf '%s\n%s\n' "$lw" "$gm" | awk '/^[0-9]+$/ && !seen[$1]++'
+  else printf '%s\n' "$lw" | awk '/^[0-9]+$/'; fi
+}
+# 신호를 보내도 되는 게임 프로세스: 명령줄이 게임이면서 이 런처의 Wine 프로세스인 것만. 명령줄에 게임 이름이 들어간 다른
+# 프로세스(터미널에서 친 명령 같은)는 멈추거나 끄지 않아요.
+game_pids_wine() { # <wine_pids_lsof가 찍은 pid들>
+  local w=" $(echo $1 | tr '\n' ' ') " p
+  for p in $(pgrep -f "$GAME_PAT" 2>/dev/null || true); do
+    case "$w" in *" $p "*) echo "$p" ;; esac
+  done
+  return 0
+}
+# top이 적는 메모리 글자("541M", "1392K+", "11G")를 MB로 바꾸는 awk 함수
+MEM_AWK='function mb(v,   u, n) { gsub(/[+-]/, "", v); u = substr(v, length(v)); n = v + 0
+  if (u == "K") n /= 1024; else if (u == "G") n *= 1024; else if (u == "T") n *= 1048576; else if (u == "B") n /= 1048576
+  return n }'
+# "<Wine 전체 MB> <게임 MB> <프로세스 수>"를 찍어요. top 한 번으로 재고, top이 답하지 않으면 RSS 합으로 대신해요 (적게 잡혀요).
+wine_mem_sample() { # [pid …]  없으면 wine_pids_all
+  local pids="$*" args=() p gp out=""
+  [ -n "$pids" ] || pids="$(wine_pids_all)"
+  for p in $pids; do args+=(-pid "$p"); done
+  [ ${#args[@]} -gt 0 ] || { echo "0 0 0"; return 0; }
+  gp=" $(pgrep -f "$GAME_PAT" 2>/dev/null | tr '\n' ' ' || true)"
+  out="$(timed 10 top -l 1 "${args[@]}" -stats pid,mem 2>/dev/null | awk -v gp="$gp" "$MEM_AWK"'
+    f && NF >= 2 { m = mb($2); t += m; c++; if (index(gp, " " $1 " ")) g += m }
+    $1 == "PID" { f = 1 }
+    END { if (c) printf "%d %d %d\n", t, g, c }' || true)"
+  if [ -z "$out" ]; then
+    # shellcheck disable=SC2086
+    out="$(ps -o pid=,rss= -p "$(echo $pids | tr ' ' ',')" 2>/dev/null | awk -v gp="$gp" '
+      { m = $2 / 1024; t += m; c++; if (index(gp, " " $1 " ")) g += m } END { if (c) printf "%d %d %d\n", t, g, c }' || true)"
+  fi
+  echo "${out:-0 0 0}"
+}
+# 프로세스마다 한 줄: pid, 메모리, 스레드 수, 이름 (보고서와 ./silverctl.sh memory용). 스레드 수 열을 모르는 top이면 빼고 찍어요.
+wine_mem_table() { # <pid들>
+  local args=() p out=""
+  for p in $1; do args+=(-pid "$p"); done
+  [ ${#args[@]} -gt 0 ] || return 0
+  out="$(timed 10 top -l 1 "${args[@]}" -stats pid,mem,threads,command 2>/dev/null | awk '$1 == "PID" { f = 1 } f' || true)"
+  [ -n "$out" ] || out="$(timed 10 top -l 1 "${args[@]}" -stats pid,mem,command 2>/dev/null | awk '$1 == "PID" { f = 1 } f' || true)"
+  if [ -n "$out" ]; then printf '%s\n' "$out"; fi
+  return 0
 }
 mac_memory_mb() { echo $(( $(sysctl -n hw.memsize 2>/dev/null || echo 17179869184) / 1048576 )); }
-# 창 없이 메모리가 너무 커진 게임을 끄기 전에 원인을 찾을 단서를 남겨요 (이슈 #5): 설정, 메모리 압박, 게임이 올린 그래픽 라이브러리
-mem_mark() { # <게임 pid> <Wine 전체 MB>
-  local f p; mkdir -p "$LOG_DIR" "$PLAY_DIR"
+mem_pressure() { # macOS 메모리 압박 단계: 1 보통, 2 주의, 4 위험
+  local l; l="$(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null || echo 1)"
+  [[ "$l" =~ ^[0-9]+$ ]] || l=1
+  echo "$l"
+}
+# 한도를 넘었나요: Wine 전체가 맥 메모리의 MEM_GUARD_PCT% 이상이거나, 메모리 압박이 '위험'이면서 MEM_GUARD_CRIT% 이상
+mem_guard_over() { # <Wine 전체 MB> <압박 단계>
+  local mac; mac="$(mac_memory_mb)"
+  [ "$1" -ge $((mac * MEM_GUARD_PCT / 100)) ] || { [ "$2" -ge 4 ] && [ "$1" -ge $((mac * MEM_GUARD_CRIT / 100)) ]; }
+}
+# 그 뒤에 메모리 지킴이가 게임을 껐나요
+mem_quit_since() { # <epoch 초>
+  local t=""
+  if [ -f "$MEMQUIT_FLAG" ]; then read -r t _ < "$MEMQUIT_FLAG" || true; fi
+  [[ "$t" =~ ^[0-9]+$ ]] && [ "$t" -ge "$1" ]
+}
+# 게임 창이 지금 있나요 (Wine 안에서 봐요: 창 목록은 wineserver가 답해서 게임을 멈춰 둔 채로도 알 수 있어요). 0 = 있어요.
+# 메모리가 모자라면 Wine 프로세스를 새로 띄우는 것부터 오래 걸릴 수 있어서, 15초 안에 답이 없으면 없는 걸로 봐요.
+gamewin_now() {
+  local out="$PLAY_DIR/.gamewin.$$" p i rc=1
+  rm -f "$out"
+  ( if spwin /gamewin >/dev/null 2>&1; then echo 0 > "$out"; else echo 1 > "$out"; fi ) & p=$!
+  for i in $(seq 30); do [ -s "$out" ] && break; sleep 0.5; done
+  if [ -s "$out" ]; then rc="$(cat "$out")"; else kill "$p" 2>/dev/null || true; fi
+  rm -f "$out"
+  [ "$rc" = 0 ]
+}
+# 끄기 전에 원인을 찾을 단서를 남겨요: 잰 값과 그 흐름, 메모리 압박과 스왑, 설정, 프로세스마다 메모리, 게임이 올린 그래픽
+# 라이브러리. 앞부분은 바로 적고 mem-quit 표시도 바로 남겨요 (게임시작이 그걸 보고 결과를 알려요). 느린 부분(top, lsof)은
+# 15초까지만 기다려요. 게임은 멈춰 둔 상태라 그동안 더 늘지 않아요.
+mem_mark() { # <Wine 전체 MB> <게임 MB> <압박 단계> <Wine pid들>
+  local f p i gp; mkdir -p "$LOG_DIR" "$PLAY_DIR"
   f="$LOG_DIR/memory-$(date +%Y%m%d-%H%M%S).txt"
+  gp="$(game_pid)"
   {
     echo "Silver Palace memory guard, $(date '+%Y-%m-%d %H:%M:%S %z')"
-    echo "Game process: pid $1; all Wine processes use $2 MB; no game window yet (limit ${MEM_GUARD_PCT}% of $(mac_memory_mb) MB)"
-    echo "Settings: engine=$(setting engine) tpshell=$(setting tpshell) metalfx=$(setting metalfx) dx=$(setting dx) runtime=$(runtime_active)"
-    echo "Memory pressure level: $(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null || echo '?') (1 normal, 2 warning, 4 critical)"
+    echo "All Wine processes of this launcher: $1 MB (the game: $2 MB), no game window yet"
+    echo "Mac memory: $(mac_memory_mb) MB; limit ${MEM_GUARD_PCT}%, or ${MEM_GUARD_CRIT}% under critical memory pressure"
+    echo "Memory pressure level: $3 (1 normal, 2 warning, 4 critical)"
     sysctl vm.swapusage 2>/dev/null || true
-    ps -o pid=,%cpu=,rss=,etime=,state= -p "$1" 2>/dev/null || true
-    echo; echo "--- Graphics libraries loaded by the game"
-    lsof -p "$1" 2>/dev/null | awk '{ print $NF }' | grep -iE 'd3d|dxgi|dxmt|winemetal|vulkan|moltenvk|nvngx|nvapi' | sed 's|.*/||' | sort -u || true
-    echo; echo "--- Wine processes (memory as in Activity Monitor)"
-    for p in $(wine_pids_all); do
-      printf '%s %s %s\n' "$p" "$(top -l 1 -pid "$p" -stats mem 2>/dev/null | awk 'NF { v = $1 } END { print v }')" "$(ps -o command= -p "$p" 2>/dev/null | LC_ALL=C cut -c1-120)"
-    done
+    echo "Settings: engine=$(setting engine) tpshell=$(setting tpshell) metalfx=$(setting metalfx) dx=$(setting dx) runtime=$(runtime_active) game=$(game_version)"
+    if [ -s "$MEM_SERIES" ]; then
+      echo; echo "--- Samples before the quit: time, all Wine MB, game MB, processes, pressure"
+      tail -n 40 "$MEM_SERIES"
+    fi
   } 2>/dev/null | redact > "$f"
-  echo "$(date +%s) $2 $f" > "$MEMQUIT_FLAG"
+  echo "$(date +%s) $1 $f" > "$MEMQUIT_FLAG"
+  (
+    {
+      echo; echo "--- Wine processes (MEM as in Activity Monitor)"
+      wine_mem_table "$4"
+      echo; echo "--- The same processes in ps (pid, %cpu, rss KB, elapsed, state, command)"
+      # shellcheck disable=SC2086
+      ps -o pid=,%cpu=,rss=,etime=,state=,command= -p "$(echo $4 | tr ' ' ',')" 2>/dev/null | LC_ALL=C cut -c1-200 || true
+      if [ -n "$gp" ]; then
+        echo; echo "--- Graphics libraries loaded by the game"
+        lsof -p "$gp" 2>/dev/null | awk '{ print $NF }' | grep -iE 'd3d|dxgi|dxmt|winemetal|vulkan|moltenvk|nvngx|nvapi' | sed 's|.*/||' | sort -u || true
+      fi
+    } 2>/dev/null | redact >> "$f"
+  ) & p=$!
+  for i in $(seq 30); do kill -0 "$p" 2>/dev/null || break; sleep 0.5; done
+  kill "$p" 2>/dev/null || true
+  return 0
+}
+# 창 없이 메모리가 한도를 넘은 게임을 꺼요 (게임 프로세스는 이미 멈춰 둔 상태예요). 단서를 남기고, 게임을 바로 끄고(SIGKILL),
+# 남은 Wine도 wineserver -k로 정리해요 (공식 실행기까지: 다음 게임시작은 깨끗한 상태에서 해요). 그래도 남은 이 런처의 Wine
+# 프로세스는 하나씩 꺼요.
+mem_guard_quit() { # <Wine 전체 MB> <게임 MB> <압박 단계> <Wine pid들> <신호를 보내도 되는 게임 pid들>
+  local p i
+  mem_mark "$1" "$2" "$3" "$4"
+  for p in $5; do kill -KILL "$p" 2>/dev/null || true; done
+  for i in $(seq 10); do game_up || break; sleep 0.5; done
+  if [ -x "$WINE_DIR/bin/wineserver" ]; then wserver -k 2>/dev/null || true; fi
+  for i in $(seq 20); do { wine_running || game_up; } || break; sleep 0.5; done
+  if wine_running || game_up; then
+    for p in $(wine_pids_lsof); do kill -KILL "$p" 2>/dev/null || true; done
+    # 마지막 수단: lsof도 wineserver도 못 끈 게임. 명령줄뿐 아니라 프로세스 이름 자체가 게임 실행 파일인 것만 꺼요
+    # (Wine 프로세스는 ps의 comm이 Windows 경로예요. 명령줄에 게임 이름을 적은 다른 명령은 comm이 그 명령 이름이에요)
+    for p in $(pgrep -f "$GAME_PAT" 2>/dev/null || true); do
+      if ps -o comm= -p "$p" 2>/dev/null | grep -E "$GAME_PAT" >/dev/null; then kill -KILL "$p" 2>/dev/null || true; fi
+    done
+  fi
+  return 0
+}
+# 한 번 재서 적어 두고, 한도를 넘었으면 게임을 끄거나 놓아줘요. 0 = 게임을 껐어요.
+#   1. 잘못 잰 한 번으로 끄지 않게 바로 다시 재요. 두 번 다 넘어야 해요.
+#   2. 게임 프로세스를 멈춰요 (SIGSTOP): 확인하는 동안 더 늘지 않아요. 이 런처의 Wine 프로세스로 확인된 것만 멈춰요.
+#   3. 게임 창이 있으면 (이번 판에 본 적이 있거나 지금 있으면) 다시 돌게 놓아주고, 이 판에서는 더 재지 않아요.
+#      창이 있는 게임은 메모리를 많이 써도 끄지 않아요.
+#   4. 창이 없으면 꺼요 (mem_guard_quit).
+mem_guard_check() {
+  local lw pids mb gmb np lvl gp p
+  lw="$(wine_pids_lsof)"; pids="$(wine_pids_all "$lw")"
+  # shellcheck disable=SC2086
+  read -r mb gmb np <<< "$(wine_mem_sample $pids)"; lvl="$(mem_pressure)"
+  echo "$(date +%H:%M:%S) $mb $gmb $np $lvl" >> "$MEM_SERIES"
+  mem_guard_over "$mb" "$lvl" || return 1
+  # shellcheck disable=SC2086
+  read -r mb gmb np <<< "$(wine_mem_sample $pids)"; lvl="$(mem_pressure)"
+  echo "$(date +%H:%M:%S) $mb $gmb $np $lvl (checked again)" >> "$MEM_SERIES"
+  mem_guard_over "$mb" "$lvl" || return 1
+  gp="$(game_pids_wine "$lw")"
+  for p in $gp; do kill -STOP "$p" 2>/dev/null || true; done
+  if [ -f "$GAMEWIN_FLAG" ] || gamewin_now; then
+    : > "$GAMEWIN_FLAG"
+    for p in $gp; do kill -CONT "$p" 2>/dev/null || true; done
+    echo "$(date +%H:%M:%S) over the limit, but the game has a window: left running" >> "$MEM_SERIES"
+    return 1
+  fi
+  mem_guard_quit "$mb" "$gmb" "$lvl" "$pids" "$gp"
+  return 0
+}
+# 메모리 지킴이가 보는 값을 그대로 찍어요 (아무것도 바꾸거나 끄지 않아요)
+cmd_memory() {
+  local pids srv mac lvl mb gmb np
+  mac="$(mac_memory_mb)"; lvl="$(mem_pressure)"; srv="$(wine_server_dir || true)"
+  pids="$(wine_pids_all)"
+  # shellcheck disable=SC2086
+  read -r mb gmb np <<< "$(wine_mem_sample $pids)"
+  echo "guard=$(setting mem_guard)"
+  echo "mac_mb=$mac"
+  echo "limit_mb=$((mac * MEM_GUARD_PCT / 100))"
+  echo "critical_limit_mb=$((mac * MEM_GUARD_CRIT / 100))"
+  echo "pressure=$lvl"
+  echo "server_dir=$([ -n "$srv" ] && [ -d "$srv" ] && echo 1 || echo 0)"
+  echo "wine_procs=$np"
+  echo "wine_mb=$mb"
+  echo "game_mb=$gmb"
+  echo "game_window_seen=$([ -f "$GAMEWIN_FLAG" ] && echo 1 || echo 0)"
+  echo "over=$(mem_guard_over "$mb" "$lvl" && echo 1 || echo 0)"
+  wine_mem_table "$pids"
 }
 cmd_play_watch() {
-  local i now start="" seen="" hb=0 pid cpu lg t quiet low=0 hung=0 hung_at=0 fp bg=0 want win=0 mc=0 mb lvl memlimit critlimit
+  local i now start="" seen="" hb=0 pid cpu lg t quiet low=0 hung=0 hung_at=0 fp bg=0 want armed mc=0 wc=0 wp=""
   mkdir -p "$PLAY_DIR"
   if watch_alive && [ "$(cat "$WATCH_PID")" != "$$" ]; then return 0; fi
   echo $$ > "$WATCH_PID"
@@ -1548,7 +1737,7 @@ cmd_play_watch() {
   [[ "$start" =~ ^[0-9]+$ ]] || start=$now
   echo "$start $now" > "$PLAY_OPEN"; hb=$now
   rm -f "$HUNG_FLAG"
-  memlimit=$(( $(mac_memory_mb) * MEM_GUARD_PCT / 100 )); critlimit=$(( $(mac_memory_mb) * MEM_GUARD_CRIT / 100 ))
+  armed="$(setting mem_guard)"; : > "$MEM_SERIES"
   if [ "$(setting game_mode_force)" = 1 ]; then game_mode_force_begin; fi
   while game_up; do
     sleep 3
@@ -1562,14 +1751,17 @@ cmd_play_watch() {
       if [ $want = 1 ] || [ $bg = 1 ]; then launcher_bg $want; bg=$want; fi
     fi
     pid="$(game_pid)"; [ -n "$pid" ] || continue
-    # 게임 창이 뜨기 전에 Wine 메모리가 끝없이 늘면 (이슈 #5: 16GB 맥) macOS가 앱을 멈추고 강제로 끄기 전에 게임을 꺼요.
-    # 15초마다 메모리(와 macOS 메모리 압박)만 재고, 한도를 넘었을 때만 창을 찾아봐요. 창이 한 번 보였으면 이 판에서는 더 보지 않아요.
-    if [ $win = 0 ] && [ $((now - mc)) -ge 15 ]; then
-      mc=$now; mb="$(wine_footprint_mb)"
-      lvl="$(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null || echo 1)"; [[ "$lvl" =~ ^[0-9]+$ ]] || lvl=1
-      if [ "$mb" -ge "$memlimit" ] || { [ "$lvl" -ge 4 ] && [ "$mb" -ge "$critlimit" ]; }; then
-        if spwin /gamewin >/dev/null; then win=1
-        else mem_mark "$pid" "$mb"; wserver -k 2>/dev/null || true; break
+    # 메모리 지킴이: 이번 판에서 게임 창을 볼 때까지만 재요 (mem_guard_check). 게임시작이 기다리다 놓친 창(5분 넘게
+    # 걸린 첫 실행, 공식 실행기 창에서 직접 켠 게임)은 30초마다 뒤에서 찾아봐요. 찾으면 표시를 남기고 지킴이는 물러나요.
+    if [ "$armed" = 1 ]; then
+      if [ -f "$GAMEWIN_FLAG" ]; then armed=0
+      else
+        if [ $((now - mc)) -ge $MEM_GUARD_EVERY ]; then
+          mc=$now
+          if mem_guard_check; then break; fi
+        fi
+        if [ $((now - wc)) -ge 30 ] && ! play_starting && { [ -z "$wp" ] || ! kill -0 "$wp" 2>/dev/null; }; then
+          wc=$now; ( spwin /gamewin >/dev/null 2>&1 && : > "$GAMEWIN_FLAG" ) & wp=$!
         fi
       fi
     fi
@@ -1591,7 +1783,7 @@ cmd_play_watch() {
     fi
   done
   echo "$start $(date +%s)" > "$PLAY_OPEN"; play_session_close
-  rm -f "$HUNG_FLAG"
+  rm -f "$HUNG_FLAG" "$GAMEWIN_FLAG"
   if [ $bg = 1 ]; then launcher_bg 0; fi
   game_mode_force_end
   rm -f "$WATCH_PID"
@@ -1654,13 +1846,15 @@ report_tail() { # <제목> <파일> [줄 수]
 }
 newest() { ls -t "$@" 2>/dev/null | head -1 || true; }
 cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<경로>를 찍어요
-  local app="" f ver gv="" hung="" aq="" mq=""
+  local app="" f ver gv="" hung="" aq="" mq="" mqt=""
   [ "${1:-}" = --app ] && app="${2:-}"
   mkdir -p "$LOG_DIR"; f="$LOG_DIR/report-$(date +%Y%m%d-%H%M%S).txt"
   ver="?"; [ -n "$app" ] && ver="$(plist_get "$app" CFBundleShortVersionString)"
   gv="$(game_version)"
   [ -f "$HUNG_FLAG" ] && hung="$(cut -d' ' -f2- "$HUNG_FLAG")"
-  [ -f "$MEMQUIT_FLAG" ] && mq="$(cut -d' ' -f3- "$MEMQUIT_FLAG")"
+  if [ -f "$MEMQUIT_FLAG" ]; then
+    mq="$(cut -d' ' -f3- "$MEMQUIT_FLAG")"; mqt="$(date -r "$(cut -d' ' -f1 "$MEMQUIT_FLAG")" '+%Y-%m-%d %H:%M' 2>/dev/null || true)"
+  fi
   [ -f "$AUTOQUIT_FLAG" ] && aq="$(date -r "$(cat "$AUTOQUIT_FLAG")" '+%Y-%m-%d %H:%M' 2>/dev/null || true)"
   {
     # 무슨 일이 있었는지, 다시 생기게 하는 법, 언제는 앱의 문제 보고 창이 GitHub 이슈 양식(.github/ISSUE_TEMPLATE/bug_report.yml)
@@ -1683,10 +1877,12 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
     echo "- Game running: $(game_up && echo yes || echo no), official launcher running: $(launcher_up && echo yes || echo no)"
     echo "- Hang detected: ${hung:+yes, see $(basename "$hung")}${hung:-no}"
     echo "- Last auto quit: ${aq:-never}"
-    echo "- Memory guard: ${mq:+quit a game with no window, see $(basename "$mq")}${mq:-never}"
+    echo "- Memory guard: ${mq:+last quit a game with no window at ${mqt:-?}, see $(basename "$mq")}${mq:-never quit a game}"
+    echo "- Memory now: $(cmd_memory | grep -E '^(guard|mac_mb|pressure|wine_procs|wine_mb|game_mb)=' | tr '\n' ' ')"
     echo "- Download: $(cmd_download_status 2>/dev/null | awk -F= '$1=="state" || $1=="gb" || $1=="last_result" {printf "%s=%s ", $1, $2}')"
     report_tail "Hang report" "$hung" 30
-    report_tail "Memory guard report" "$mq" 40
+    report_tail "Memory guard report" "$mq" 120
+    if [ -s "$MEM_SERIES" ]; then report_tail "Memory before the game window, last game start (time, all Wine MB, game MB, processes, pressure)" "$MEM_SERIES" 30; fi
     report_tail "Launcher play log" "$(newest "$LOG_DIR"/play-*.log)" 30
     report_tail "Official launcher log" "$(newest "$LOG_DIR"/launcher-*.log)" 20
     report_tail "Game log" "$(game_log)" 60
@@ -2069,7 +2265,7 @@ main() {
     launcher-window) cmd_launcher_window "$@" ;; launcher-quit) cmd_launcher_quit "$@" ;;
     launcher-warm) cmd_launcher_warm "$@" ;; launcher-close-soon) cmd_launcher_close_soon ;;
     settings) cmd_settings ;; set) cmd_set "$@" ;; get) setting "${1:?}" ;;
-    play-watch) cmd_play_watch ;; playtime) cmd_playtime ;; report) cmd_report "$@" ;;
+    play-watch) cmd_play_watch ;; playtime) cmd_playtime ;; report) cmd_report "$@" ;; memory) cmd_memory ;;
     cleanup) cmd_cleanup "$@" ;; logs-prune) logs_prune ;; diagnose) cmd_diagnose ;; uninstall) cmd_uninstall "$@" ;; home-info) cmd_home_info ;; move-home) cmd_move_home "$@" ;;
     wine-terminal) cmd_wine_terminal ;; winecfg) need_prefix; w winecfg ;;
     -h|--help|help) awk 'NR > 1 && /^#/ {sub(/^# ?/, ""); print; next} NR > 1 {exit}' "$0" ;;
