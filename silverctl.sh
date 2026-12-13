@@ -45,7 +45,7 @@
 #       power_preset(0/1, 배터리로 게임을 켜면 그래픽을 ‘조용히’로, 전원을 꽂고 켜면 원래대로)
 #       runtime_flavor(standard/lite, 기본 실버 와인 또는 저사양 판. 바꾸면 install-runtime으로 그 자리에서 바꿔요)
 #       mem_guard(0/1, 게임 창이 뜨기 전에 Wine 메모리가 맥 메모리의 70%를 넘으면 게임을 꺼요. 지금 값은 ./silverctl.sh memory)
-#       wine_log(0/1/2, 진단 기록: 게임을 켤 때 Wine과 DXMT가 하는 일을 실행기 로그에 적어요. 2는 메모리 할당까지. 느려져요)
+#       wine_log(0/1/2, 진단 기록: 게임을 켤 때 Wine과 DXMT가 하는 일을 실행기 로그에 적어요. 2는 1과 같아요. 느려져요)
 set -euo pipefail
 
 APP_HOME="${SILVER_HOME:-$HOME/Library/Application Support/Silver Palace Launcher}"
@@ -215,6 +215,11 @@ reg_add() { w reg add "$@" /f >/dev/null 2>&1 || die "레지스트리 설정 실
 need_wine()   { [ -x "$WINE_DIR/bin/wine" ] || die "Wine이 없어요. 먼저 ./silverctl.sh setup"; }
 need_prefix() { need_wine; [ -d "$DRIVE_C" ] || die "Windows 환경이 없어요. 먼저 ./silverctl.sh setup"; }
 
+# 게임은 macOS 27부터 켜지는 것으로 확인됐어요 (이슈 #6: 같은 맥이 26.2에서는 창 없이 메모리만 늘고, 27로 올리니 켜졌어요).
+# 확인된 맥이 한 대라 막지는 않고 알리기만 해요. 런처 자체는 macOS 14부터 돌아요.
+MACOS_GAME_MIN=27
+macos_version() { sw_vers -productVersion 2>/dev/null || echo 0; }
+macos_old() { local m; m="$(macos_version | cut -d. -f1)"; [[ "$m" =~ ^[0-9]+$ ]] && [ "$m" -gt 0 ] && [ "$m" -lt $MACOS_GAME_MIN ]; }
 rosetta_ok() { /usr/bin/pgrep -q oahd || /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null; }
 check_mac() {
   [ "$(uname -m)" = arm64 ] || die "Apple Silicon 맥(M1 이상)에서만 돼요."
@@ -603,6 +608,7 @@ cmd_probe() { # [폴더]
 
 cmd_play() { # [--official|--launcher|--direct]
   need_prefix
+  if macos_old; then warn "macOS 27보다 낮은 버전에서는 게임 창이 뜨지 않고 메모리만 늘어난다는 보고가 있어요. macOS를 27 이상으로 업데이트해 주세요."; fi
   if ! game_up; then   # 그래픽이나 언어를 못 바꿔도 게임은 켜요
     power_preset || true
     game_lang_apply || true
@@ -1103,24 +1109,35 @@ cmd_game_update() { # [--show] [--force]  공식 실행기를 창 없이 띄워 
 }
 # 진단 기록 (설정 wine_log): 게임이 창 없이 멈추거나 메모리만 느는 맥에서, Wine이 무엇을 하고 있었는지 적어 보내게 해요.
 # 게임은 공식 실행기의 자식이라 실행기를 켤 때 준 값을 물려받고, 적는 곳도 실행기 로그예요.
-#   1: 오류와 빠진 기능 알림(err, fixme), 올린 DLL(loaddll), 예외(seh). 2: 여기에 메모리 할당(virtual)까지 (금방 커져요).
+#   오류와 빠진 기능 알림(err, fixme), 올린 DLL(loaddll), 예외(seh), 메모리 할당(virtual: 금방 커져서 아래처럼 크기를 묶어요).
+#   0.3.16에서는 메모리 할당이 2단계에만 있었어요. 조용히 도는 스레드는 그것 없이는 안 보여서 이제 늘 같이 적어요 (2는 1과 같아요).
 #   heap, relay, process 채널은 쓰지 않아요 (너무 크고, 타이밍을 바꾸고, 명령줄을 찍어요).
-WINE_LOG_CHANNELS="err+all,fixme+all,+loaddll,+seh,+pid,+tid,+timestamp"
-wine_log_channels() { if [ "$(setting wine_log)" = 2 ]; then echo "$WINE_LOG_CHANNELS,+virtual"; else echo "$WINE_LOG_CHANNELS"; fi; }
+WINE_LOG_CHANNELS="err+all,fixme+all,+loaddll,+seh,+virtual,+pid,+tid,+timestamp"
 WINE_LOG_HEAD=8388608    # 로그 앞부분 8MB는 <로그>에
 WINE_LOG_PART=12582912   # 그 뒤는 <로그>.tail-a와 .tail-b에 12MB씩 번갈아 (늘 마지막 12MB 넘게 남아요)
+WINE_LOG_VHEAD=4194304   # 메모리 할당 줄은 따로 <로그>.virt에: 앞부분 4MB,
+WINE_LOG_VPART=8388608   # 그 뒤는 <로그>.virt.tail-a와 .tail-b에 8MB씩 번갈아
 # 표준 입력을 받아 위 크기대로 나눠 적어요. 디스크를 채우지 않으면서 처음과 마지막(되풀이되는 부분)을 남겨요.
+# 메모리 할당 줄(:trace:virtual:)은 다른 줄보다 훨씬 많아서 따로 담아요: 같이 두면 게임이 올린 DLL, 오류, 예외 줄이 앞부분에서
+# 밀려나요. 할당 뒤마다 찍히는 영역 덤프는 머리 줄(View:)만 남기고 쪽 범위 줄은 버려요.
 wine_log_writer() { # <로그>
-  rm -f "$1.tail-a" "$1.tail-b" "$1.tail-cur"
-  # 오류, 빠진 기능, 예외, DLL 줄은 줄마다 바로 디스크에 적어요 (멈추기 직전 줄이 중요해요). 메모리 할당 줄(2단계)은 아주
-  # 많아서 256줄씩 모아 적어요. 파일은 처음 열 때 비워져서 꼬리는 돌아올 때마다 새로 시작해요.
-  LC_ALL=C awk -v f="$1" -v head="$WINE_LOG_HEAD" -v part="$WINE_LOG_PART" '
-    BEGIN { out = f; lim = head; printf "" > out }
-    { if (n >= lim) {   # 다음 꼬리로 넘어가고, 지금 쓰는 꼬리가 어느 쪽인지 .tail-cur에 적어 둬요 (파일 시각은 초 단위라 못 믿어요)
-        close(out); cur = (++k % 2 ? "a" : "b"); out = f ".tail-" cur; n = 0; lim = part
-        print cur > (f ".tail-cur"); close(f ".tail-cur") }
-      print > out; n += length($0) + 1
-      if (++c >= 256 || $0 !~ /:trace:virtual:/) { fflush(out); c = 0 } }' 2>/dev/null || true
+  rm -f "$1.tail-a" "$1.tail-b" "$1.tail-cur" "$1.virt" "$1.virt.tail-a" "$1.virt.tail-b" "$1.virt.tail-cur"
+  # 오류, 빠진 기능, 예외, DLL 줄은 줄마다 바로 디스크에 적어요 (멈추기 직전 줄이 중요해요). 메모리 할당 줄은 256줄씩 모아
+  # 적어요. 꼬리로 넘어갈 때마다 지금 쓰는 꼬리가 어느 쪽인지 .tail-cur에 적어 둬요 (파일 시각은 초 단위라 못 믿어요).
+  LC_ALL=C awk -v f="$1" -v head="$WINE_LOG_HEAD" -v part="$WINE_LOG_PART" -v vhead="$WINE_LOG_VHEAD" -v vpart="$WINE_LOG_VPART" '
+    function put(i, line,   cur) {
+      if (n[i] >= lim[i]) {
+        close(out[i]); cur = ((++k[i] % 2) ? "a" : "b"); out[i] = base[i] ".tail-" cur; n[i] = 0; lim[i] = rot[i]
+        print cur > (base[i] ".tail-cur"); close(base[i] ".tail-cur") }
+      print line > out[i]; n[i] += length(line) + 1
+    }
+    BEGIN { base[1] = f; out[1] = f; lim[1] = head; rot[1] = part; base[2] = f ".virt"; out[2] = f ".virt"; lim[2] = vhead; rot[2] = vpart
+      printf "" > out[1] }
+    index($0, ":trace:virtual:") {
+      if (index($0, ":dump_view ") && !index($0, ":dump_view View: ")) next
+      put(2, $0); if (++c >= 256) { fflush(out[2]); c = 0 }
+      next }
+    { put(1, $0); fflush(out[1]) }' 2>/dev/null || true
 }
 # 진단 기록의 조각들을 적힌 순서대로: 앞부분, 더 오래된 꼬리, 새 꼬리
 wine_log_parts() { # <로그>
@@ -1130,22 +1147,184 @@ wine_log_parts() { # <로그>
     if [ "$(cat "$1.tail-cur" 2>/dev/null || true)" = a ]; then echo "$b"; echo "$a"; else echo "$a"; echo "$b"; fi
   elif [ -f "$a" ]; then echo "$a"; fi
 }
-# 보고서용: 가장 많이 되풀이된 줄의 종류(등급:채널:함수)와 예외 코드, 마지막 줄들. 진단 기록이 아니면 아무것도 찍지 않아요.
+wine_log_files() { wine_log_parts "$1"; echo "$1.tail-cur"; wine_log_parts "$1.virt"; echo "$1.virt.tail-cur"; }   # <로그>  조각과 조각 순서 표시, 메모리 호출 쪽까지
+# 진단 기록 전체(앞부분 + 꼬리 두 조각)를 한 번 훑어 보고서에 넣을 요약을 뽑는 awk. 줄마다 "<꼬리표>\t<줄 세울 값>\t<내용>"으로
+# 찍고, 줄 세우기와 자르기는 digest_part가 해요. macOS awk(BSD)로 돌아가요: printf 인자 안의 비교는 꼭 괄호로 싸요.
+#   S 전체 줄 수 · P 프로세스(pid: 프로그램) · K 줄의 종류(등급:채널:함수) · N 전체의 30%를 넘는 종류(꼬리에서 빼요)
+#   E 오류 줄 전체 · F 빠진 기능 줄 · X 예외(코드, 주소, 모듈) · L 예외 줄과 그 뒤 세 줄 · G 게임 프로세스가 마지막에 올린 모듈
+#   V 메모리 호출(스레드, 크기, 종류별 횟수) · W 스레드마다 달라고 한 메모리 합 · M 게임의 마지막 메모리 호출
+#   D 게임에서 자주 찍힌 메모리 영역 · B 게임에서 큰 메모리 영역
+WINE_DIGEST_AWK='
+function hx(s) { s = toupper(s); sub(/^0X/, "", s); while (length(s) < 16) s = "0" s; return s }
+function hnum(s,   i, n) { n = 0; for (i = 1; i <= length(s); i++) n = n * 16 + index("0123456789ABCDEF", substr(s, i, 1)) - 1; return n }
+function tohex(n,   s, d) { if (n <= 0) return "0"; s = ""; while (n > 0) { d = n % 16; s = substr("0123456789abcdef", d + 1, 1) s; n = (n - d) / 16 } return s }
+function clip(s, n) { return substr(s, 1, n) }
+function modof(pid, addr,   i, best, bi, a, d) {
+  a = hx(addr); best = ""; bi = 0
+  for (i = 1; i <= mn[pid]; i++) if ((mb[pid, i] "") <= (a "") && (bi == 0 || (mb[pid, i] "") > (best ""))) { best = mb[pid, i]; bi = i }
+  if (!bi) return "below every module"
+  if (addr == "?") return "no address"
+  if (substr(a, 1, 4) != "0000") return "high address, not in a module"
+  d = hnum(substr(a, 5)) - hnum(substr(best, 5))
+  if (d > 1073741824) return "not in a module"
+  return mname[pid, bi] "+0x" tohex(d)
+}
+{ if (index($0, "\r")) sub(/\r$/, ""); if (index($0, "\t")) gsub(/\t/, " ") }   # 거의 모든 줄에 없어서, 있을 때만 바꿔요
+!/^[0-9]+\.[0-9]+:[0-9a-f]+:[0-9a-f]+:[a-z]+:/ { other++; next }
+{
+  total++; r = $0
+  c = index(r, ":"); t = substr(r, 1, c - 1); r = substr(r, c + 1)
+  c = index(r, ":"); pid = substr(r, 1, c - 1); r = substr(r, c + 1)
+  c = index(r, ":"); tid = substr(r, 1, c - 1); r = substr(r, c + 1)
+  c = index(r, ":"); cls = substr(r, 1, c - 1); r = substr(r, c + 1)
+  c = index(r, ":"); ch = substr(r, 1, c - 1); r = substr(r, c + 1)
+  c = index(r, " "); if (c) { fn = substr(r, 1, c - 1); txt = substr(r, c + 1) } else { fn = r; txt = "" }
+  pt = pid ":" tid; kind = cls ":" ch ":" fn
+  if (t0 == "" || t + 0 < t0 + 0) t0 = t
+  if (t + 0 > t1 + 0) t1 = t
+  if (!(pid in pl)) { pf[pid] = t; pe[pid] = t; po[++np] = pid }
+  pl[pid]++; if (t + 0 > pe[pid] + 0) pe[pid] = t
+  if (!(kind in kn)) { kf[kind] = t; kl[kind] = t }
+  kn[kind]++; if (t + 0 > kl[kind] + 0) kl[kind] = t
+  kc[kind SUBSEP pt]++
+  isx = (fn == "dispatch_exception" && index(txt, "code=") == 1)
+  if (pt in follow) { if (isx) delete follow[pt]; else { xl[++nl] = "    " clip($0, 200); if (--follow[pt] <= 0) delete follow[pt] } }
+  if (ch == "loaddll") {
+    q = index(txt, "\" at ")
+    if (index(txt, "Loaded ") == 1 && q) {
+      name = substr(txt, 1, q - 1); sub(/.*\\/, "", name); sub(/^Loaded L"/, "", name)
+      base = substr(txt, q + 5); sub(/^0[xX]/, "", base); sub(/[^0-9A-Fa-f].*/, "", base)
+      mn[pid]++; mb[pid, mn[pid]] = hx(base); mname[pid, mn[pid]] = name
+      if (!(pid in exe) && name ~ /\.[Ee][Xx][Ee]$/) { exe[pid] = name; if (index(name, game)) gpid = pid }
+      kd = substr(txt, q + 5); sub(/^[^:]*: */, "", kd)
+      ring[pid, rn[pid] % 30] = t " " tid " " name " at " base " (" kd ")"
+    } else ring[pid, rn[pid] % 30] = t " " tid " " fn " " clip(txt, 150)
+    rn[pid]++
+  } else if (cls == "err") {
+    key = ch ":" fn " " txt
+    if (key in en) en[key]++; else if (ne < 400) { en[key] = 1; ef[key] = t " " pt; es[key] = ++ne } else eo++
+  } else if (cls == "fixme") {
+    key = ch ":" fn " " txt
+    if (key in fx) fx[key]++; else if (nf < 400) { fx[key] = 1; ff[key] = pt; nf++ } else fo++
+  }
+  if (ch == "virtual" && fn ~ /^Nt(Allocate|Free|Protect)VirtualMemory/) {
+    split(txt, v, " ")
+    key = pt " " fn " size " v[3] " " v[4] " " v[5]
+    if (key in vn) vn[key]++; else if (nvk < 2000) { vn[key] = 1; nvk++ } else vo++
+    if (fn ~ /^NtAllocate/) { vc[pt]++; if (v[3] ~ /^[0-9A-Fa-f]+$/ && length(v[3]) <= 12) vs[pt] += hnum(toupper(v[3])) }
+    if (pid == gpid) { vr[vrn % 12] = clip($0, 200); vrn++ }
+  } else if (ch == "virtual" && fn == "dump_view" && pid == gpid && index(txt, "View: ") == 1) {
+    # +virtual은 할당 뒤마다 그 영역(view) 전체를 찍어요: 게임에서 가장 자주 찍힌 영역과 가장 큰 영역이 곧 자라는 곳이에요
+    split(txt, v, " "); key = v[2]
+    if (key in dvn) dvn[key]++; else if (ndv < 5000) { dvn[key] = 1; ndv++ }
+    if (key in dvn) { dve[key] = v[4]; dvt[key] = t; dvk[key] = v[5] }
+  }
+  if (isx) {
+    code = txt; sub(/^code=/, "", code); sub(/ .*/, "", code)
+    addr = "?"; if (match(txt, /addr=[0-9A-Fa-fxX]+/)) { addr = substr(txt, RSTART + 5, RLENGTH - 5); sub(/^0[xX]/, "", addr) }
+    key = code " " addr " " pid
+    if (key in xn) xn[key]++; else if (nx < 400) { xn[key] = 1; xf[key] = t; nx++ } else xo++
+    # 같은 예외(코드, 주소, 프로세스)는 처음 두 번만 줄째로 남겨요: 게임 것 24번, 다른 프로세스 것 8번까지
+    if ((key in xn) && xn[key] <= 2 && ((pid == gpid && ngl < 24) || (pid != gpid && nol < 8))) {
+      if (pid == gpid) ngl++; else nol++
+      xl[++nl] = clip($0, 200); follow[pt] = 3
+    }
+  }
+}
+END {
+  printf "S\t0\tLines: %d with a Wine prefix (pid:tid:class:channel), %d without; Wine clock %s - %s\n", total, other, t0, t1
+  for (i = 1; i <= np; i++) { pid = po[i]
+    printf "P\t%d\t%s: %s, %d lines, %s - %s%s\n", pl[pid], pid, ((pid in exe) ? exe[pid] : "?"), pl[pid], pf[pid], pe[pid], ((pid == gpid) ? "  <- the game" : "") }
+  for (k in kc) { split(k, a, SUBSEP); if (kc[k] > kb[a[1]]) { kb[a[1]] = kc[k]; kw[a[1]] = a[2] } }
+  for (k in kn) {
+    printf "K\t%d\t%8d %s, mostly %s (%d), %s - %s\n", kn[k], kn[k], k, kw[k], kb[k], kf[k], kl[k]
+    if (kn[k] * 10 > total * 3) printf "N\t0\t:%s \n", k }
+  for (k in en) printf "E\t%d\t%s, %d x: %s\n", es[k], ef[k], en[k], clip(k, 300)
+  if (eo) printf "E\t999999\t(%d more err lines with other texts)\n", eo
+  for (k in fx) printf "F\t%d\t%8d %s (first by %s)\n", fx[k], fx[k], clip(k, 200), ff[k]
+  if (fo) printf "F\t0\t(%d more fixme lines with other texts)\n", fo
+  for (k in xn) { split(k, a, " ")
+    printf "X\t%d\t%8d code=%s addr=%s pid %s (%s): %s, first at %s\n", xn[k], xn[k], a[1], a[2], a[3], ((a[3] in exe) ? exe[a[3]] : "?"), modof(a[3], a[2]), xf[k] }
+  if (xo) printf "X\t0\t(%d more exceptions at other addresses)\n", xo
+  for (i = 1; i <= nl; i++) printf "L\t%d\t%s\n", i, xl[i]
+  for (k in vn) printf "V\t%d\t%8d %s\n", vn[k], vn[k], k
+  if (vo) printf "V\t0\t(%d more calls with other sizes)\n", vo
+  for (k in vc) { split(k, a, ":"); mbs = int(vs[k] / 1048576)
+    printf "W\t%d\t%8d MB asked in %d calls by %s (%s)\n", mbs, mbs, vc[k], k, ((a[1] in exe) ? exe[a[1]] : "?") }
+  for (i = ((vrn > 12) ? vrn - 12 : 0); i < vrn; i++) printf "M\t%d\t%s\n", i + 1, vr[i % 12]
+  for (k in dvn) { a1 = toupper(k); sub(/^0X/, "", a1); a2 = toupper(dve[k]); sub(/^0X/, "", a2); mbs = 0
+    if (length(a1) <= 12 && length(a2) <= 12) mbs = int((hnum(a2) - hnum(a1) + 1) / 1048576)
+    line = sprintf("%s - %s %s, %d MB at its last dump (%s), dumped %d times", k, dve[k], dvk[k], mbs, dvt[k], dvn[k])
+    printf "D\t%d\t%s\n", dvn[k], line; printf "B\t%d\t%s\n", mbs, line }
+  if (gpid != "") {
+    printf "G\t0\tGame process %s (%s): first line at %s, last line at %s, %d module lines; the last ones:\n", gpid, exe[gpid], pf[gpid], pe[gpid], rn[gpid]
+    n = rn[gpid]; for (i = ((n > 30) ? n - 30 : 0); i < n; i++) printf "G\t%d\t  %s\n", i + 1, ring[gpid, i % 30]
+  }
+}'
+wine_log_cat() { # <로그>  앞부분과 꼬리 조각을 적힌 순서대로 이어서 찍어요
+  local p
+  wine_log_parts "$1" | while IFS= read -r p; do cat "$p" 2>/dev/null || true; done
+}
+digest_part() { # <awk가 찍은 것> <꼬리표> <줄 수> [sort 방식: n 작은 것부터, nr 큰 것부터]
+  printf '%s\n' "$1" | LC_ALL=C awk -F'\t' -v t="$2" '$1 == t' | LC_ALL=C sort -s -t "$(printf '\t')" -k2,2"${4:-n}" | head -n "$3" | cut -f3- || true
+}
+# 보고서가 볼 진단 기록 고르기: 게임이 켜졌던 가장 새 실행기 로그. 앱을 다시 열거나 패치 확인을 하면 실행기만 뜬 새 로그가
+# 생겨서, 가장 새 로그에는 게임이 없을 수 있어요. 여덟 개까지만 거슬러 보고, 없으면 아무것도 찍지 않아요.
+diag_log_has_game() { # <로그>  앞부분이나 꼬리 조각에 게임이 켜진 줄이 있으면 참
+  local p
+  while IFS= read -r p; do
+    if grep -aF -m1 -- '-Win64-Shipping.exe" at ' "$p" >/dev/null 2>&1; then return 0; fi
+  done <<< "$(wine_log_parts "$1")"
+  return 1
+}
+diag_log_pick() { # 게임이 켜진 가장 새 로그. 그 줄이 꼬리에서 밀려났으면 꼬리 조각이 있는 가장 새 로그
+  local f n=0 big=""
+  ls -t "$LOG_DIR"/launcher-*.log 2>/dev/null | { while IFS= read -r f; do
+    n=$((n + 1)); [ $n -le 8 ] || break
+    if diag_log_has_game "$f"; then echo "$f"; exit 0; fi
+    if [ -z "$big" ] && [ -f "$f.tail-a" ]; then big="$f"; fi
+  done; if [ -n "$big" ]; then echo "$big"; fi; } || true
+}
+# 보고서용 요약: 어느 프로세스가 무엇인지, 줄의 종류, 오류 줄 전체, 예외(주소와 모듈), 게임이 마지막에 올린 모듈, 끝부분.
+# 로그의 대부분을 차지하는 종류(전체의 30% 넘게 되풀이된 줄)는 세기만 하고 끝부분에서는 빼요. 진단 기록이 아니면 아무것도 찍지 않아요.
 wine_log_digest() { # <로그> [꼬리 줄 수]
-  local parts a b p
+  local raw p noisy
   [ -f "$1" ] && grep -aE -m1 ':(trace|fixme|err|warn):' "$1" >/dev/null 2>&1 || return 0
-  # 마지막 두 조각을 이어서 봐요 (꼬리가 막 바뀐 직후에는 새 조각이 거의 비어 있어요)
-  parts="$(wine_log_parts "$1")"
-  b="$(printf '%s\n' "$parts" | tail -n 1)"; a="$(printf '%s\n' "$parts" | tail -n 2 | head -n 1)"
-  [ "$a" != "$b" ] || a=/dev/null
-  echo "Parts: $(printf '%s\n' "$parts" | while IFS= read -r p; do printf '%s %s KB; ' "$(basename "$p")" "$(kb_of "$p")"; done)"
-  echo "Most repeated kinds of lines in the last 20000 lines (count, class:channel:function):"
-  { tail -n 20000 "$a"; tail -n 20000 "$b"; } 2>/dev/null | tail -n 20000 | LC_ALL=C awk -F: '
-    { for (i = 1; i < NF; i++) if ($i == "trace" || $i == "fixme" || $i == "err" || $i == "warn") { k = $i ":" $(i + 1) ":" $(i + 2); sub(/ .*/, "", k); n[k]++; break }
-      if (match($0, /code=[0-9a-fA-F]+/)) e[substr($0, RSTART, RLENGTH)]++ }
-    END { for (k in n) printf "%8d %s\n", n[k], k; for (k in e) printf "%8d exception %s\n", e[k], k }' | sort -rn | head -n 18 || true
-  echo "Last lines:"
-  { tail -n "${2:-30}" "$a"; tail -n "${2:-30}" "$b"; } 2>/dev/null | tail -n "${2:-30}" | tr -d '\r' | LC_ALL=C cut -c1-220
+  echo "Parts: $({ wine_log_parts "$1"; if [ -f "$1.virt" ]; then wine_log_parts "$1.virt"; fi; } | while IFS= read -r p; do printf '%s %s KB; ' "$(basename "$p")" "$(kb_of "$p")"; done)"
+  raw="$({ wine_log_cat "$1"; if [ -f "$1.virt" ]; then wine_log_cat "$1.virt"; fi; } | LC_ALL=C awk -v game="-Win64-Shipping.exe" "$WINE_DIGEST_AWK" 2>/dev/null || true)"
+  digest_part "$raw" S 1
+  echo "== Processes (pid: program, lines, first - last time on Wine's clock)"
+  digest_part "$raw" P 14 nr
+  echo "== Errors in full, in order (first time, pid:tid, count, text)"
+  digest_part "$raw" E 40
+  echo "== Exceptions (count, code, address, process, nearest module below + offset)"
+  digest_part "$raw" X 20 nr
+  echo "== The game's modules"
+  digest_part "$raw" G 31
+  if [ -n "$(digest_part "$raw" V 1)" ]; then
+    echo "== Memory asked for, by thread, in the kept part of the memory log (NtAllocateVirtualMemory: MB, calls, pid:tid)"
+    digest_part "$raw" W 8 nr
+    echo "== Memory calls (count, pid:tid, call, size in hex, type, protection)"
+    digest_part "$raw" V 16 nr
+    echo "== Memory calls of the game, the last ones"
+    digest_part "$raw" M 12
+    echo "== Regions of the game dumped most often (start - end, kind, size, times)"
+    digest_part "$raw" D 5 nr
+    echo "== Regions of the game, largest"
+    digest_part "$raw" B 5 nr
+  fi
+  echo "== Kinds of lines (count, class:channel:function, the pid:tid with most of them, first - last time)"
+  digest_part "$raw" K 22 nr
+  echo "== Missing features (count, text, first pid:tid)"
+  digest_part "$raw" F 25 nr
+  echo "== Exception lines with the three after each (the first two of each kind)"
+  digest_part "$raw" L 128
+  # 메모리 할당 줄은 위에 따로 정리했으니 끝부분에서는 늘 빼요 (0.3.16의 2단계 로그에는 섞여 있어요). awk -v 값에는 줄바꿈을
+  # 못 넣어서 |로 이어요
+  noisy="$(digest_part "$raw" N 8 | tr '\n' '|'):trace:virtual:"
+  echo "== Last lines, without memory calls and without the kinds that fill over 30% of the log"
+  wine_log_cat "$1" | tr -d '\r' | LC_ALL=C awk -v pats="$noisy" 'BEGIN { n = split(pats, p, "|") }
+    { for (i = 1; i <= n; i++) if (p[i] != "" && index($0, p[i])) next; print }' | tail -n "${2:-30}" | LC_ALL=C cut -c1-220 || true
 }
 need_launcher() { [ -f "$(exe_of launcher)" ] || die "공식 실행기가 없어요. 먼저 설치 파일로 설치해 주세요."; }
 game_update_start() { # <1이면 실행기 창을 보여요>  공간 검사 없이 공식 실행기를 띄워요 (게임시작과 다운로드 단추도 써요)
@@ -1162,8 +1341,10 @@ game_update_start() { # <1이면 실행기 창을 보여요>  공간 검사 없�
     rm -f "$PAUSED_FLAG"
     say "공식 실행기를 뒤에서 켜요"
     apply_settings
-    if [ "$(setting wine_log)" = 0 ]; then (cd "$(dirname "$l")" && w "$l" >"$log" 2>&1 &)
-    else (cd "$(dirname "$l")" && WINEDEBUG="$(wine_log_channels)" DXMT_LOG_LEVEL=debug w "$l" 2>&1 | wine_log_writer "$log" &); fi
+    # 뒤에 남는 셸이 이 스크립트의 출력을 물려받으면 안 돼요: 진단 기록을 켜면 그 셸이 실행기가 꺼질 때까지 남아서(기록을
+    # 받아 적느라), 출력이 닫히기를 기다리는 앱에서 '패치 확인'과 '다운로드'가 "공식 실행기를 뒤에서 켜요"에서 멈춰 있었어요
+    if [ "$(setting wine_log)" = 0 ]; then (cd "$(dirname "$l")" && w "$l" >"$log" 2>&1 &) >/dev/null 2>&1
+    else (cd "$(dirname "$l")" && WINEDEBUG="$WINE_LOG_CHANNELS" DXMT_LOG_LEVEL=debug w "$l" 2>&1 | wine_log_writer "$log" &) >/dev/null 2>&1; fi
     # 창 없이 켤 때는 본 창이 뜨는 순간 숨겨요 (숨김 지기는 3초마다 봐서 그 사이에 창이 잠깐 보여요). 게임시작은
     # spwin /start가 직접 숨겨요.
     [ "$1" = 1 ] || play_starting || (spwin /wait 60 >/dev/null 2>&1 &)
@@ -1240,6 +1421,7 @@ cmd_diagnose() {
   else diag runtime ok "$(runtime_active)"; fi
   if [ -d "$DRIVE_C" ]; then diag prefix ok ""; else diag prefix fail ""; fi
   if rosetta_ok; then diag rosetta ok ""; else diag rosetta fail ""; fi
+  if macos_old; then diag macos warn "$(macos_version)"; else diag macos ok "$(macos_version)"; fi
   v="$(cat "$ENGINE_DIR/d3dmetal/VERSION" 2>/dev/null || true)"
   if [ -n "$v" ]; then diag graphics ok "D3DMetal $v"; else diag graphics warn "DXMT"; fi
   if [ -d "$DRIVE_C" ]; then g="$(exe_of game)"; l="$(exe_of launcher)"; fi
@@ -1266,11 +1448,15 @@ cmd_logs() { mkdir -p "$LOG_DIR"; open "$LOG_DIR"; }
 # 지워도 되는 로그 폴더 파일을 오래된 것부터 한 줄에 하나씩 찍어요 (정리의 ‘로그와 문제 보고서’와 자동 삭제가 같이 써요).
 # 게임시작 시간 기록(play-times.log), 앱이 알리고 있는 멈춤 보고서, 아직 쓰고 있을 수 있는 가장 새 게임·실행기 로그는 빼요.
 # 로그 파일 이름은 이 스크립트가 만든 것이라 빈칸이 없어요
+log_diag_keep() { # 보고서가 볼 진단 기록(게임이 켜졌던 가장 새 실행기 로그)과 그 조각들
+  local d; d="$(diag_log_pick)"; [ -n "$d" ] || return 0
+  wine_log_files "$d"
+}
 log_candidates() {
   local keep name NL=$'\n'
   [ -d "$LOG_DIR" ] || return 0
   name="$(newest "$LOG_DIR"/launcher-*.log)"   # 가장 새 실행기 로그는 조각과 조각 순서 표시(.tail-cur)까지 같이 남겨요
-  keep="$NL$PLAY_TIMES$NL$(newest "$LOG_DIR"/play-*.log)$NL$(wine_log_parts "$name")$NL$name.tail-cur$NL$(if [ -f "$HUNG_FLAG" ]; then cut -d' ' -f2- "$HUNG_FLAG"; fi)$NL$(if [ -f "$MEMQUIT_FLAG" ]; then cut -d' ' -f3- "$MEMQUIT_FLAG"; fi)$NL"
+  keep="$NL$PLAY_TIMES$NL$(newest "$LOG_DIR"/play-*.log)$NL$(wine_log_files "$name")$NL$(log_diag_keep)$NL$(if [ -f "$HUNG_FLAG" ]; then cut -d' ' -f2- "$HUNG_FLAG"; fi)$NL$(if [ -f "$MEMQUIT_FLAG" ]; then cut -d' ' -f3- "$MEMQUIT_FLAG"; fi)$NL"
   ls -1tr "$LOG_DIR" 2>/dev/null | while IFS= read -r name; do
     [ -f "$LOG_DIR/$name" ] || continue
     case "$keep" in *"$NL$LOG_DIR/$name$NL"*) continue ;; esac
@@ -1281,14 +1467,15 @@ log_candidates() {
 # 로그와 문제 보고서 자동 삭제: log_keep_days일보다 오래된 것을 지우고, 그래도 log_max_gb GB를 넘으면 오래된 것부터 지워요
 # (0이면 그 조건은 꺼요. 크기는 지워도 되는 파일만 재요). 앱이 켜질 때, 게임시작 때, 설정을 바꿀 때 돌아요
 logs_prune() {
-  local d g f kb=0 max=-1 old="" NL=$'\n'
+  local d g f cands kb=0 max=-1 old="" NL=$'\n'
   d="$(setting log_keep_days)"; g="$(setting log_max_gb)"
   case "$d" in ""|*[!0-9]*) d=0 ;; esac
   case "$g" in ""|*[!0-9]*) g=0 ;; esac
   [ "$d$g" != 00 ] && [ -d "$LOG_DIR" ] || return 0
   [ "$d" = 0 ] || old="$NL$(find "$LOG_DIR" -mindepth 1 -maxdepth 1 -type f -mmin "+$((d * 1440))" 2>/dev/null || true)$NL"
-  [ "$g" = 0 ] || { max=$((g * 1048576)); kb="$(log_candidates | paths_kb)"; }
-  log_candidates | while IFS= read -r f; do   # 오래된 것부터라서, 기간도 크기도 걸리지 않는 파일이 나오면 그다음은 모두 남겨요
+  cands="$(log_candidates)"; [ -n "$cands" ] || return 0   # 목록은 한 번만 만들어요 (진단 기록을 고르느라 로그를 훑어요)
+  [ "$g" = 0 ] || { max=$((g * 1048576)); kb="$(printf '%s\n' "$cands" | paths_kb)"; }
+  printf '%s\n' "$cands" | while IFS= read -r f; do   # 오래된 것부터라서, 기간도 크기도 걸리지 않는 파일이 나오면 그다음은 모두 남겨요
     case "$old" in *"$NL$f$NL"*) ;; *) [ "$max" -ge 0 ] && [ "$kb" -gt "$max" ] || break ;; esac
     [ "$max" -lt 0 ] || kb=$((kb - $(kb_of "$f")))
     rm -f "$f"
@@ -1954,8 +2141,9 @@ report_short() { # <메모리 보고서 파일> <그 시각 epoch> <그래픽 �
     # 재어 둔 값은 여덟 개까지만 고르게 뽑아 한 줄로 (분:초 전체/게임 MB), 게임 CPU 시간과 스레드 수는 처음과 끝만
     awk '/^[0-9][0-9]:[0-9][0-9]:[0-9][0-9] [0-9]+ [0-9]+ / { a[++n] = substr($1, 4) " " $2 "/" $3; c[n] = $6; h[n] = $7 }
       END { if (!n) exit; printf "Samples (min:sec all/game MB): "; m = n < 8 ? n : 8
-        for (i = 1; i <= m; i++) { j = m == 1 ? 1 : int(1 + (i - 1) * (n - 1) / (m - 1) + 0.5); printf "%s%s", a[j], i < m ? ", " : "" }
-        for (i = 1; i <= n; i++) if (c[i] ~ /^[0-9]/) { printf "; game CPU time %s -> %s", c[i], c[n]; break }
+        for (i = 1; i <= m; i++) { j = m == 1 ? 1 : int(1 + (i - 1) * (n - 1) / (m - 1) + 0.5); printf "%s%s", a[j], (i < m ? ", " : "") }
+        for (i = n; i >= 1; i--) if (c[i] ~ /^[0-9]/) { cl = c[i]; break }
+        for (i = 1; i <= n; i++) if (c[i] ~ /^[0-9]/) { printf "; game CPU time %s -> %s", c[i], cl; break }
         for (i = n; i >= 1; i--) if (h[i] ~ /^[1-9]/) { hl = h[i]; break }
         for (i = 1; i <= n; i++) if (h[i] ~ /^[1-9]/) { printf "; game threads %s -> %s", h[i], hl; break }
         printf "\n" }' "$src" || true
@@ -1965,17 +2153,34 @@ report_short() { # <메모리 보고서 파일> <그 시각 epoch> <그래픽 �
     grep '^ZERO' "$gfx" | head -n 6 | LC_ALL=C cut -c1-160 || true
     grep -E 'gpu clock: (frequency|stamp 3)' "$gfx" | LC_ALL=C cut -c1-200 || true
   fi
-  # 진단 기록 요약에서는 조각 크기, 가장 많이 되풀이된 여섯 가지, 마지막 세 줄만
+  # 진단 기록 요약에서는 조각 크기와 줄 수, 그리고 절마다 몇 줄만: 프로세스 2, 오류 4, 예외 3, 게임이 마지막에 올린 모듈 2,
+  # 줄의 종류 4, 마지막 2줄 (주소에 다 못 들어가도 앞쪽 절이 남게 중요한 순서예요)
   if [ -n "$dg" ]; then
-    printf '%s\n' "$dg" | awk '/^Last lines/ { l = NR } !l && NR <= 8 { print } { t[NR] = $0 }
-      END { if (l) { print t[l]; for (i = (NR - 2 > l ? NR - 2 : l + 1); i <= NR; i++) print t[i] } }' | LC_ALL=C cut -c1-170 || true
+    printf '%s\n' "$dg" | LC_ALL=C awk '
+      function flush(   i) { for (i = ((bn > 2) ? bn - 1 : 1); i <= bn; i++) print buf[i]; bn = 0 }
+      /^== / { flush(); k = 0; t = 0
+        if ($2 == "Processes") { print "Processes:"; k = 2 }
+        else if ($2 == "Errors") { print "Errors:"; k = 4 }
+        else if ($2 == "Exceptions") { print "Exceptions:"; k = 3 }
+        else if ($2 == "The") t = 1
+        else if ($2 == "Memory" && $3 == "asked") { print "Memory asked for, by thread:"; k = 2 }
+        else if ($2 == "Memory" && $3 == "calls" && $4 != "of") { print "Memory calls:"; k = 3 }
+        else if ($2 == "Regions" && $6 == "dumped") { print "Regions of the game dumped most often:"; k = 2 }
+        else if ($2 == "Regions") { print "Largest regions of the game:"; k = 2 }
+        else if ($2 == "Kinds") { print "Kinds of lines:"; k = 4 }
+        else if ($2 == "Last") { print "Last lines:"; t = 1 }
+        next }
+      NR <= 2 { print; next }
+      k > 0 { print; k--; next }
+      t { if ($0 ~ /^Game process /) print; else buf[++bn] = $0 }
+      END { flush() }' | LC_ALL=C cut -c1-150 || true
   fi
   if [ -n "$gl" ] && [ -f "$gl" ]; then echo "Game log, last lines:"; tail -n 6 "$gl" | tr -d '\r' | LC_ALL=C cut -c1-170; fi
   if [ -n "$dl" ] && [ -f "$dl" ]; then echo "DXMT log, last lines:"; tail -n 4 "$dl" | tr -d '\r' | LC_ALL=C cut -c1-170; fi
   echo '```'
 }
 cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<경로>를 찍어요
-  local app="" f ver gv="" hung="" aq="" mq="" mqt="" mqe=0 sl="" gfx="" ll="" gl="" dl="" dg=""
+  local app="" f ver gv="" hung="" aq="" mq="" mqt="" mqe=0 sl="" gfx="" ll="" gl="" dl="" dg="" dlog=""
   [ "${1:-}" = --app ] && app="${2:-}"
   mkdir -p "$LOG_DIR"; f="$LOG_DIR/report-$(date +%Y%m%d-%H%M%S).txt"
   ver="?"; [ -n "$app" ] && ver="$(plist_get "$app" CFBundleShortVersionString)"
@@ -1996,7 +2201,8 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
   fi
   gfx="$(newest "$LOG_DIR"/gfx-probe-*.txt)"; ll="$(newest "$LOG_DIR"/launcher-*.log)"
   gl="$(game_log)"; dl="$(newest "$LOG_DIR"/SilverPalaceClient*_d3d11.log)"
-  dg="$(wine_log_digest "$ll" 60 2>/dev/null || true)"
+  dlog="$(diag_log_pick)"; [ -n "$dlog" ] || dlog="$ll"
+  dg="$(wine_log_digest "$dlog" 60 2>/dev/null || true)"
   [ -f "$AUTOQUIT_FLAG" ] && aq="$(date -r "$(cat "$AUTOQUIT_FLAG")" '+%Y-%m-%d %H:%M' 2>/dev/null || true)"
   {
     # 무슨 일이 있었는지, 다시 생기게 하는 법, 언제는 앱의 문제 보고 창이 GitHub 이슈 양식(.github/ISSUE_TEMPLATE/bug_report.yml)
@@ -2027,16 +2233,16 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
     report_tail "Memory guard report" "$mq" 120
     if [ -s "$MEM_SERIES" ]; then report_tail "Memory before the game window, last game start (time, all Wine MB, game MB, processes, pressure, game CPU time, game threads)" "$MEM_SERIES" 30; fi
     report_tail "Launcher play log" "$(newest "$LOG_DIR"/play-*.log)" 30
-    report_tail "Official launcher log" "$ll" 20
+    if [ -z "$dg" ] || [ "$dlog" != "$ll" ]; then report_tail "Official launcher log" "$ll" 20; fi   # 진단 기록이면 아래 요약이 대신해요
     # 실버 와인이 스스로 남기는 줄 (silver-dxmt-vram: 그래픽 메모리 값, silver-tzpoll: …). 게임은 공식 실행기의 자식이라
     # 이 줄들은 실행기 로그에 찍혀요. 로그 끝에 없을 수 있어서 따로 뽑아요 (같은 줄은 한 번만, 12줄까지).
-    sl="$(grep -aE 'silver-[a-z-]+:' "$ll" 2>/dev/null | tr -d '\r' | LC_ALL=C cut -c1-300 | awk '!seen[$0]++ && ++n <= 12' || true)"
+    sl="$(grep -aE 'silver-[a-z-]+:' "$dlog" 2>/dev/null | tr -d '\r' | LC_ALL=C cut -c1-300 | awk '!seen[$0]++ && ++n <= 12' || true)"
     if [ -n "$sl" ]; then printf '\n### Silver Wine notes in the official launcher log\n```\n%s\n```\n' "$sl"; fi
     report_tail "Game log" "$gl" 60
     if [ -n "$gfx" ] && [ -f "$gfx" ]; then report_tail "Graphics check-up (./silverctl.sh gfx-probe)" "$gfx" 120; fi
     if [ -n "$dg" ]; then
-      printf '\n### Diagnostic log (%s)\n```\n%s\n```\n' "$(basename "$ll")" "$dg"
-      printf '\n### Diagnostic log, first lines\n```\n'; head -n 40 "$ll" | tr -d '\r' | LC_ALL=C cut -c1-220; printf '```\n'
+      printf '\n### Diagnostic log (%s)\n```\n%s\n```\n' "$(basename "$dlog")" "$dg"
+      printf '\n### Diagnostic log, first lines\n```\n'; head -n 40 "$dlog" | tr -d '\r' | LC_ALL=C cut -c1-220; printf '```\n'
     fi
     report_tail "DXMT log" "$dl" 30
     report_tail "DXMT DXGI log" "$(newest "$LOG_DIR"/SilverPalaceClient*_dxgi.log)" 20

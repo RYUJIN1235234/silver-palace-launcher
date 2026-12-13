@@ -10,7 +10,7 @@
 | | |
 |---|---|
 | 芯片 | Apple 芯片（M1 或更新）。不支持 Intel Mac |
-| macOS | 14 Sonoma 或更新版本 |
+| macOS | 27 或更高。在 macOS 26.2 上游戏窗口不会出现，只有内存不断增长（[#6](https://github.com/SELCORE/silver-palace-launcher/issues/6)）。同一台 Mac 更新到 macOS 27 后可以启动。启动器本身可在 14 Sonoma 及以上打开，并会在开始游戏前提醒 |
 | Rosetta 2 | 必需。在“终端”中运行 `softwareupdate --install-rosetta --agree-to-license` |
 | 存储空间 | 游戏需 115 GB（官方 PC 配置要求，按 macOS 的算法约 124 GB），Wine 约 1 GB。下载游戏前启动器会检查剩余空间 |
 | Apple GPTK | 推荐（见下方 [D3DMetal](#d3dmetal-apple-gptk)） |
@@ -23,7 +23,7 @@
 |---|---|---|---|
 | 芯片 | M1 Pro、M2 Pro、M3、M4 | M3 Max、M4 Pro、M5 Pro 或更新 | M5 Pro（16 核 GPU） |
 | 内存 | 16 GB（8 GB 的 Mac 预计运行不流畅） | 24 GB 或以上 | |
-| macOS | 14 Sonoma | 15 Sequoia 或更新 | 27 |
+| macOS | 27 | 27 或更新 | 27 |
 | 剩余空间 | 游戏 115 GB + Wine 约 1 GB | 同左，并留出补丁空间 | |
 | Silver Wine | 低配版（下载约 56 MB，磁盘少占约 1 GB；不会更快） | 标准版 | 两者 |
 | 游戏设置 | 低画质、开启超分辨率、限制 30 FPS | 高画质、DLSS（MetalFX）、60 FPS | 标题画面，3600x2338，高画质：60 Hz 下 60 FPS（GPU 每帧约 12 ms）；120 Hz 下用 DLSS（MetalFX）107-120 FPS。60 FPS 时游戏占用约 2.2-2.8 GB 内存和 1.5-2.5 个 CPU 核心 |

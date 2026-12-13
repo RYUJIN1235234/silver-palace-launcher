@@ -10,7 +10,7 @@ Es un proyecto no oficial, sin relación con Elementa Games, Apple ni CodeWeaver
 | | |
 |---|---|
 | Chip | Chip de Apple (M1 o posterior). No es compatible con Mac con Intel |
-| macOS | 14 Sonoma o posterior |
+| macOS | 27 o posterior. En macOS 26.2 la ventana del juego nunca aparece y su memoria no deja de crecer ([#6](https://github.com/SELCORE/silver-palace-launcher/issues/6)); el mismo Mac abre el juego tras actualizar a macOS 27. El lanzador en sí se abre desde 14 Sonoma y avisa antes de jugar |
 | Rosetta 2 | Necesario. En Terminal: `softwareupdate --install-rosetta --agree-to-license` |
 | Espacio en disco | 115 GB para el juego (requisito oficial para PC, unos 124 GB según el cálculo de macOS) y alrededor de 1 GB para Wine. El lanzador comprueba el espacio libre antes de descargar el juego |
 | Apple GPTK | Recomendado (consulta [D3DMetal](#d3dmetal-apple-gptk) más abajo) |
@@ -23,7 +23,7 @@ Son estimaciones, no límites probados: hasta ahora solo se ha probado un Mac, y
 |---|---|---|---|
 | Chip | M1 Pro, M2 Pro, M3 o M4 | M3 Max, M4 Pro, M5 Pro o posterior | M5 Pro (GPU de 16 núcleos) |
 | Memoria | 16 GB (no se espera que los Mac de 8 GB lo muevan bien) | 24 GB o más | |
-| macOS | 14 Sonoma | 15 Sequoia o posterior | 27 |
+| macOS | 27 | 27 o posterior | 27 |
 | Espacio libre | 115 GB para el juego + unos 1 GB para Wine | Igual, con margen para parches | |
 | Silver Wine | Ligero (unos 56 MB de descarga, unos 1 GB menos en disco; no es más rápido) | Estándar | Ambos |
 | Ajustes | Calidad baja, escalador activado, límite de 30 FPS | Calidad alta, DLSS (MetalFX), 60 FPS | Pantalla de título a 3600x2338, calidad alta: 60 FPS a 60 Hz (GPU unos 12 ms por fotograma); 107-120 FPS a 120 Hz con DLSS (MetalFX). El juego usaba unos 2,2-2,8 GB de memoria y 1,5-2,5 núcleos de CPU a 60 FPS |
