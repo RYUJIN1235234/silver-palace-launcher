@@ -536,3 +536,8 @@
 "검증 중 %@%%" = "Prüfung %@ %%";
 "게임 창이 뜨기 전에 게임이 메모리를 %@ 넘게 써서, 맥이 멈추기 전에 껐어요. 문제 보고를 보내 주면 원인을 찾는 데 도움이 돼요." = "Das Spiel hat mehr als %@ Arbeitsspeicher belegt, bevor sein Fenster erschien, und wurde beendet, bevor dein Mac einfriert. Ein Problembericht hilft, die Ursache zu finden.";
 "게임 창이 뜨기 전에 메모리를 너무 많이 써서 게임을 껐어요." = "Das Spiel hat zu viel Arbeitsspeicher belegt, bevor sein Fenster erschien, und wurde beendet.";
+"메모리 감시 (게임 창이 뜨기 전)" = "Speicherüberwachung (bevor das Spielfenster erscheint)";
+"진단 기록 (게임이 느려져요)" = "Diagnoseprotokoll (macht das Spiel langsamer)";
+"진단 기록을 켜면 다음 게임시작부터 Wine과 그래픽 엔진이 하는 일을 로그에 적어요. 게임이 켜지지 않을 때만 켜고, 문제 보고를 보낸 뒤에는 꺼 주세요." = "Mit dem Diagnoseprotokoll zeichnet der Launcher ab dem nächsten Spielstart auf, was Wine und die Grafik-Engine tun. Nur einschalten, wenn das Spiel nicht startet, und nach dem Senden eines Problemberichts wieder ausschalten.";
+"그래픽 점검 파일(spgfx.exe)이 없어요." = "Die Datei für die Grafikprüfung (spgfx.exe) fehlt.";
+"wine_log는 0, 1, 2" = "wine_log muss 0, 1 oder 2 sein";

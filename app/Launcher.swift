@@ -2302,6 +2302,11 @@ struct SettingsPanel: View {
             }
             Section {
                 Toggle("멈춘 게임 자동 종료", isOn: r.toggle("auto_quit"))
+                Toggle("메모리 감시 (게임 창이 뜨기 전)", isOn: r.toggle("mem_guard"))
+                Toggle("진단 기록 (게임이 느려져요)", isOn: r.toggle("wine_log"))
+                Text("진단 기록을 켜면 다음 게임시작부터 Wine과 그래픽 엔진이 하는 일을 로그에 적어요. 게임이 켜지지 않을 때만 켜고, 문제 보고를 보낸 뒤에는 꺼 주세요.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Button("런처 고치기") { r.repair() }.disabled(r.busy || r.gameRunning)
                     Button("문제 보고…") { r.makeReport() }

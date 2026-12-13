@@ -478,7 +478,7 @@ struct ReportSheet: View {
         var base = issueBase + "?template=bug_report.yml&title=" + capped(title, 600)
         for (k, v) in fields where !v.isEmpty { base += "&" + k + "=" + capped(v, 1500) }
         base += "&report="
-        let limit = 7000 - base.count
+        let limit = 7800 - base.count   // GitHub answers 414 a little above 8,000 characters
         var b = enc(report)
         if b.count > limit {
             cut = true
