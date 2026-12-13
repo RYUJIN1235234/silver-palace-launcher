@@ -10,7 +10,7 @@ Not affiliated with Elementa Games, Epic Games, Apple or CodeWeavers. Any risk t
 | | |
 |---|---|
 | Chip | Apple Silicon (M1 or later). Intel Macs are not supported |
-| macOS | 26.6 or later is known to open the game. On macOS 26.2 the game never shows its window while its memory keeps growing ([#6](https://github.com/SELCORE/silver-palace-launcher/issues/6)); the same Mac opens the game after updating to macOS 27. 26.3 to 26.5 are untested. The launcher itself starts on 14 Sonoma or later and warns you before Play on 26.2 or older |
+| macOS | 27 recommended. 26.6 or later is known to open the game. On macOS 26.2 the game never shows its window while its memory keeps growing ([#6](https://github.com/SELCORE/silver-palace-launcher/issues/6)); the same Mac opens the game after updating to macOS 27. 26.3 to 26.5 are untested. The launcher itself starts on 14 Sonoma or later and, below 27, suggests updating once before Play |
 | Rosetta 2 | Required (`softwareupdate --install-rosetta --agree-to-license`) |
 | Disk | 115 GB free for the game (the official PC requirement; about 124 GB as macOS counts it), plus about 1 GB for Wine. The launcher checks this before it downloads the game |
 
@@ -89,7 +89,7 @@ one go, and offers a fix button where there is one. It changes nothing by itself
   most telling lines, so they survive when the report is shortened for the GitHub link. Nothing here touches the game's
   files.
 - **Report a Problem**: builds an English report (environment, state and recent logs) with email addresses, your user name,
-  home folder path and launch tokens hidden, lets you read and edit it, then opens a prefilled GitHub issue.
+  home folder path and launch tokens hidden, lets you read and edit it, then opens a prefilled GitHub issue. You may write the description in your own language.
 - **Game Mode**: optionally forces macOS Game Mode on while you play (uses `gamepolicyctl`, which comes with Xcode).
 - **Text input fix**: hands finished characters from the Mac input method to the game, so Korean, Japanese and Chinese
   text does not break apart.

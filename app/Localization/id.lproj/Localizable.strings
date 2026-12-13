@@ -198,7 +198,8 @@
 "변경 사항을 불러오는 중…" = "Memuat catatan rilis…";
 "변경 사항을 불러오지 못했어요." = "Tidak dapat memuat catatan rilis.";
 "변경 사항이 적혀 있지 않아요." = "Versi ini tidak memiliki catatan rilis.";
-"보고서가 길어서 GitHub 주소에는 앞부분만 넣었어요. ‘파일 보기’로 연 파일을 이슈에 끌어다 붙여 주세요." = "Laporannya panjang, jadi hanya bagian awal yang muat di tautan GitHub. Seret file yang ditampilkan lewat ‘Tampilkan file’ ke issue.";
+"보고서가 길어서 GitHub 주소에는 앞부분만 넣었어요. Finder에 띄운 보고서 파일을 이슈 페이지 맨 아래 ‘런처 보고서’ 칸에 끌어다 놓아 주세요." = "Laporannya panjang, jadi hanya bagian awalnya yang muat di tautan GitHub. Seret file laporan yang ditampilkan di Finder ke kotak terakhir di halaman issue, “Launcher report”.";
+"편한 언어로 써도 돼요." = "Boleh ditulis dalam bahasa apa saja.";
 "복사" = "Salin";
 "새 런처 v%@" = "Launcher baru v%@";
 "성능" = "Performa";
@@ -542,6 +543,7 @@
 "그래픽 점검 파일(spgfx.exe)이 없어요." = "File pemeriksaan grafis (spgfx.exe) tidak ada.";
 "wine_log는 0, 1, 2" = "wine_log harus 0, 1, atau 2";
 "이 맥은 지금 macOS %@ 버전이에요." = "Mac ini memakai macOS %@.";
+"macOS 27로 업데이트하는 걸 권장해요. 게임은 macOS 27에서 가장 많이 확인됐어요." = "Kami sarankan memperbarui ke macOS 27. Game paling banyak diuji di macOS 27.";
 "macOS 26.2에서는 게임 창이 뜨지 않고 메모리만 늘어난다는 보고가 있어요. 26.6과 27에서는 게임이 켜졌어요. 게임이 안 켜지면 macOS를 업데이트해 주세요." = "Dilaporkan bahwa di macOS 26.2 jendela game tidak pernah muncul sementara memorinya terus bertambah. Di 26.6 dan 27 game bisa terbuka. Jika game tidak terbuka, perbarui macOS.";
 "소프트웨어 업데이트 열기" = "Buka Pembaruan Perangkat Lunak";
 "그래도 게임시작" = "Tetap main";

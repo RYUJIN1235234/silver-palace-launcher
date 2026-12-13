@@ -10,7 +10,7 @@ Inoffizielles Projekt ohne Verbindung zu Elementa Games, Apple oder CodeWeavers.
 | | |
 |---|---|
 | Chip | Apple Chip (M1 oder neuer). Intel-Macs werden nicht unterstützt |
-| macOS | Ab 26.6 startet das Spiel nachweislich. Unter macOS 26.2 erscheint das Spielfenster nie und der Speicherbedarf wächst immer weiter ([#6](https://github.com/SELCORE/silver-palace-launcher/issues/6)); derselbe Mac startet das Spiel nach dem Update auf macOS 27. 26.3 bis 26.5 sind ungetestet. Der Launcher selbst läuft ab 14 Sonoma und warnt unter 26.2 oder älter vor dem Spielstart |
+| macOS | 27 empfohlen. Ab 26.6 startet das Spiel nachweislich. Unter macOS 26.2 erscheint das Spielfenster nie und der Speicherbedarf wächst immer weiter ([#6](https://github.com/SELCORE/silver-palace-launcher/issues/6)); derselbe Mac startet das Spiel nach dem Update auf macOS 27. 26.3 bis 26.5 sind ungetestet. Der Launcher selbst läuft ab 14 Sonoma und empfiehlt unter 27 vor dem Spielstart einmal das Update |
 | Rosetta 2 | Erforderlich. Im Terminal: `softwareupdate --install-rosetta --agree-to-license` |
 | Speicherplatz | 115 GB für das Spiel (offizielle PC-Anforderung, nach macOS-Zählung etwa 124 GB) und etwa 1 GB für Wine. Der Launcher prüft den freien Speicher, bevor er das Spiel herunterlädt |
 | Apple GPTK | Empfohlen (siehe [D3DMetal](#d3dmetal-apple-gptk) unten) |
@@ -70,7 +70,7 @@ Die **tpshell-Kompatibilität** unter **Erweitert > Anti-Cheat** ist standardmä
 - **Hänger-Erkennung**: warnt, wenn das Spielfenster länger als 30 Sekunden nicht reagiert, und beendet das Spiel auf Wunsch nach einer weiteren Minute
 - **Speicherwächter**: Bis das Spielfenster erscheint, addiert der Launcher den Speicher aller von ihm gestarteten Wine-Prozesse (Spiel, offizieller Launcher, Wine-Dienste), gezählt wie in der Aktivitätsanzeige. Übersteigt das ohne Spielfenster 70 % des Mac-Speichers (40 % bei kritischem Speicherdruck), hält er das Spiel an, sichert einen Speicherbericht für die Problemmeldung und beendet das Spiel, bevor macOS Apps anhält. Ein Spiel, das sein Fenster gezeigt hat, wird nie wegen seines Speicherverbrauchs beendet
 - **Diagnoseprotokoll und Grafikprüfung**: Wenn das Spielfenster nie erscheint, schalte unter Einstellungen > Erweitert das Diagnoseprotokoll ein und drücke einmal auf Spielen. Der Launcher zeichnet in einem größenbegrenzten Protokoll auf, was Wine und die Grafik-Engine getan haben (Fehler, fehlende Funktionen, geladene DLLs, Ausnahmen). Jeder Problembericht führt außerdem eine kurze Grafikprüfung ohne das Spiel aus (antwortet die GPU-Uhr, was meldet die Grafik-Engine) und beginnt mit einer Kurzansicht der wichtigsten Zeilen, damit sie erhalten bleiben, wenn der Bericht für den GitHub-Link gekürzt wird. Die Spieldateien werden nicht angefasst.
-- **Problem melden**: erstellt einen englischen Bericht ohne persönliche Daten, den du als GitHub-Issue senden kannst
+- **Problem melden**: erstellt einen englischen Bericht ohne persönliche Daten, den du als GitHub-Issue senden kannst. Die Beschreibung darfst du auf Deutsch schreiben
 - **Texteingabe-Korrektur**: verhindert, dass koreanische, japanische oder chinesische Eingaben im Spiel zerfallen
 - **Speicher**: den Datenordner (Wine, Windows-Umgebung, Spiel) auf eine externe SSD verschieben, aufräumen oder deinstallieren
 

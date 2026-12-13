@@ -10,7 +10,7 @@ Es un proyecto no oficial, sin relación con Elementa Games, Apple ni CodeWeaver
 | | |
 |---|---|
 | Chip | Chip de Apple (M1 o posterior). No es compatible con Mac con Intel |
-| macOS | Se ha comprobado que el juego abre en 26.6 o posterior. En macOS 26.2 la ventana del juego nunca aparece y su memoria no deja de crecer ([#6](https://github.com/SELCORE/silver-palace-launcher/issues/6)); el mismo Mac abre el juego tras actualizar a macOS 27. 26.3 a 26.5 no se han probado. El lanzador en sí se abre desde 14 Sonoma y avisa antes de jugar en 26.2 o anterior |
+| macOS | Se recomienda 27. Se ha comprobado que el juego abre en 26.6 o posterior. En macOS 26.2 la ventana del juego nunca aparece y su memoria no deja de crecer ([#6](https://github.com/SELCORE/silver-palace-launcher/issues/6)); el mismo Mac abre el juego tras actualizar a macOS 27. 26.3 a 26.5 no se han probado. El lanzador en sí se abre desde 14 Sonoma y, por debajo de 27, sugiere actualizar una vez antes de jugar |
 | Rosetta 2 | Necesario. En Terminal: `softwareupdate --install-rosetta --agree-to-license` |
 | Espacio en disco | 115 GB para el juego (requisito oficial para PC, unos 124 GB según el cálculo de macOS) y alrededor de 1 GB para Wine. El lanzador comprueba el espacio libre antes de descargar el juego |
 | Apple GPTK | Recomendado (consulta [D3DMetal](#d3dmetal-apple-gptk) más abajo) |
@@ -70,7 +70,7 @@ La **compatibilidad con tpshell** de **Avanzado > Antitrampas** está activada d
 - **Detección de bloqueos**: avisa cuando la ventana del juego no responde durante más de 30 segundos y, si quieres, cierra el juego tras un minuto más
 - **Guardián de memoria**: hasta que aparece la ventana del juego, el lanzador suma la memoria de todos los procesos de Wine que inició (el juego, el lanzador oficial, los servicios de Wine), contada como en Monitor de Actividad. Si supera el 70 % de la memoria del Mac (40 % con presión de memoria crítica) y el juego sigue sin ventana, pausa el juego, guarda un informe de memoria para el informe de problemas y cierra el juego antes de que macOS empiece a pausar apps. Un juego que ya mostró su ventana nunca se cierra por su uso de memoria
 - **Registro de diagnóstico y comprobación gráfica**: si la ventana del juego nunca aparece, activa Configuración > Avanzado > Registro de diagnóstico y pulsa Jugar una vez. El lanzador anota lo que hacían Wine y el motor gráfico (errores, funciones que faltan, DLL cargadas, excepciones) en un registro de tamaño limitado. Cada informe de problema ejecuta además una breve comprobación gráfica sin el juego (si el reloj de la GPU responde, qué informa el motor gráfico) y empieza con un resumen de las líneas más reveladoras, para que se conserven cuando el informe se acorta para el enlace de GitHub. No se tocan los archivos del juego.
-- **Informar de un problema**: crea un informe en inglés con tus datos personales ocultos para enviarlo como issue de GitHub
+- **Informar de un problema**: crea un informe en inglés con tus datos personales ocultos para enviarlo como issue de GitHub. Puedes escribir la descripción en español
 - **Corrección de escritura**: evita que el coreano, el japonés o el chino que escribes en el juego se descompongan
 - **Almacenamiento**: mover la carpeta de datos (Wine, entorno de Windows, juego) a un SSD externo, limpiar o desinstalar
 
