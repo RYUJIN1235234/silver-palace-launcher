@@ -14,6 +14,19 @@ Not affiliated with Elementa Games, Epic Games, Apple or CodeWeavers. Any risk t
 | Rosetta 2 | Required (`softwareupdate --install-rosetta --agree-to-license`) |
 | Disk | 115 GB free for the game (the official PC requirement; about 124 GB as macOS counts it), plus about 1 GB for Wine. The launcher checks this before it downloads the game |
 
+### Expected Mac specs (estimates)
+
+These are estimates, not tested limits: so far only one Mac has been tested, and only up to the title screen (the servers open on December 14, 2026). The game is a Windows PC game that runs through Wine and Rosetta 2, so a Mac needs more than the official Windows specs (GTX 1060 and 12 GB RAM minimum, RTX 3060 and 16 GB recommended) suggest. Reports from other Macs are welcome.
+
+| | Minimum (estimate) | Recommended (estimate) | Tested |
+|---|---|---|---|
+| Chip | M1 Pro, M2 Pro, M3 or M4 | M3 Max, M4 Pro, M5 Pro or later | M5 Pro (16-core GPU) |
+| Memory | 16 GB (8 GB Macs are not expected to run it well) | 24 GB or more | |
+| macOS | 14 Sonoma | 15 Sequoia or later | 27 |
+| Free space | 115 GB for the game + about 1 GB for Wine | Same, plus room for patches | |
+| Silver Wine | Low-spec (about 56 MB download, about 1 GB less on disk; not faster) | Standard | Both |
+| Settings | Low quality, upscaler on, 30 FPS limit | High quality, DLSS (MetalFX), 60 FPS | Title screen at 3600x2338, high quality: 60 FPS at 60 Hz (GPU about 12 ms a frame); 107-120 FPS at 120 Hz with DLSS (MetalFX). The game used about 2.2-2.8 GB of memory and 1.5-2.5 CPU cores at 60 FPS |
+
 ## Install
 
 1. Download `SilverPalaceLauncher.dmg` from [Releases](https://github.com/SELCORE/silver-palace-launcher/releases).

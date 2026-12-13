@@ -15,6 +15,19 @@
 | 存储空间 | 游戏需 115 GB（官方 PC 配置要求，按 macOS 的算法约 124 GB），Wine 约 1 GB。下载游戏前启动器会检查剩余空间 |
 | Apple GPTK | 推荐（见下方 [D3DMetal](#d3dmetal-apple-gptk)） |
 
+### Mac 预估配置（估计）
+
+这些是估计值，不是测试出的极限：目前只在一台 Mac 上测试过，而且只到标题画面（服务器于 2026 年 12 月 14 日开放）。这是通过 Wine 和 Rosetta 2 运行的 Windows PC 游戏，所以 Mac 需要比官方 Windows 配置（最低 GTX 1060 和 12 GB 内存，推荐 RTX 3060 和 16 GB）更宽裕。欢迎反馈其他 Mac 的运行结果。
+
+| | 最低（估计） | 推荐（估计） | 已测试 |
+|---|---|---|---|
+| 芯片 | M1 Pro、M2 Pro、M3、M4 | M3 Max、M4 Pro、M5 Pro 或更新 | M5 Pro（16 核 GPU） |
+| 内存 | 16 GB（8 GB 的 Mac 预计运行不流畅） | 24 GB 或以上 | |
+| macOS | 14 Sonoma | 15 Sequoia 或更新 | 27 |
+| 剩余空间 | 游戏 115 GB + Wine 约 1 GB | 同左，并留出补丁空间 | |
+| Silver Wine | 低配版（下载约 56 MB，磁盘少占约 1 GB；不会更快） | 标准版 | 两者 |
+| 游戏设置 | 低画质、开启超分辨率、限制 30 FPS | 高画质、DLSS（MetalFX）、60 FPS | 标题画面，3600x2338，高画质：60 Hz 下 60 FPS（GPU 每帧约 12 ms）；120 Hz 下用 DLSS（MetalFX）107-120 FPS。60 FPS 时游戏占用约 2.2-2.8 GB 内存和 1.5-2.5 个 CPU 核心 |
+
 ## 安装
 
 1. 从 [Releases](https://github.com/SELCORE/silver-palace-launcher/releases/latest) 下载 `SilverPalaceLauncher.dmg`。
