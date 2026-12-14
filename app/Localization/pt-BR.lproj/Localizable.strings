@@ -549,3 +549,8 @@
 "macOS 화면 배율이 1배면(4K 모니터를 3840x2160으로 쓸 때 등) 게임이 8K로 커지지 않게 저절로 꺼져요." = "Desliga sozinho quando a escala da tela do macOS é 1x (por exemplo, um monitor 4K em 3840x2160), para o jogo não renderizar em 8K.";
 "게임 로그인은 기본 브라우저에서 열려요. 기본 브라우저가 사파리면 로그인한 뒤 ‘인증 실패’가 뜬다는 보고가 있어요. 크롬 같은 다른 브라우저를 기본으로 바꾸면 돼요." = "O login do jogo abre no navegador padrão. Com o Safari como padrão, há relatos de que o login termina em \"Falha na autenticação\". Definir outro navegador, como o Chrome, como padrão resolve.";
 "기본 브라우저 설정 열기" = "Abrir ajustes do navegador padrão";
+"버튼 그림" = "Ícones dos botões";
+"게임 기본" = "Padrão do jogo";
+"컨트롤러" = "Controle";
+"게임은 듀얼센스도 Xbox 컨트롤러로 알아봐서 Y A X 버튼을 보여 줘요. PlayStation을 고르면 게임에 든 PS5 버튼 그림(✕ ○ □ △)을 쓰게 해요. 게임이 꺼져 있을 때 바뀌어요." = "O jogo trata um DualSense como um controle de Xbox e mostra os botões Y A X. Escolha PlayStation para o jogo usar seus ícones de PS5 (✕ ○ □ △). A mudança vale quando o jogo está fechado.";
+"pad_icons는 game, ps, xbox" = "pad_icons deve ser game, ps ou xbox";
