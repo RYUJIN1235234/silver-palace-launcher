@@ -44,7 +44,7 @@
 #   showed up as a plain HID device and the game saw no controller. SDL's game controller mapping makes
 #   a DualSense, DualShock 4, Switch Pro or other known pad an XInput pad; winebus no longer insists on
 #   raw HID for the two Sony pads while SDL runs (silver_pad_sdl).
-#   The sticks get a small dead zone, so a pad lying still does not keep the game switching its prompts
+#   The sticks get a small dead zone, so small stick moves do not make the game switch its prompts
 #   between controller and keyboard (silver_pad_deadzone, since sp11).
 # Left out: misc/0008 (wintrust reports winex11.drv/winewayland.drv as signed): Linux drivers only.
 #
@@ -262,9 +262,9 @@ print('applied ' + mark)
 PY
 }
 
-# A DualSense's sticks are never quite still: SDL passed every tiny move at rest on to XInput, and the game
-# switched its button prompts between controller and keyboard all the time, so typing in chat was not possible
-# with the pad on. This edit gives the SDL game controller's sticks a small dead zone at the centre (values
+# SDL passes every tiny stick move on to XInput. With sp10 the game switched its button prompts between
+# controller and keyboard while a DualSense was on, so typing in chat was hard; small stick moves (a pad in the
+# hand, a bumped desk) are the suspected cause. This edit gives the SDL game controller's sticks a small dead zone at the centre (values
 # within it are 0) and the triggers a small one at rest, and sends no input report when an axis event leaves the
 # report as it was. WINE_SILVER_PAD_DEADZONE=<0-16000> sets the stick dead zone (default 3000 of 32767, about
 # 9%; 0 turns both off). Joysticks that SDL does not map as game controllers are not touched.
