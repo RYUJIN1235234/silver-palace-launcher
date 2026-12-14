@@ -61,7 +61,7 @@ Silver Palace adalah game Unreal Engine 5, jadi mesin grafis bawaannya adalah D3
 - **Launcher**: bahasa, tindakan setelah game selesai, ikon di bar menu dan pintasan, waktu bermain, latar belakang, pembaruan
 - **Lanjutan**: input, pemecahan masalah, anti-cheat, folder data, pembersihan, pencopotan
 
-**Kompatibilitas tpshell** di **Lanjutan > Anti-cheat** aktif secara bawaan. Fitur ini memberi shell pelindung Tencent pengganti untuk dua fungsi ntdll; jika anti-cheat menganggapnya sebagai perusakan, akun bisa diblokir.
+**Kompatibilitas tpshell** di **Lanjutan > Anti-cheat** mati pada instalasi baru (sejak 0.3.27; pengaturan yang sudah ada tidak berubah). Fitur ini memberi shell pelindung Tencent pengganti untuk dua fungsi ntdll; jika anti-cheat menganggapnya sebagai perusakan, akun bisa diblokir.
 
 ## Fitur praktis
 

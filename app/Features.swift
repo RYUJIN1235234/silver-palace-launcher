@@ -377,6 +377,7 @@ struct ReportSheet: View {
     @State var draft: ReportDraft
     @Environment(\.dismiss) private var dismiss
     @State private var truncated = false
+    @State private var sentToDiscord = false
     @State private var area = 0
     @State private var what = ""
     @State private var steps = ""
@@ -471,6 +472,10 @@ struct ReportSheet: View {
                 editor($draft.text).frame(height: 150)
             }
             .font(.system(size: 12, weight: .medium))
+            if sentToDiscord {
+                Text("디스코드 #support에서 문의를 열고, 복사해 둔 글을 붙여 넣은 다음 Finder에 띄운 보고서 파일을 끌어다 놓아 주세요. 운영진만 볼 수 있어요.")
+                    .font(.system(size: 11)).foregroundStyle(Ink.waiting).fixedSize(horizontal: false, vertical: true)
+            }
             if truncated {
                 Text("보고서가 길어서 GitHub 주소에는 앞부분만 넣었어요. Finder에 띄운 보고서 파일을 이슈 페이지 맨 아래 ‘런처 보고서’ 칸에 끌어다 놓아 주세요.")
                     .font(.system(size: 11)).foregroundStyle(Ink.waiting)
@@ -483,6 +488,17 @@ struct ReportSheet: View {
                     NSPasteboard.general.setString(markdown, forType: .string)
                 }
                 Spacer()
+                if Community.discordURL != nil {
+                    // 비공개로 보내기: 쓴 글은 클립보드에, 보고서 파일은 Finder에 띄우고 디스코드를 열어요 (#support 문의 채널은 그 사람과 운영진만 봐요)
+                    Button("디스코드로 보내기") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(discordText, forType: .string)
+                        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: draft.path)])
+                        Community.openDiscord()
+                        sentToDiscord = true
+                    }
+                    .disabled(what.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
                 Button("GitHub에 이슈 열기") {
                     let (url, cut) = Self.issueURL(title: title, fields: fields, report: draft.text)
                     truncated = cut
@@ -521,6 +537,12 @@ struct ReportSheet: View {
         [("area", areaValue), ("what-happened", what), ("steps", steps), ("when", when)]
     }
     /// 양식으로 낸 이슈와 같은 모양의 글 (복사용). 제목은 bug_report.yml의 label과 같아요
+    /// 디스코드 문의 채널에 붙여 넣을 글: 쓴 칸만 (보고서는 파일로 끌어다 놓아요)
+    var discordText: String {
+        func v(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "-" : s }
+        return "**\(title)**\n\(areaValue)\n\n\(v(what))\n\nSteps: \(v(steps))\nWhen: \(v(when))"
+    }
+
     var markdown: String {
         func v(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "_No response_" : s }
         return "### What kind of problem is it? / 어떤 문제인가요?\n\n\(areaValue)\n\n### What happened? / 무슨 일이 있었나요?\n\n\(v(what))"   // l10n: ignore (GitHub 양식 제목)

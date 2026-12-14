@@ -61,7 +61,7 @@ Silver Palace ist ein Unreal Engine 5-Spiel, daher ist D3DMetal mit DirectX 12-U
 - **Launcher**: Sprache, Verhalten nach dem Spiel, Menüleistensymbol und Kurzbefehle, Spielzeit, Hintergrund, Updates
 - **Erweitert**: Eingabe, Fehlerbehebung, Anti-Cheat, Datenordner, Aufräumen, Deinstallieren
 
-Die **tpshell-Kompatibilität** unter **Erweitert > Anti-Cheat** ist standardmäßig an. Sie gibt der Schutz-Shell von Tencent Ersatzfunktionen für zwei ntdll-Funktionen; wertet der Anti-Cheat das als Manipulation, kann das Konto gesperrt werden.
+Die **tpshell-Kompatibilität** unter **Erweitert > Anti-Cheat** ist bei neuen Installationen aus (ab 0.3.27; bestehende Einstellungen bleiben). Sie gibt der Schutz-Shell von Tencent Ersatzfunktionen für zwei ntdll-Funktionen; wertet der Anti-Cheat das als Manipulation, kann das Konto gesperrt werden.
 
 ## Praktische Funktionen
 

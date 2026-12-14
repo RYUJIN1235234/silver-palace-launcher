@@ -61,7 +61,7 @@ Silver Palace es un juego de Unreal Engine 5, así que el motor gráfico predete
 - **Lanzador**: idioma, qué hacer al terminar el juego, icono en la barra de menús y atajos, tiempo de juego, fondo, actualizaciones
 - **Avanzado**: entrada, solución de problemas, antitrampas, carpeta de datos, limpieza, desinstalación
 
-La **compatibilidad con tpshell** de **Avanzado > Antitrampas** está activada de forma predeterminada. Entrega al shell de protección de Tencent sustitutos para dos funciones de ntdll; si el antitrampas lo considera una manipulación, la cuenta podría ser suspendida.
+La **compatibilidad con tpshell** de **Avanzado > Antitrampas** viene desactivada en instalaciones nuevas (desde 0.3.27; los ajustes existentes no cambian). Entrega al shell de protección de Tencent sustitutos para dos funciones de ntdll; si el antitrampas lo considera una manipulación, la cuenta podría ser suspendida.
 
 ## Funciones útiles
 

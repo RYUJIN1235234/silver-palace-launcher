@@ -184,7 +184,7 @@ Without it the launcher falls back to DXMT and starts the game with `-dx11`.
 ```
 Settings: `./silverctl.sh set engine d3dmetal|dxmt`, `set dx auto|11|12`, `set metal_hud 1`, `set extra_args "-windowed"`,
 `set game_mode_force 1`, `set auto_quit 1`, `set mem_guard 0|1` (the memory guard, on by default), `set wine_log 0|1` (diagnostic log), `set game_hangul 0|1`, `set left_cmd_ctrl 0|1`, `set launcher_close 0|1`, `set launcher_warm 0|1`, `set launcher_bg 0|1`,
-`set tpshell 0|1` (Silver Wine only, on by default. When on, Wine gives Tencent's protection shell stand-ins for two
+`set tpshell 0|1` (Silver Wine only, on by default in silverctl; new app installs since 0.3.27 start with it off. When on, Wine gives Tencent's protection shell stand-ins for two
 ntdll functions; ACE may treat that as tampering, so the account could be banned. The value is always passed to Wine as
 `WINE_SILVER_TPSHELL`, because Silver Wine builds disagree on what an unset value means.),
 `set metalfx 0|1` (on by default, D3DMetal only: passes `D3DM_ENABLE_METALFX=1`, so the game's anti-aliasing list offers

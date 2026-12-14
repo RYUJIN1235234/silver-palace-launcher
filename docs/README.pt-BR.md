@@ -61,7 +61,7 @@ Silver Palace é um jogo da Unreal Engine 5, então o motor gráfico padrão é 
 - **Launcher**: idioma, o que fazer depois do jogo, ícone na barra de menus e atalhos, tempo de jogo, fundo, atualizações
 - **Avançado**: entrada, solução de problemas, anticheat, pasta de dados, limpeza, desinstalação
 
-A **compatibilidade com tpshell** em **Avançado > Anticheat** vem ativada por padrão. Ela entrega ao shell de proteção da Tencent substitutos para duas funções da ntdll; se o anticheat considerar isso uma adulteração, a conta pode ser banida.
+A **compatibilidade com tpshell** em **Avançado > Anticheat** vem desativada em instalações novas (desde a 0.3.27; ajustes existentes não mudam). Ela entrega ao shell de proteção da Tencent substitutos para duas funções da ntdll; se o anticheat considerar isso uma adulteração, a conta pode ser banida.
 
 ## Recursos úteis
 

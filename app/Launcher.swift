@@ -2407,7 +2407,7 @@ struct SilverPalaceLauncherApp: App {
 
     var body: some Scene {
         Window(Text(verbatim: "Silver Palace Launcher"), id: "main") {   // 앱 이름은 모든 언어에서 영어 (사용자 결정)
-            ContentView(r: r).firstRunLanguage()
+            ContentView(r: r).firstRunLanguage().firstRunSetup(r)
         }
         .windowResizability(.contentSize)
         .windowStyle(.hiddenTitleBar)
