@@ -9,18 +9,19 @@ struct SetupModePicker: View {
     @State private var pickCustom = false
     @AppStorage("autoUpdateInstall") private var autoUpdateInstall = true   // Runner.autoInstallKey
     @AppStorage("menuBarIcon") private var menuBarIcon = true
-    private let accent = Color(red: 0.96, green: 0.88, blue: 0.7)
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.6).ignoresSafeArea()
+            Color.black.opacity(0.35).ignoresSafeArea()
             VStack(alignment: .leading, spacing: 0) {
                 if custom { customPage } else { choicePage }
             }
-            .frame(width: custom ? 540 : 440)
+            .frame(width: custom ? 540 : 420)
             .foregroundStyle(.white)
-            .background(Color(white: 0.115), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.08)))
+            // 메인 화면 아래 판처럼 그림이 비치는 반투명 판
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(.black.opacity(0.3), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.08)))
             .shadow(color: .black.opacity(0.5), radius: 24, y: 8)
         }
         .environment(\.colorScheme, .dark)
@@ -33,30 +34,30 @@ struct SetupModePicker: View {
     }
 
     var choicePage: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("설정").font(.system(size: 15, weight: .bold)).padding(.bottom, 10)
+        VStack(alignment: .leading, spacing: 2) {
+            Text("시작하기").font(.system(size: 15, weight: .bold)).padding(.bottom, 8)
             choice("빠른 설정", "권장값 그대로", on: !pickCustom) { pickCustom = false }
             choice("커스텀 설정", "직접 고르기", on: pickCustom) { pickCustom = true }
-            HStack {
-                Spacer()
-                Button("계속") { if pickCustom { custom = true } else { done() } }
-                    .keyboardShortcut(.defaultAction).controlSize(.large)
-            }
+            HStack { Spacer(); BigButton(title: String(localized: "계속"), enabled: true, width: 180, height: 46, fontSize: 18) {
+                if pickCustom { custom = true } else { done() }
+            } }
             .padding(.top, 14)
         }
         .padding(20)
     }
 
+    /// 메인 화면 준비 상태 줄처럼: 점 하나, 굵은 이름, 옅은 설명
     func choice(_ title: LocalizedStringKey, _ detail: LocalizedStringKey, on: Bool, pick: @escaping () -> Void) -> some View {
         Button(action: pick) {
             HStack(spacing: 10) {
-                Image(systemName: on ? "largecircle.fill.circle" : "circle")
-                    .font(.system(size: 15)).foregroundStyle(on ? accent : .white.opacity(0.5))
-                Text(title).font(.system(size: 14))
+                Circle().fill(on ? Ink.ready : .white.opacity(0.25)).frame(width: 8, height: 8)
+                Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white.opacity(on ? 1 : 0.7))
                 Spacer(minLength: 12)
-                Text(detail).font(.system(size: 12)).foregroundStyle(.white.opacity(0.5))
+                Text(detail).font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.6))
             }
-            .frame(height: 32)
+            .padding(.horizontal, 10)
+            .frame(height: 34)
+            .background(.white.opacity(on ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -98,11 +99,15 @@ struct SetupModePicker: View {
             .foregroundStyle(Color(nsColor: .labelColor))
             .frame(height: 384)
             HStack {
-                Button("뒤로") { custom = false }
+                // 메인 화면의 설정 단추처럼 옅은 판
+                Button { custom = false } label: {
+                    Text("뒤로").font(.system(size: 15, weight: .bold)).frame(width: 80, height: 46)
+                        .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+                .buttonStyle(.plain).focusable(false).foregroundStyle(.white.opacity(0.85))
                 Spacer()
-                Button("완료") { done() }.keyboardShortcut(.defaultAction)
+                BigButton(title: String(localized: "완료"), enabled: true, width: 180, height: 46, fontSize: 18) { done() }
             }
-            .controlSize(.large)
             .padding(.horizontal, 20).padding(.bottom, 16)
         }
     }
