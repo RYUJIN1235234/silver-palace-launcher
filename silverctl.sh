@@ -496,7 +496,7 @@ cmd_install_launcher() { # [설치 프로그램 .exe]
   (cd "$(dirname "$exe")" && w "$exe") >"$log" 2>&1 || warn "설치 프로그램이 오류로 끝났어요. 로그: %s" "$log"
   wserver -w 2>/dev/null || true
   say "설치된 실행 파일 찾기"
-  find_exes
+  EXES_WHY=install find_exes
   if [ -z "$(exe_of game)" ] && [ -z "$(exe_of launcher)" ]; then
     warn "설치된 실행 파일을 찾지 못했어요. 이 .exe가 설치 프로그램이 아니라 게임 자체라면 '실행 파일 직접 고르기'로 정해 주세요."
   fi
@@ -570,7 +570,7 @@ cmd_link_game() { # <게임 폴더>
   # 같은 APFS 디스크면 복제(공간 거의 안 씀), 아니면 복사
   cp -cR "$src" "$GAME_ROOT" 2>/dev/null || ditto "$src" "$GAME_ROOT"
   echo "가져왔어요: C:\\Games\\SilverPalace"
-  find_exes
+  EXES_WHY=link-game find_exes
 }
 # 실행기와 게임 exe를 찾아 기록해요. 게임은 공식 실행기가 켜는 맨 위 SilverPalaceClient.exe를 먼저 써요.
 # 이 파일이 <프로젝트>/Binaries/Win64/SilverPalaceClient-Win64-Shipping.exe를 띄우고, 안티치트(ACE)도 이 순서로 올라와요.
@@ -587,8 +587,40 @@ find_exes() {
   if [ -z "$game$launcher" ] && grep -q '^manual=1' "$APP_HOME/exes.conf" 2>/dev/null; then
     echo "직접 정한 실행 파일을 그대로 둬요."; return 0
   fi
+  exes_note "${EXES_WHY:-find}" "$game" "$launcher"
   { echo "game=$game"; echo "launcher=$launcher"; } > "$APP_HOME/exes.conf"
   echo "게임: ${game:-못 찾음}"; echo "실행기: ${launcher:-못 찾음}"
+}
+# 실행 파일 찾기 기록 (문제 보고에 실려요): "<때> <까닭> 전 game=… launcher=… -> 후 game=… launcher=…", 50줄까지.
+# 로그 정리에 지워지지 않게 데이터 폴더에 둬요. 이슈 #11처럼 게임을 못 찾게 된 때와 그 전 경로를 보려는 거예요.
+EXES_HISTORY="$APP_HOME/.exes-history"
+exes_note() { # <까닭> <새 game> <새 launcher>
+  local og="" ol="" t
+  if [ -f "$APP_HOME/exes.conf" ]; then
+    og="$(awk -F= '$1=="game" {sub(/^[^=]*=/, ""); print}' "$APP_HOME/exes.conf")"
+    ol="$(awk -F= '$1=="launcher" {sub(/^[^=]*=/, ""); print}' "$APP_HOME/exes.conf")"
+  fi
+  [ "$og|$ol" = "$2|$3" ] && return 0   # 그대로면 적지 않아요
+  mkdir -p "$APP_HOME"
+  echo "$(date '+%Y-%m-%d %H:%M:%S') $1 game=${og:--} launcher=${ol:--} -> game=${2:--} launcher=${3:--}" >> "$EXES_HISTORY"
+  t="$(tail -n 50 "$EXES_HISTORY")"; printf '%s\n' "$t" > "$EXES_HISTORY"
+  return 0
+}
+# 적어 둔 실행 파일이 비었거나 없으면 (직접 고른 게 아닐 때) 다시 찾아요. 공식 실행기가 패치나 자체 업데이트로 파일을
+# 잠깐 바꾸는 사이에 찾은 빈 결과가 남으면 앱이 '설치' 화면(게임 다시 받기)에 갇혀요 (이슈 #11). 상태(6초마다)가
+# 부르니 30초에 한 번까지만 찾아요.
+EXES_RESCAN="$APP_HOME/.exes-rescan"
+exes_refresh() {
+  local g l now last=0
+  [ -d "$DRIVE_C" ] && [ -f "$APP_HOME/exes.conf" ] || return 0   # 없으면 exe_of가 처음 찾아요
+  grep -qx 'manual=1' "$APP_HOME/exes.conf" 2>/dev/null && return 0
+  g="$(exe_of game)"; l="$(exe_of launcher)"
+  if [ -n "$g" ] && [ -f "$g" ] && [ -n "$l" ] && [ -f "$l" ]; then return 0; fi
+  now="$(date +%s)"; if [ -f "$EXES_RESCAN" ]; then read -r last < "$EXES_RESCAN" || true; fi
+  [[ "$last" =~ ^[0-9]+$ ]] || last=0
+  [ $((now - last)) -ge 30 ] || return 0
+  echo "$now" > "$EXES_RESCAN"
+  EXES_WHY=rescan find_exes >/dev/null 2>&1 || true
 }
 exe_of() { [ -f "$APP_HOME/exes.conf" ] || find_exes >/dev/null; awk -F= -v k="$1" '$1==k {sub(/^[^=]*=/, ""); print}' "$APP_HOME/exes.conf"; }
 
@@ -812,7 +844,7 @@ cmd_repair() {
   wserver -w 2>/dev/null || true
   # 실행 파일 위치: 직접 고른 게 아니면 다시 찾아요
   if [ -d "$DRIVE_C" ] && ! grep -qx 'manual=1' "$APP_HOME/exes.conf" 2>/dev/null; then
-    rm -f "$APP_HOME/exes.conf"; find_exes >/dev/null || true
+    rm -f "$APP_HOME/exes.conf"; EXES_WHY=repair find_exes >/dev/null || true
   fi
   echo "repair=done engine=$(engine_current) runtime=$(runtime_active)"
 }
@@ -1413,6 +1445,7 @@ cmd_status() {
     return 0
   fi
   play_close_stale
+  exes_refresh
   echo "runtime=$(cat "$WINE_DIR/.silver-runtime" 2>/dev/null || echo 없음)"
   echo "engine=$(engine_current) (설정 $(setting engine))"
   echo "d3dmetal=$(cat "$ENGINE_DIR/d3dmetal/VERSION" 2>/dev/null || echo 없음)"
@@ -2218,6 +2251,17 @@ redact() {
       print
     }' | sed -E "$REDACT_SED"
 }
+# 지금 Windows 환경(C:)에 있는 게임과 공식 실행기 파일: 기록된 경로와 달라도 보이게 (이슈 #11)
+exes_on_disk() {
+  local out
+  [ -d "$DRIVE_C" ] || { echo "no Windows environment (drive_c missing)"; return 0; }
+  out="$(find "$DRIVE_C" -maxdepth 8 -type f \( -iname 'SilverPalaceClient*.exe' -o -iname 'Launcher.exe' -o -iname 'SilverPalaceLauncher*.exe' \) \
+          -not -path '*/windows/*' 2>/dev/null | sed "s|^$DRIVE_C/|C:/|" | head -6 | tr '\n' ';' || true)"
+  printf '%s' "${out:-none found under C:}"
+  if [ -d "$DRIVE_C/Program Files/SilverPalaceLauncherGlobal" ]; then
+    echo " (Program Files/SilverPalaceLauncherGlobal: $(( $(kb_of "$DRIVE_C/Program Files/SilverPalaceLauncherGlobal") / 1048576 )) GB)"
+  else echo " (no Program Files/SilverPalaceLauncherGlobal folder)"; fi
+}
 report_tail() { # <제목> <파일> [줄 수]
   [ -n "$2" ] && [ -f "$2" ] || return 0
   printf '\n### %s (%s)\n```\n' "$1" "$(basename "$2")"
@@ -2322,6 +2366,8 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
     echo "- ACE patches: $(ace_builtin && echo built-in || echo 'not in this runtime')"
     echo "- Game version: ${gv:-unknown}"
     echo "- Game exe: $([ -f "$(exe_of game)" ] && echo found || echo 'not found'), official launcher: $([ -f "$(exe_of launcher)" ] && echo found || echo 'not found')"
+    echo "- Recorded paths: game=$(exe_of game | grep . || echo none), official launcher=$(exe_of launcher | grep . || echo none)"
+    echo "- On disk now: $(exes_on_disk)"
     echo "- Data folder: $([ -L "$APP_HOME" ] && echo "moved ($(fs_type "$(home_real)"))" || echo default)"
     echo "- Settings: $(cmd_settings | tr '\n' ' ')"
     echo "- Main display: ${SILVER_DISPLAY:-unknown} (points@scale), Wine Retina mode: $(retina_yn)"
@@ -2338,6 +2384,7 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
     report_tail "Hang report" "$hung" 30
     report_tail "Memory guard report" "$mq" 120
     if [ -s "$MEM_SERIES" ]; then report_tail "Memory before the game window, last game start (time, all Wine MB, game MB, processes, pressure, game CPU time, game threads)" "$MEM_SERIES" 30; fi
+    report_tail "Game and official launcher search history" "$EXES_HISTORY" 15
     report_tail "Launcher play log" "$(newest "$LOG_DIR"/play-*.log)" 30
     if [ -z "$dg" ] || [ "$dlog" != "$ll" ]; then report_tail "Official launcher log" "$ll" 20; fi   # 진단 기록이면 아래 요약이 대신해요
     # 실버 와인이 스스로 남기는 줄 (silver-dxmt-vram: 그래픽 메모리 값, silver-tzpoll: …). 게임은 공식 실행기의 자식이라
@@ -2722,7 +2769,7 @@ main() {
     install|install-launcher) cmd_install_launcher "$@" ;; get-game) cmd_get_game "$@" ;; get-installer) cmd_get_installer ;; set-exe) cmd_set_exe "$@" ;;
     open-c) cmd_open_c ;; open-game) cmd_open_game ;;
     check-update) cmd_check_update "$@" ;; self-update) cmd_self_update "$@" ;; update-result) cmd_update_result ;;
-    self-rollback) cmd_self_rollback "$@" ;; link-game) cmd_link_game "$@" ;; find-exes) need_prefix; find_exes ;;
+    self-rollback) cmd_self_rollback "$@" ;; link-game) cmd_link_game "$@" ;; find-exes) need_prefix; EXES_WHY=find-exes find_exes ;;
     preset) cmd_preset "$@" ;; config-backup) cmd_config_backup "$@" ;; config-backups) cmd_config_backups ;; config-restore) cmd_config_restore "$@" ;;
     probe) cmd_probe "$@" ;; play) cmd_play "$@" ;; stop) cmd_stop ;; repair) cmd_repair ;; status) cmd_status ;; logs) cmd_logs ;;
     download-status) cmd_download_status ;; download-resume) cmd_download_resume ;; game-update) cmd_game_update "$@" ;; launcher-keeper) cmd_launcher_keeper ;;
