@@ -42,7 +42,8 @@
 #   FreeType and GnuTLS (silver_sdl in prepare). Silver Palace reads controllers only through XInput, and
 #   without SDL winebus hands XInput only the pads it knows as Xbox pads by their USB ids: a DualSense
 #   showed up as a plain HID device and the game saw no controller. SDL's game controller mapping makes
-#   a DualSense, DualShock 4, Switch Pro or other known pad an XInput pad.
+#   a DualSense, DualShock 4, Switch Pro or other known pad an XInput pad; winebus no longer insists on
+#   raw HID for the two Sony pads while SDL runs (silver_pad_sdl).
 # Left out: misc/0008 (wintrust reports winex11.drv/winewayland.drv as signed): Linux drivers only.
 #
 # Usage: runtime/build-wine.sh prepare|deps|fetch|patch|configure|build|dxmt|bundle|package|all|package-lite
@@ -105,6 +106,7 @@ silver_hidden_pacing dlls/winemac.drv|winemac.drv: hidden windows get at most WI
 silver_retina_refresh dlls/winemac.drv|winemac.drv: Retina mode ignores the refresh rate when it looks for the display mode Wine started in
 silver_launcher_dock dlls/winemac.drv|winemac.drv: the official launcher has a Dock icon only while one of its windows is on screen (WINE_SILVER_LAUNCHER_DOCK=1 turns it off)
 silver_tzpoll dlls/ntdll/unix|ntdll: once the official launcher has started the game, its thread that reads the clock in a busy loop sleeps between reads (WINE_SILVER_TZPOLL=0 turns it off)
+silver_pad_sdl dlls/winebus.sys|winebus: while SDL runs, DualSense and DualShock 4 go through SDL (XInput pads), not raw HID only (WineBus\Devices\054C Hidraw=1 undoes it)
 "
 # This script's edits of the DXMT source, run by the base's dxmt step after its own patches:
 # "function|line for SOURCES.txt".
@@ -210,6 +212,51 @@ $SDL2_LIB
   edit_base '  grep -E '"'"'SONAME_LIB(VULKAN|MOLTENVK)'"'"' "$BLD/include/config.h"' \
     's%^  grep -E .SONAME_LIB(VULKAN|MOLTENVK). "$BLD/include/config.h"$%&\
   grep -q "^.define SONAME_LIBSDL2 " "$BLD/include/config.h" || die "configure did not find SDL2 (see $WORK/configure.log)"%'
+}
+
+# Wine gives a DualSense or DualShock 4 to games as a raw HID device only, and drops SDL's copy of it,
+# so with SDL built in (silver_sdl) such a pad still never became an XInput pad: on the Mac it showed
+# "ignoring non-hidraw device 054c:0ce6". Silver Palace reads pads only through XInput. This edit
+# keeps the raw HID preference for those two pads only when the SDL bus did not start (no libSDL2),
+# so they are not lost then. The per-device registry option still wins:
+# HKLM\System\CurrentControlSet\Services\WineBus\Devices\054C, Hidraw (DWORD) 1 = raw HID as before.
+silver_pad_sdl() { # <dlls/winebus.sys>
+  python3 -I - "$1/main.c" <<'PY'
+import sys
+mark = 'silver-pad-sdl v1'
+path = sys.argv[1]
+with open(path, encoding='utf-8') as f:
+    src = f.read()
+if mark in src:
+    print('already ' + mark)
+    sys.exit(0)
+if 'silver_sdl_up' in src:
+    sys.exit('ERROR: dlls/winebus.sys/main.c has a partial silver-pad-sdl: run fetch for a new tree')
+edits = [
+    ('static BOOL is_hidraw_enabled(WORD vid, WORD pid, const USAGE_AND_PAGE *usages, UINT buttons)\n',
+     '/* Silver Palace (runtime/build-wine.sh in silver-palace-launcher), ' + mark + ':\n'
+     ' * set by the SDL bus thread once SDL has started, before any other bus starts */\n'
+     'static BOOL silver_sdl_up;\n\n'
+     'static BOOL is_hidraw_enabled(WORD vid, WORD pid, const USAGE_AND_PAGE *usages, UINT buttons)\n'),
+    ('    if (is_dualshock4_gamepad(vid, pid)) prefer_hidraw = TRUE;\n'
+     '    if (is_dualsense_gamepad(vid, pid)) prefer_hidraw = TRUE;\n',
+     '    /* ' + mark + ': with SDL running these pads go through SDL, as XInput pads */\n'
+     '    if (is_dualshock4_gamepad(vid, pid) && !silver_sdl_up) prefer_hidraw = TRUE;\n'
+     '    if (is_dualsense_gamepad(vid, pid) && !silver_sdl_up) prefer_hidraw = TRUE;\n'),
+    ('    status = winebus_call(bus.init_code, bus.init_args);\n'
+     '    *bus.init_status = status;\n',
+     '    status = winebus_call(bus.init_code, bus.init_args);\n'
+     '    if (!status && bus.init_code == sdl_init) silver_sdl_up = TRUE;  /* ' + mark + ' */\n'
+     '    *bus.init_status = status;\n'),
+]
+for old, new in edits:
+    if src.count(old) != 1:
+        sys.exit('ERROR: dlls/winebus.sys/main.c is not as expected (silver-pad-sdl): ' + old.splitlines()[0].strip())
+    src = src.replace(old, new)
+with open(path, 'w', encoding='utf-8') as f:
+    f.write(src)
+print('applied ' + mark)
+PY
 }
 
 silver_patch_list() { # the patch files, in order
