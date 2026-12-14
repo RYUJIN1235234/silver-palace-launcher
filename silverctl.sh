@@ -652,9 +652,9 @@ cmd_play() { # [--official|--launcher|--direct]
   need_prefix
   if macos_old; then warn "macOS 26.2에서는 게임 창이 뜨지 않고 메모리만 늘어난다는 보고가 있어요. 26.6과 27에서는 게임이 켜졌어요. 게임이 안 켜지면 macOS를 업데이트해 주세요."; fi
   if ! game_up; then   # 그래픽이나 언어를 못 바꿔도 게임은 켜요
-    start_preset_apply || true
+    ( start_preset_apply ) || true
     power_preset || true
-    dx_apply || true
+    ( dx_apply ) || true
     game_lang_apply || true
     pad_icons_apply || true
   fi

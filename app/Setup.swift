@@ -154,7 +154,8 @@ struct SetupModePicker: View {
             .formStyle(.grouped).toggleStyle(.switch).controlSize(.small)
             .scrollContentBackground(.hidden)
             .foregroundStyle(Color(nsColor: .labelColor))
-            .frame(height: 384)
+            .frame(height: 372)
+            .padding(.bottom, 12)
             HStack {
                 // 메인 화면의 설정 단추처럼 옅은 판
                 Button { custom = false } label: {
