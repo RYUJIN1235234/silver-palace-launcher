@@ -61,7 +61,7 @@ Silver Palace est un jeu Unreal Engine 5 : le moteur graphique par défaut est d
 - **Lanceur** : langue, comportement après le jeu, icône dans la barre des menus et raccourcis, temps de jeu, arrière-plan, mises à jour
 - **Avancé** : saisie, dépannage, anti-triche, dossier de données, nettoyage, désinstallation
 
-La **compatibilité tpshell** dans **Avancé > Anti-triche** est activée par défaut. Elle fournit au shell de protection de Tencent des remplaçants pour deux fonctions de ntdll ; si l'anti-triche considère cela comme une modification, le compte peut être banni.
+La **compatibilité tpshell** dans **Avancé > Anti-triche** est désactivée sur les nouvelles installations (depuis 0.3.27 ; les réglages existants ne changent pas). Elle fournit au shell de protection de Tencent des remplaçants pour deux fonctions de ntdll ; si l'anti-triche considère cela comme une modification, le compte peut être banni.
 
 ## Fonctions pratiques
 
