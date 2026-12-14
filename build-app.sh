@@ -26,7 +26,8 @@ if ! xcrun --find actool >/dev/null 2>&1 && [ -d /Applications/Xcode.app/Content
   export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 fi
 compile_icon() {
-  xcrun actool app/Icon/AppIcon.icon --compile "$APP/Contents/Resources" --platform macosx \
+  # 경로는 전부 절대 경로로: actool의 도우미(ibtoold)는 처음 쓴 빌드 폴더를 기준으로 상대 경로를 풀어요
+  xcrun actool "$PWD/app/Icon/AppIcon.icon" --compile "$PWD/$APP/Contents/Resources" --platform macosx \
     --minimum-deployment-target 14.0 --app-icon AppIcon --output-partial-info-plist "$ICON_TMP/partial.plist" >"$ICON_TMP/actool.log" 2>&1 &&
     [ -f "$APP/Contents/Resources/Assets.car" ]
 }
