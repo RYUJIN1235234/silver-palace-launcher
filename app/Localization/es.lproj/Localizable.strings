@@ -387,7 +387,7 @@
 "다시 시도" = "Reintentar";
 "실행 환경" = "Entorno";
 "준비됨" = "Listo";
-"기본 모드 · 설정 > 그래픽" = "Modo básico · Ajustes > Gráficos";
+"기본 모드 · 설정 > 그래픽" = "Modo básico · Configuración > Gráficos";
 "설치됨" = "Instalado";
 "시작하기" = "Primeros pasos";
 "실행 환경 받기 · 약 295MB" = "Descarga el entorno · unos 295 MB";
@@ -475,7 +475,7 @@
 "아직 만들어지지 않았어요." = "Aún no se ha creado.";
 "설치되어 있어요" = "Instalado";
 "설치되어 있지 않아요. 터미널에서 softwareupdate --install-rosetta 를 실행해 주세요." = "No instalado. Ejecuta softwareupdate --install-rosetta en Terminal.";
-"D3DMetal이 없어서 DXMT(DX11)로만 켜요. 설정 > 그래픽에서 가져올 수 있어요." = "Falta D3DMetal, así que el juego solo inicia con DXMT (DX11). Puedes importarlo en Ajustes > Gráficos.";
+"D3DMetal이 없어서 DXMT(DX11)로만 켜요. 설정 > 그래픽에서 가져올 수 있어요." = "Falta D3DMetal, así que el juego solo inicia con DXMT (DX11). Puedes importarlo en Configuración > Gráficos.";
 "게임 파일을 찾지 못했어요." = "No se encontraron los archivos del juego.";
 "있어요" = "Presentes";
 "공식 실행기를 찾지 못했어요." = "No se encontró el lanzador oficial.";
@@ -582,8 +582,10 @@
 "직접 고르기" = "Elegir tú mismo";
 "계속" = "Continuar";
 "켜면 계정이 정지될 수 있어요" = "Activarlo puede hacer que baneen tu cuenta";
-"D3DMetal은 설정 > 그래픽에서 Apple 파일을 가져와야 써요. 없으면 DXMT로 켜요." = "D3DMetal necesita los archivos de Apple, importados en Ajustes > Gráficos. Sin ellos, el juego usa DXMT.";
+"D3DMetal은 설정 > 그래픽에서 Apple 파일을 가져와야 써요. 없으면 DXMT로 켜요." = "D3DMetal necesita los archivos de Apple, importados en Configuración > Gráficos. Sin ellos, el juego usa DXMT.";
 "게임을 한 번 켠 뒤 그다음 게임시작부터 적용돼요." = "Se aplica desde el segundo inicio, después de abrir el juego una vez.";
 "start_preset은 비우거나 quiet, balanced, performance" = "start_preset debe estar vacío o ser quiet, balanced, performance";
 "설정 파일을 쓸 수 없어요: %@" = "No se puede escribir el archivo de ajustes: %@";
 "DX11은 게임 안 로그인 창이 까맣게 나올 수 있어요." = "Con DX11, la ventana de inicio de sesión del juego puede quedar en negro.";
+"게임 안 로그인 창이 까맣게 나와요" = "La ventana de inicio de sesión del juego está en negro";
+"DX11에서 생겨요. 설정 > 게임 > DirectX를 자동이나 DX12로 바꿔 주세요." = "Pasa con DX11. Pon Configuración > Juego > DirectX en Automático o DX12.";

@@ -587,3 +587,5 @@
 "start_preset은 비우거나 quiet, balanced, performance" = "start_preset 须为空或 quiet、balanced、performance";
 "설정 파일을 쓸 수 없어요: %@" = "无法写入设置文件：%@";
 "DX11은 게임 안 로그인 창이 까맣게 나올 수 있어요." = "使用 DX11 时，游戏内登录窗口可能会变黑。";
+"게임 안 로그인 창이 까맣게 나와요" = "游戏内登录窗口是黑的";
+"DX11에서 생겨요. 설정 > 게임 > DirectX를 자동이나 DX12로 바꿔 주세요." = "这是 DX11 引起的。请把 设置 > 游戏 > DirectX 改成自动或 DX12。";
