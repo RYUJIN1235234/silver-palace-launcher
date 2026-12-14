@@ -374,7 +374,8 @@ struct ReportSheet: View {
     @State private var steps = ""
     @State private var when = ReportSheet.now()
     @State private var showDiag = false
-    @State private var showFAQ = true
+    /// 화면이 낮은 맥(1280x800 같은)에서는 접어 두고 열어요: 펼친 창이 화면보다 높으면 아래 단추가 가려져요
+    @State private var showFAQ = (NSScreen.main?.visibleFrame.height ?? 900) >= 860
 
     static var faq: [FAQItem] {
         [FAQItem(q: "게임 창이 안 뜨고 메모리만 계속 늘어나요",
@@ -384,14 +385,14 @@ struct ReportSheet: View {
                  a: "게임 로그인은 기본 브라우저에서 열려요. 기본 브라우저가 사파리면 실패해서, 크롬 같은 다른 브라우저를 기본으로 바꾸니 됐어요.",
                  action: ("기본 브라우저 설정 열기", { BrowserNotice.openSettings() })),
          FAQItem(q: "4K 모니터에서 게임이 8K로 그려져요",
-                 a: "0.3.21에서 고쳤어요. 런처를 최신 버전으로 업데이트하거나, 설정 > 그래픽에서 ‘Retina 해상도’를 꺼 주세요."),
+                 a: "설정 > 그래픽에서 ‘Retina 해상도’를 꺼 주세요. 0.3.21부터는 macOS 화면 배율이 1배면 저절로 꺼져요."),
          FAQItem(q: "컨트롤러를 못 알아보거나 버튼 안내가 패드와 키보드로 계속 바뀌어요",
-                 a: "런처를 최신 버전(0.3.24 이상)으로 업데이트해 주세요. 고친 실버 와인(sp11)이 같이 들어가요."),
+                 a: "설정 > Wine에서 런타임이 sp11 이상인지 확인하고 컨트롤러를 다시 연결해 주세요. 그래도 그러면 문제 보고를 보내 주세요."),
          FAQItem(q: "듀얼센스인데 Xbox 버튼(Y A X)이 보여요",
                  a: "설정 > 고급 > 컨트롤러 > 버튼 그림에서 PlayStation을 골라 주세요. 게임이 꺼져 있을 때 바뀌어요."),
          FAQItem(q: "채팅에서 한글이 스페이스를 눌러야 보여요",
                  a: "아직 고치는 중이에요. 엔터를 누르기 전에 스페이스를 한 번 누르면 마지막 글자까지 들어가요."),
-         FAQItem(q: "메모리가 16GB 이하인데 끊기거나 꺼져요",
+         FAQItem(q: "메모리가 16GB보다 적은데 끊기거나 꺼져요",
                  a: "게임은 16GB 이상을 권장해요. 게임할 때는 다른 앱을 닫고, 설정 > Wine에서 저사양을 골라 보세요.")]
     }
 
@@ -480,7 +481,7 @@ struct ReportSheet: View {
             }
         }
         .padding(20)
-        .frame(width: 720, height: showFAQ ? 790 : 620)
+        .frame(width: 720, height: min(showFAQ ? 790 : 620, max(560, (NSScreen.main?.visibleFrame.height ?? 900) - 40)))
         .background(Ink.ground)
     }
 

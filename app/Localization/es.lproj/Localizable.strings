@@ -559,13 +559,13 @@
 "로그인하면 ‘인증 실패’가 떠요" = "Al iniciar sesión aparece «Error de autenticación»";
 "게임 로그인은 기본 브라우저에서 열려요. 기본 브라우저가 사파리면 실패해서, 크롬 같은 다른 브라우저를 기본으로 바꾸니 됐어요." = "El inicio de sesión del juego se abre en tu navegador predeterminado. Con Safari fallaba; al poner otro navegador como Chrome como predeterminado funcionó.";
 "4K 모니터에서 게임이 8K로 그려져요" = "En un monitor 4K el juego se renderiza en 8K";
-"0.3.21에서 고쳤어요. 런처를 최신 버전으로 업데이트하거나, 설정 > 그래픽에서 ‘Retina 해상도’를 꺼 주세요." = "Corregido en 0.3.21. Actualiza el launcher a la última versión o desactiva «Resolución Retina» en Configuración > Gráficos.";
+"설정 > 그래픽에서 ‘Retina 해상도’를 꺼 주세요. 0.3.21부터는 macOS 화면 배율이 1배면 저절로 꺼져요." = "Desactiva «Resolución Retina» en Configuración > Gráficos. Desde 0.3.21 se desactiva sola cuando el escalado de macOS es 1x.";
 "컨트롤러를 못 알아보거나 버튼 안내가 패드와 키보드로 계속 바뀌어요" = "No detecta el mando, o los avisos de botones cambian una y otra vez entre mando y teclado";
-"런처를 최신 버전(0.3.24 이상)으로 업데이트해 주세요. 고친 실버 와인(sp11)이 같이 들어가요." = "Actualiza el launcher a la última versión (0.3.24 o posterior). Incluye el Silver Wine corregido (sp11).";
+"설정 > Wine에서 런타임이 sp11 이상인지 확인하고 컨트롤러를 다시 연결해 주세요. 그래도 그러면 문제 보고를 보내 주세요." = "Comprueba en Configuración > Wine que el runtime sea sp11 o posterior y vuelve a conectar el mando. Si sigue pasando, envía un informe.";
 "듀얼센스인데 Xbox 버튼(Y A X)이 보여요" = "Uso un DualSense pero veo botones de Xbox (Y A X)";
 "설정 > 고급 > 컨트롤러 > 버튼 그림에서 PlayStation을 골라 주세요. 게임이 꺼져 있을 때 바뀌어요." = "Elige PlayStation en Configuración > Avanzado > Mando > Iconos de botones. Se aplica con el juego cerrado.";
 "채팅에서 한글이 스페이스를 눌러야 보여요" = "En el chat, el coreano solo aparece después de pulsar Espacio";
 "아직 고치는 중이에요. 엔터를 누르기 전에 스페이스를 한 번 누르면 마지막 글자까지 들어가요." = "Aún se está corrigiendo. Pulsa Espacio una vez antes de Intro y la última letra también entra.";
-"메모리가 16GB 이하인데 끊기거나 꺼져요" = "16 GB de memoria o menos, y el juego va a tirones o se cierra";
+"메모리가 16GB보다 적은데 끊기거나 꺼져요" = "Menos de 16 GB de memoria, y el juego va a tirones o se cierra";
 "게임은 16GB 이상을 권장해요. 게임할 때는 다른 앱을 닫고, 설정 > Wine에서 저사양을 골라 보세요." = "El juego recomienda 16 GB o más. Cierra otras apps mientras juegas y prueba Equipos modestos en Configuración > Wine.";
 "보고하기 전에: 자주 묻는 문제" = "Antes de informar: problemas frecuentes";

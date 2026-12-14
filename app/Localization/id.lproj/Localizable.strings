@@ -559,13 +559,13 @@
 "로그인하면 ‘인증 실패’가 떠요" = "Login berakhir dengan \"Autentikasi gagal\"";
 "게임 로그인은 기본 브라우저에서 열려요. 기본 브라우저가 사파리면 실패해서, 크롬 같은 다른 브라우저를 기본으로 바꾸니 됐어요." = "Login game terbuka di browser default. Dengan Safari sebagai default login gagal; setelah browser lain seperti Chrome dijadikan default, berhasil.";
 "4K 모니터에서 게임이 8K로 그려져요" = "Di monitor 4K game dirender di 8K";
-"0.3.21에서 고쳤어요. 런처를 최신 버전으로 업데이트하거나, 설정 > 그래픽에서 ‘Retina 해상도’를 꺼 주세요." = "Sudah diperbaiki di 0.3.21. Perbarui launcher ke versi terbaru, atau matikan \"Resolusi Retina\" di Pengaturan > Grafis.";
+"설정 > 그래픽에서 ‘Retina 해상도’를 꺼 주세요. 0.3.21부터는 macOS 화면 배율이 1배면 저절로 꺼져요." = "Matikan \"Resolusi Retina\" di Pengaturan > Grafis. Sejak 0.3.21 fitur ini mati sendiri saat skala layar macOS 1x.";
 "컨트롤러를 못 알아보거나 버튼 안내가 패드와 키보드로 계속 바뀌어요" = "Kontroler tidak terdeteksi, atau petunjuk tombol terus berganti antara kontroler dan keyboard";
-"런처를 최신 버전(0.3.24 이상)으로 업데이트해 주세요. 고친 실버 와인(sp11)이 같이 들어가요." = "Perbarui launcher ke versi terbaru (0.3.24 atau lebih baru). Silver Wine yang sudah diperbaiki (sp11) ikut terpasang.";
+"설정 > Wine에서 런타임이 sp11 이상인지 확인하고 컨트롤러를 다시 연결해 주세요. 그래도 그러면 문제 보고를 보내 주세요." = "Periksa di Pengaturan > Wine bahwa runtime-nya sp11 atau lebih baru, lalu sambungkan ulang kontroler. Jika masih terjadi, kirim laporan.";
 "듀얼센스인데 Xbox 버튼(Y A X)이 보여요" = "Pakai DualSense tapi yang muncul tombol Xbox (Y A X)";
 "설정 > 고급 > 컨트롤러 > 버튼 그림에서 PlayStation을 골라 주세요. 게임이 꺼져 있을 때 바뀌어요." = "Pilih PlayStation di Pengaturan > Lanjutan > Kontroler > Ikon tombol. Berlaku saat game ditutup.";
 "채팅에서 한글이 스페이스를 눌러야 보여요" = "Di chat, huruf Korea baru muncul setelah menekan Spasi";
 "아직 고치는 중이에요. 엔터를 누르기 전에 스페이스를 한 번 누르면 마지막 글자까지 들어가요." = "Masih diperbaiki. Tekan Spasi sekali sebelum Enter agar huruf terakhir ikut masuk.";
-"메모리가 16GB 이하인데 끊기거나 꺼져요" = "Memori 16 GB atau kurang, dan game patah-patah atau tertutup";
+"메모리가 16GB보다 적은데 끊기거나 꺼져요" = "Memori kurang dari 16 GB, dan game patah-patah atau tertutup";
 "게임은 16GB 이상을 권장해요. 게임할 때는 다른 앱을 닫고, 설정 > Wine에서 저사양을 골라 보세요." = "Game merekomendasikan 16 GB atau lebih. Tutup aplikasi lain saat bermain, dan coba Spesifikasi rendah di Pengaturan > Wine.";
 "보고하기 전에: 자주 묻는 문제" = "Sebelum melapor: masalah umum";
