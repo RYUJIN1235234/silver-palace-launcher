@@ -38,6 +38,11 @@
 #   finished; without that the game stops at start on DXMT (silver_dxmt_timestamp, in the dxmt step).
 #   DXMT's DXGI reports one graphics memory value on a Mac with unified memory (a share of the RAM)
 #   as the adapter's video memory and the local budget, and no non-local budget (silver_dxmt_vram).
+# Controllers: Wine is built with SDL2 (the base builds it without), and libSDL2 is bundled in lib/ next to
+#   FreeType and GnuTLS (silver_sdl in prepare). Silver Palace reads controllers only through XInput, and
+#   without SDL winebus hands XInput only the pads it knows as Xbox pads by their USB ids: a DualSense
+#   showed up as a plain HID device and the game saw no controller. SDL's game controller mapping makes
+#   a DualSense, DualShock 4, Switch Pro or other known pad an XInput pad.
 # Left out: misc/0008 (wintrust reports winex11.drv/winewayland.drv as signed): Linux drivers only.
 #
 # Usage: runtime/build-wine.sh prepare|deps|fetch|patch|configure|build|dxmt|bundle|package|all|package-lite
@@ -67,7 +72,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WORK="${WORK:-$PWD/wine-work}"
-SILVER_REV="${SILVER_REV:-sp9}"   # bump when the patch set or base commit changes
+SILVER_REV="${SILVER_REV:-sp10}"   # bump when the patch set or base commit changes
 export WORK
 
 # Azur Promilia launcher runtime scripts at a fixed commit; each file is checked by sha256.
@@ -153,7 +158,7 @@ ${SILVER_PATCH_LIST}|'
   # SOURCES.txt says under which license the package is distributed (write_licenses), and names
   # DXMT's license by the file DXMT ships at this version instead of the base's wording.
   edit_base '  (GMP, Nettle, GnuTLS: LGPL; FreeType: FreeType License)' \
-    's|^  (GMP, Nettle, GnuTLS: LGPL; FreeType: FreeType License)$|&\
+    's|^  (GMP, Nettle, GnuTLS: LGPL; FreeType: FreeType License)$|  (GMP, Nettle, GnuTLS: LGPL; FreeType: FreeType License; SDL2: zlib License)\
 \
 License: the Endfield_FineWine patches are under the GNU General Public License version 3, so this\
 package as a whole is distributed under the GNU GPL version 3. Its parts keep their own licenses;\
@@ -169,6 +174,8 @@ scripts and patches in the repositories at the given commits.|'
   edit_base '  python3 -I "$HERE/patches/dxmt-apply.py" "$src"' \
     's|^  python3 -I "\$HERE/patches/dxmt-apply.py" "\$src"$|  python3 -I "$HERE/patches/dxmt-apply.py" "$src"; "$SILVER_SELF" dxmt-edits "$src"|'
 
+  silver_sdl
+
   say "Endfield_FineWine patches ($ENDFIELD_REV)"
   rm -rf "$PATCHES"; mkdir -p "$PATCHES"
   git -C "$PATCHES" init -q
@@ -179,6 +186,30 @@ scripts and patches in the repositories at the given commits.|'
   find "$PATCHES" -mindepth 1 -maxdepth 1 ! -name x64.tmp ! -name LICENSE -exec rm -rf {} +   # LICENSE: for write_licenses
   mv "$PATCHES/x64.tmp" "$PATCHES/x64"
   touch "$stamp"
+}
+
+# SDL2 for winebus's SDL bus (see the header): built as x86_64 from its official source release with the
+# base's other libraries (deps), Wine configured --with-sdl, libSDL2 bundled in lib/ (Wine dlopens it by
+# name; the launcher sets DYLD_FALLBACK_LIBRARY_PATH to lib/). Only the joystick, game controller and
+# haptic parts are used, so SDL's audio, video and render parts are left out.
+SDL2_LIB='sdl2|5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165|https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-2.32.10.tar.gz'
+silver_sdl() {
+  edit_base 'freetype|0550350666d427c74daeb85d5ac7bb353acba5f76956395995311a9c6f063289|' \
+    "/^freetype|0550350666d4/a\\
+$SDL2_LIB
+"
+  edit_base '  build_lib freetype --without-harfbuzz --without-png --without-bzip2 --without-brotli --with-zlib' \
+    's|^  build_lib freetype --without-harfbuzz .*--with-zlib$|&\
+  build_lib sdl2 --disable-audio --disable-video --disable-render|'
+  edit_base '      --with-freetype --with-gnutls --with-coreaudio --without-sdl \' \
+    's|--with-coreaudio --without-sdl |--with-coreaudio --with-sdl |'
+  edit_base '  for l in libfreetype.6.dylib libgnutls.30.dylib; do' \
+    's|^  for l in libfreetype.6.dylib libgnutls.30.dylib; do$|  for l in libfreetype.6.dylib libgnutls.30.dylib libSDL2-2.0.0.dylib; do|'
+  # configure must also have found the name to dlopen: stop rather than ship a winebus that says
+  # "SDL support not compiled in!" again.
+  edit_base '  grep -E '"'"'SONAME_LIB(VULKAN|MOLTENVK)'"'"' "$BLD/include/config.h"' \
+    's%^  grep -E .SONAME_LIB(VULKAN|MOLTENVK). "$BLD/include/config.h"$%&\
+  grep -q "^.define SONAME_LIBSDL2 " "$BLD/include/config.h" || die "configure did not find SDL2 (see $WORK/configure.log)"%'
 }
 
 silver_patch_list() { # the patch files, in order
@@ -1038,6 +1069,7 @@ gmp|$WORK/libsrc/gmp
 nettle|$WORK/libsrc/nettle
 gnutls|$WORK/libsrc/gnutls
 freetype|$WORK/libsrc/freetype
+sdl2|$WORK/libsrc/sdl2
 azur-promilia-launcher|$BASE
 silver-palace-launcher|$HERE/..
 EOF
@@ -1057,6 +1089,9 @@ write_engine_env() {
 # Controllers: pass on at most 120 input reports a second per device. A DualSense sends 250 even
 # when nobody touches it, and every report is a round trip through winedevice and wineserver.
 WINE_AZUR_HID_MAX_HZ=120
+# SDL reads controllers in winedevice, a process that never has the focus: let it take their input
+# even though it is in the background (otherwise macOS's GameController framework may hold it back).
+SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1
 ENV
 }
 
