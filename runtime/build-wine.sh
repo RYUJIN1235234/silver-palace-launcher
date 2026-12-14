@@ -44,6 +44,8 @@
 #   showed up as a plain HID device and the game saw no controller. SDL's game controller mapping makes
 #   a DualSense, DualShock 4, Switch Pro or other known pad an XInput pad; winebus no longer insists on
 #   raw HID for the two Sony pads while SDL runs (silver_pad_sdl).
+#   The sticks get a small dead zone, so a pad lying still does not keep the game switching its prompts
+#   between controller and keyboard (silver_pad_deadzone, since sp11).
 # Left out: misc/0008 (wintrust reports winex11.drv/winewayland.drv as signed): Linux drivers only.
 #
 # Usage: runtime/build-wine.sh prepare|deps|fetch|patch|configure|build|dxmt|bundle|package|all|package-lite
@@ -73,7 +75,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WORK="${WORK:-$PWD/wine-work}"
-SILVER_REV="${SILVER_REV:-sp10}"   # bump when the patch set or base commit changes
+SILVER_REV="${SILVER_REV:-sp11}"   # bump when the patch set or base commit changes
 export WORK
 
 # Azur Promilia launcher runtime scripts at a fixed commit; each file is checked by sha256.
@@ -107,6 +109,7 @@ silver_retina_refresh dlls/winemac.drv|winemac.drv: Retina mode ignores the refr
 silver_launcher_dock dlls/winemac.drv|winemac.drv: the official launcher has a Dock icon only while one of its windows is on screen (WINE_SILVER_LAUNCHER_DOCK=1 turns it off)
 silver_tzpoll dlls/ntdll/unix|ntdll: once the official launcher has started the game, its thread that reads the clock in a busy loop sleeps between reads (WINE_SILVER_TZPOLL=0 turns it off)
 silver_pad_sdl dlls/winebus.sys|winebus: while SDL runs, DualSense and DualShock 4 go through SDL (XInput pads), not raw HID only (WineBus\Devices\054C Hidraw=1 undoes it)
+silver_pad_deadzone dlls/winebus.sys|winebus: SDL game controllers get a small stick and trigger dead zone and send no report when nothing changed (WINE_SILVER_PAD_DEADZONE, 0 = off)
 "
 # This script's edits of the DXMT source, run by the base's dxmt step after its own patches:
 # "function|line for SOURCES.txt".
@@ -252,6 +255,72 @@ edits = [
 for old, new in edits:
     if src.count(old) != 1:
         sys.exit('ERROR: dlls/winebus.sys/main.c is not as expected (silver-pad-sdl): ' + old.splitlines()[0].strip())
+    src = src.replace(old, new)
+with open(path, 'w', encoding='utf-8') as f:
+    f.write(src)
+print('applied ' + mark)
+PY
+}
+
+# A DualSense's sticks are never quite still: SDL passed every tiny move at rest on to XInput, and the game
+# switched its button prompts between controller and keyboard all the time, so typing in chat was not possible
+# with the pad on. This edit gives the SDL game controller's sticks a small dead zone at the centre (values
+# within it are 0) and the triggers a small one at rest, and sends no input report when an axis event leaves the
+# report as it was. WINE_SILVER_PAD_DEADZONE=<0-16000> sets the stick dead zone (default 3000 of 32767, about
+# 9%; 0 turns both off). Joysticks that SDL does not map as game controllers are not touched.
+silver_pad_deadzone() { # <dlls/winebus.sys>
+  python3 -I - "$1/bus_sdl.c" <<'PY'
+import sys
+mark = 'silver-pad-deadzone v1'
+path = sys.argv[1]
+with open(path, encoding='utf-8') as f:
+    src = f.read()
+if mark in src:
+    print('already ' + mark)
+    sys.exit(0)
+if 'silver_pad_deadzone' in src:
+    sys.exit('ERROR: dlls/winebus.sys/bus_sdl.c has a partial silver-pad-deadzone: run fetch for a new tree')
+helper = ('/* Silver Palace (runtime/build-wine.sh in silver-palace-launcher), ' + mark + ':\n'
+          ' * a small dead zone for the sticks and triggers of SDL game controllers */\n'
+          'static int silver_pad_deadzone(int axis, int value)\n'
+          '{\n'
+          '    static int stick = -1;\n'
+          '    int zone;\n\n'
+          '    if (stick < 0)\n'
+          '    {\n'
+          '        const char *env = getenv("WINE_SILVER_PAD_DEADZONE");\n'
+          '        stick = env && *env ? atoi(env) : 3000;\n'
+          '        if (stick < 0 || stick > 16000) stick = 3000;\n'
+          '    }\n'
+          '    if (!stick) return value;\n'
+          '    if (axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT || axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT) zone = stick / 3;\n'
+          '    else zone = stick;\n'
+          '    return (value > -zone && value < zone) ? 0 : value;\n'
+          '}\n\n')
+edits = [
+    ('static BOOL set_report_from_controller_event(struct sdl_device *impl, SDL_Event *event)\n',
+     helper + 'static BOOL set_report_from_controller_event(struct sdl_device *impl, SDL_Event *event)\n'),
+    ('            SDL_ControllerAxisEvent *ie = &event->caxis;\n\n'
+     '            if (ie->axis == SDL_CONTROLLER_AXIS_LEFTY || ie->axis == SDL_CONTROLLER_AXIS_RIGHTY)\n'
+     '                ie->value = -ie->value - 1; /* match XUSB / GIP protocol */\n\n'
+     '            hid_device_set_abs_axis(iface, ie->axis, ie->value);\n'
+     '            bus_event_queue_input_report(&event_queue, iface, state->report_buf, state->report_len);\n',
+     '            SDL_ControllerAxisEvent *ie = &event->caxis;\n'
+     '            BYTE silver_prev[1024];  /* ' + mark + ' */\n'
+     '            BOOL silver_cmp = state->report_len <= sizeof(silver_prev);\n'
+     '            int silver_value = silver_pad_deadzone(ie->axis, ie->value);\n\n'
+     '            if (ie->axis == SDL_CONTROLLER_AXIS_LEFTY || ie->axis == SDL_CONTROLLER_AXIS_RIGHTY)\n'
+     '                silver_value = silver_value ? -silver_value - 1 : 0; /* match XUSB / GIP protocol */\n\n'
+     '            if (silver_cmp) memcpy(silver_prev, state->report_buf, state->report_len);\n'
+     '            hid_device_set_abs_axis(iface, ie->axis, silver_value);\n'
+     '            if (silver_cmp && !memcmp(silver_prev, state->report_buf, state->report_len)) break;  /* nothing changed */\n'
+     '            bus_event_queue_input_report(&event_queue, iface, state->report_buf, state->report_len);\n'),
+]
+if '#include <string.h>' not in src:   # memcpy, memcmp
+    edits.append(('#include <stdlib.h>\n', '#include <stdlib.h>\n#include <string.h>  /* ' + mark + ' */\n'))
+for old, new in edits:
+    if src.count(old) != 1:
+        sys.exit('ERROR: dlls/winebus.sys/bus_sdl.c is not as expected (silver-pad-deadzone): ' + old.splitlines()[0].strip())
     src = src.replace(old, new)
 with open(path, 'w', encoding='utf-8') as f:
     f.write(src)
