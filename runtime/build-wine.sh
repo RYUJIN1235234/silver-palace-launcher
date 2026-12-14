@@ -116,7 +116,7 @@ silver_pad_deadzone dlls/winebus.sys|winebus: SDL game controllers get a small s
 SILVER_DXMT_EDITS="
 silver_dxmt_timestamp|DXMT d3d11: a TIMESTAMP query's value is ready once an event issued after it is signalled (the game reads it once, right then)
 silver_dxmt_vram|DXMT dxgi: on unified memory one value from the RAM size is the adapter's video memory and the local budget; the non-local budget is 0
-silver_dxmt_getdata|DXMT d3d11: a thread that polls the same not-ready query again sleeps 200 us first instead of spinning (WINE_SILVER_DXMT_POLL_SLEEP_US, 0 = off)
+silver_dxmt_getdata|DXMT d3d11: a thread spinning on one not-ready query (4096 polls in a row) sleeps 100 us per poll from then on (WINE_SILVER_DXMT_POLL_SLEEP_US, 0 = off)
 "
 BASE="$WORK/base"
 BASE_SH="$BASE/runtime/build-runtime.sh"
@@ -1101,17 +1101,18 @@ PY
 # Silver Palace on DXMT used about 1.6 cores more than on D3DMetal at the title screen (Mac,
 # 2026-12-14): one game thread asked DXMT about 5.6 million times a second whether an EVENT query
 # was done, the way Unreal waits for a query (GetData in a loop with a clock check, no sleep),
-# and DXMT answers "not yet" at once and flushes on every such call. Now a thread that asks about
-# the same query again right after a "not yet" sleeps a little (default 200 us) before that answer
-# returns. A program that asks once, or goes through many queries, is not slowed. Measured with
-# a test build (runtime/test/dxmt-getdata.py, which slept for any repeated not-ready poll of an
-# EVENT/TIMESTAMP/DISJOINT query): title screen 251% -> 111% CPU, polls 5.8 million -> 3,300 a
-# second, 60 FPS kept. WINE_SILVER_DXMT_POLL_SLEEP_US=N sets the sleep (0 = off, at most 2000).
+# and DXMT answers "not yet" at once and flushes on every such call. A test build that slept 200 us
+# on EVERY repeated not-ready poll (runtime/test/dxmt-getdata.py) cut the title screen from 251% to
+# 111% CPU, but in game it saved little and played clearly rougher (42 vs 4 hitches over 150 ms,
+# 45 vs 58 FPS, 2026-12-14). So now only a thread that has spun on the same query for 4096 polls in
+# a row (well under a millisecond) sleeps, 100 us per poll, until the query is ready or it asks
+# about another one. WINE_SILVER_DXMT_POLL_SLEEP_US=N sets the sleep (0 = off, at most 2000).
+# Not yet game-tested: compare title and the same fight with and without before any release.
 silver_dxmt_getdata() { # <DXMT source directory>
   python3 -I - "$1" <<'PY'
 import sys
 path = sys.argv[1] + '/src/d3d11/d3d11_context_imm.cpp'
-mark = 'silver-dxmt-getdata v1'
+mark = 'silver-dxmt-getdata v2'
 with open(path, encoding='utf-8') as f:
     s = f.read()
 if mark in s:
@@ -1124,14 +1125,17 @@ edits = [
     ('''namespace dxmt {
 ''', '''
 /* Silver Palace (runtime/build-wine.sh in silver-palace-launcher), ''' + mark + '''.
- * A thread that asks about the same query again right after DXMT said "not yet" is waiting for it
- * in a loop: let that answer come back after a short sleep instead of at once, so the loop does
- * not keep a core busy. WINE_SILVER_DXMT_POLL_SLEEP_US: microseconds (default 200, 0 = off). */
+ * A thread that has asked about the same query SILVER_POLL_SPIN times in a row and got "not yet"
+ * every time is spinning on it: from then on, until the query is ready or the thread asks about
+ * another one, each answer comes back after a short sleep. Short waits (a few thousand polls, well
+ * under a millisecond) are not slowed. WINE_SILVER_DXMT_POLL_SLEEP_US: microseconds (default 100,
+ * 0 = off, at most 2000). */
+static const uint32_t SILVER_POLL_SPIN = 4096;
 static uint64_t SilverPollSleepUs() {
   static const uint64_t us = [] {
     char text[16];
     DWORD n = GetEnvironmentVariableA("WINE_SILVER_DXMT_POLL_SLEEP_US", text, sizeof(text));
-    uint64_t value = 200;
+    uint64_t value = 100;
     if (n && n < sizeof(text)) {
       value = 0;
       for (DWORD i = 0; i < n && text[i] >= '0' && text[i] <= '9'; i++)
@@ -1139,7 +1143,7 @@ static uint64_t SilverPollSleepUs() {
     }
     if (value > 2000)
       value = 2000;
-    WARN("silver-dxmt-getdata: a repeated poll of a query that is not ready sleeps ", value,
+    WARN("silver-dxmt-getdata: after 4096 polls in a row of a query that is not ready, each sleeps ", value,
          " us (WINE_SILVER_DXMT_POLL_SLEEP_US, 0 = off)");
     return value;
   }();
@@ -1148,9 +1152,13 @@ static uint64_t SilverPollSleepUs() {
 
 static void SilverPollDone(ID3D11Asynchronous *query, bool not_ready) {
   static thread_local ID3D11Asynchronous *previous;
-  bool again = not_ready && previous == query;
-  previous = not_ready ? query : nullptr;
-  if (!again || !SilverPollSleepUs())
+  static thread_local uint32_t run;
+  if (!not_ready || previous != query) {
+    previous = not_ready ? query : nullptr;
+    run = 0;
+    return;
+  }
+  if (++run < SILVER_POLL_SPIN || !SilverPollSleepUs())
     return;
   typedef LONG(WINAPI * delay_fn)(BOOLEAN, LARGE_INTEGER *);
   static const delay_fn delay =
