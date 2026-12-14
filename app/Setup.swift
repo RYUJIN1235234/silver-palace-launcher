@@ -18,9 +18,8 @@ struct SetupModePicker: View {
             }
             .frame(width: custom ? 540 : 420)
             .foregroundStyle(.white)
-            // 비치지 않는 단색 판, 각진 모서리
-            .background(Ink.panel, in: Rectangle())
-            .overlay(Rectangle().strokeBorder(.white.opacity(0.18)))
+            // 비치지 않는 단색 판, 테두리 없음
+            .background(Ink.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .environment(\.colorScheme, .dark)
         // 새로 설치하는 사람은 tpshell을 끈 채로 시작해요 (사용자 결정 2026-12-14: 꺼도 게임이 켜졌고, 켜면 계정 정지 위험 안내가 붙어요).
@@ -47,7 +46,7 @@ struct SetupModePicker: View {
         Button(action: run) {
             Text(t).font(.system(size: 18, weight: .bold)).foregroundStyle(.white)
                 .frame(width: 180, height: 46)
-                .background(Color(red: 0.51, green: 0.48, blue: 0.88), in: Rectangle())
+                .background(Color(red: 0.51, green: 0.48, blue: 0.88), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.plain).focusable(false).keyboardShortcut(.defaultAction)
     }
@@ -62,7 +61,7 @@ struct SetupModePicker: View {
             }
             .padding(.horizontal, 10)
             .frame(height: 34)
-            .background(.white.opacity(on ? 0.1 : 0), in: Rectangle())
+            .background(.white.opacity(on ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -107,7 +106,7 @@ struct SetupModePicker: View {
                 // 메인 화면의 설정 단추처럼 옅은 판
                 Button { custom = false } label: {
                     Text("뒤로").font(.system(size: 15, weight: .bold)).frame(width: 80, height: 46)
-                        .background(.white.opacity(0.14), in: Rectangle())
+                        .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
                 .buttonStyle(.plain).focusable(false).foregroundStyle(.white.opacity(0.85))
                 Spacer()
