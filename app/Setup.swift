@@ -17,7 +17,7 @@ struct SetupModePicker: View {
             VStack(alignment: .leading, spacing: 0) {
                 if custom { customPage } else { choicePage }
             }
-            .frame(width: custom ? 500 : 380)
+            .frame(width: custom ? 540 : 440)
             .foregroundStyle(.white)
             .background(Color(white: 0.115), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.08)))
@@ -96,7 +96,7 @@ struct SetupModePicker: View {
             .formStyle(.grouped).toggleStyle(.switch).controlSize(.small)
             .scrollContentBackground(.hidden)
             .foregroundStyle(Color(nsColor: .labelColor))
-            .frame(height: 372)
+            .frame(height: 384)
             HStack {
                 Button("뒤로") { custom = false }
                 Spacer()
