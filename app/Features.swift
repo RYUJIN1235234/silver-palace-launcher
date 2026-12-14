@@ -473,7 +473,7 @@ struct ReportSheet: View {
             }
             .font(.system(size: 12, weight: .medium))
             if sentToDiscord {
-                Text("디스코드 #support에 문의를 남겨 주세요. 운영진이 개인 채널을 만들어 주면 거기에 복사해 둔 글을 붙여 넣고, Finder에 띄운 보고서 파일을 끌어다 놓아 주세요.")
+                Text("디스코드 #support에서 문의를 열면 나만 보는 채널이 생겨요. 거기에 복사해 둔 글을 붙여 넣고, Finder에 띄운 보고서 파일을 끌어다 놓아 주세요.")
                     .font(.system(size: 11)).foregroundStyle(Ink.waiting).fixedSize(horizontal: false, vertical: true)
             }
             if truncated {
@@ -489,7 +489,7 @@ struct ReportSheet: View {
                 }
                 Spacer()
                 if Community.discordURL != nil {
-                    // 비공개로 보내기: 쓴 글은 클립보드에, 보고서 파일은 Finder에 띄우고 디스코드를 열어요 (#support에 문의하면 운영진이 개인 채널을 만들어 줘요)
+                    // 비공개로 보내기: 쓴 글은 클립보드에, 보고서 파일은 Finder에 띄우고 디스코드를 열어요 (#support에서 문의를 열면 그 사람만 보는 채널이 생겨요)
                     Button("디스코드로 보내기") {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(discordText, forType: .string)
