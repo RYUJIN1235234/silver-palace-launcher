@@ -161,9 +161,13 @@ cmd_set() { # <이름> <값>
   esac
   mkdir -p "$APP_HOME"; touch "$SETTINGS"
   # 앱이 스위치마다 따로 부르니 여러 개가 겹칠 수 있어요: 잠금 폴더로 한 번에 하나씩 써요 (5초 넘게 잡혀 있으면 남은 잠금으로 보고 지워요)
-  local i=0
+  local i=0 round=0
   while ! mkdir "$SETTINGS.lock" 2>/dev/null; do
-    i=$((i + 1)); if [ "$i" -ge 50 ]; then rmdir "$SETTINGS.lock" 2>/dev/null || true; i=0; fi
+    i=$((i + 1))
+    if [ "$i" -ge 50 ]; then
+      round=$((round + 1)); [ "$round" -lt 2 ] || die "설정 파일을 쓸 수 없어요: %s" "$SETTINGS"   # 폴더에 쓸 수 없거나 디스크가 가득 찼어요
+      rmdir "$SETTINGS.lock" 2>/dev/null || true; i=0
+    fi
     sleep 0.1
   done
   grep -v "^$k=" "$SETTINGS" > "$SETTINGS.tmp.$$" || true
@@ -650,6 +654,7 @@ cmd_play() { # [--official|--launcher|--direct]
   if ! game_up; then   # 그래픽이나 언어를 못 바꿔도 게임은 켜요
     start_preset_apply || true
     power_preset || true
+    dx_apply || true
     game_lang_apply || true
     pad_icons_apply || true
   fi
@@ -1715,6 +1720,21 @@ pad_icons_apply() {
   if [ -z "$want" ]; then ini_del "$f" SystemSettings "$PAD_ICON_KEY"
   else [ -f "$f" ] || : > "$f"; ini_set "$f" SystemSettings "$PAD_ICON_KEY" "$want"; fi
   echo "pad_icons_applied=$(setting pad_icons)"
+}
+# DirectX 선택: 공식 실행기를 거쳐 켜면 게임 인자(-dx11)를 넘길 수 없어서, 게임 설정 파일의 RHI 선호 값으로 맞춰요
+# (Unreal의 [D3DRHIPreference] PreferredRHI). DXMT는 DX11만 돼요. 자동이면 우리가 넣은 값만 지워요. 파일은 게임을 한 번 켜야 생겨요.
+DX_MARK="$APP_HOME/.dx-applied"
+dx_apply() {
+  local f want; f="$(gus_file)"
+  [ -f "$f" ] || return 0
+  case "$(setting dx)" in 11) want=dx11 ;; 12) want=dx12 ;; *) want="" ;; esac
+  [ "$(setting engine)" != dxmt ] || want=dx11
+  if [ -n "$want" ]; then
+    [ "$(ini_get "$f" D3DRHIPreference PreferredRHI)" = "$want" ] || ini_set "$f" D3DRHIPreference PreferredRHI "$want"
+    echo "$want" > "$DX_MARK"
+  elif [ -f "$DX_MARK" ]; then
+    ini_del "$f" D3DRHIPreference PreferredRHI; rm -f "$DX_MARK"
+  fi
 }
 # 처음 설정에서 고른 그래픽 프리셋: 게임 설정 파일은 게임을 한 번 켜야 생겨서, 그다음 게임시작 때 한 번만 적용하고 지워요
 start_preset_apply() {

@@ -587,3 +587,4 @@
 "D3DMetal은 설정 > 그래픽에서 Apple 파일을 가져와야 써요. 없으면 DXMT로 켜요." = "D3DMetal braucht Apples Dateien, importiert unter Einstellungen > Grafik. Ohne sie läuft das Spiel mit DXMT.";
 "게임을 한 번 켠 뒤 그다음 게임시작부터 적용돼요." = "Gilt ab dem zweiten Spielstart, nachdem das Spiel einmal lief.";
 "start_preset은 비우거나 quiet, balanced, performance" = "start_preset muss leer oder quiet, balanced, performance sein";
+"설정 파일을 쓸 수 없어요: %@" = "Die Einstellungsdatei kann nicht geschrieben werden: %@";
