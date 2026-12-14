@@ -18,7 +18,7 @@ struct SetupModePicker: View {
             }
             .frame(width: custom ? 540 : 420)
             .foregroundStyle(.white)
-            // 비치지 않는 단색 판, 모서리는 거의 각지게
+            // 비치지 않는 단색 판, 각진 모서리
             .background(Ink.panel, in: Rectangle())
             .overlay(Rectangle().strokeBorder(.white.opacity(0.18)))
         }
