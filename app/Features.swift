@@ -337,6 +337,7 @@ struct MenuBarContent: View {
             .keyboardShortcut("g", modifiers: [.command, .option, .control])
             .disabled(!r.running)
         Button("문제 보고…") { open(); r.makeReport() }
+        if Community.discordURL != nil { Button("디스코드 열기") { Community.openDiscord() } }
         Divider()
         Button("런처 끝내기") { NSApp.terminate(nil) }
             .keyboardShortcut("q")
@@ -355,6 +356,13 @@ struct ReportDraft: Identifiable {
     var title: String
     var text: String
     let path: String
+}
+
+/// 커뮤니티 디스코드 서버 (실버 팰리스 맥 런처 이야기와 문제 해결). 초대 링크가 비어 있으면 단추를 모두 숨겨요.
+enum Community {
+    static let discordInvite = ""   // 만료 없는 초대 링크, 예: https://discord.gg/abcd
+    static var discordURL: URL? { discordInvite.isEmpty ? nil : URL(string: discordInvite) }
+    @MainActor static func openDiscord() { if let u = discordURL { NSWorkspace.shared.open(u) } }
 }
 
 /// 문제 보고 창 맨 위의 자주 묻는 문제. 보고하기 전에 이미 아는 해결법부터 하나씩 보게 해요 (이슈 #5~#9에서 나온 것들).
@@ -438,6 +446,12 @@ struct ReportSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxHeight: 170)
+                if Community.discordURL != nil {
+                    HStack {
+                        Text("여기 없는 문제는 디스코드에서도 물어볼 수 있어요.").font(.system(size: 12)).foregroundStyle(.secondary)
+                        Button("디스코드 열기") { Community.openDiscord() }.controlSize(.small)
+                    }
+                }
             }
             .font(.system(size: 12, weight: .medium))
             Text("편한 언어로 써도 돼요.").font(.system(size: 12, weight: .medium))

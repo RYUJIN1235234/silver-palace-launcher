@@ -2284,6 +2284,15 @@ struct SettingsPanel: View {
                 LabeledContent("모두") { Text(verbatim: Fmt.duration(seconds("playtime_total"))).foregroundStyle(.secondary) }
                 LabeledContent("플레이 횟수") { Text(verbatim: String(seconds("playtime_sessions"))).foregroundStyle(.secondary) }
             }
+            if Community.discordURL != nil {
+                Section {
+                    Button("디스코드 열기") { Community.openDiscord() }
+                } header: {
+                    Text("커뮤니티")
+                } footer: {
+                    Text("런처와 게임 이야기, 문제 해결을 디스코드에서 같이 해요.").font(.caption).foregroundStyle(.secondary)
+                }
+            }
             Section {
                 Toggle("배경을 공식 사이트 영상으로", isOn: $motionBackground)
             } header: {

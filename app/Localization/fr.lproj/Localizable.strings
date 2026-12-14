@@ -569,3 +569,7 @@
 "메모리가 16GB보다 적은데 끊기거나 꺼져요" = "Moins de 16 Go de mémoire, et le jeu saccade ou se ferme";
 "게임은 16GB 이상을 권장해요. 게임할 때는 다른 앱을 닫고, 설정 > Wine에서 저사양을 골라 보세요." = "Le jeu recommande 16 Go ou plus. Fermez les autres apps pendant le jeu et essayez Configuration modeste dans Réglages > Wine.";
 "보고하기 전에: 자주 묻는 문제" = "Avant de signaler : problèmes fréquents";
+"디스코드 열기" = "Ouvrir Discord";
+"커뮤니티" = "Communauté";
+"런처와 게임 이야기, 문제 해결을 디스코드에서 같이 해요." = "Parlez du lanceur et du jeu, et réglez les problèmes ensemble sur Discord.";
+"여기 없는 문제는 디스코드에서도 물어볼 수 있어요." = "Pour un problème absent de cette liste, vous pouvez aussi demander sur Discord.";
