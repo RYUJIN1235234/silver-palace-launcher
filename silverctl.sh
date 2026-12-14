@@ -88,6 +88,9 @@ GAME_SPACE_GIB=115
 
 # D3DMetal로 바꿀 때 갈아 끼우는 Wine 쪽 파일 (GPTK redist의 배치와 같아요)
 GFX_DLLS="d3d9 d3d10 d3d10_1 d3d10core d3d11 d3d12 d3d12core dxgi atidxx64 nvapi64 nvngx winemetal"
+# 그중 GPTK에 없으면 Wine 원래 파일을 되살려 두는 것: 공식 실행기의 Qt 화면 플러그인(platforms/qwindows.dll)이
+# d3d9.dll을 꼭 불러서, 없으면 실행기가 "no Qt platform plugin could be initialized"로 안 켜져요 (D3DMetal 3.0에는 d3d9가 없어요)
+GFX_KEEP_WINE="d3d9"
 
 # 메시지: say/warn/die/progress의 첫 인자는 고정된 틀이고, 틀의 %s 자리에 나머지 인자가 들어가요 (글자 %는 %%).
 # 앱이 부를 때(SILVER_UI=1)는 틀과 인자를 따로 넘겨요: "@틀<US>인자<US>인자" (US = 0x1f). 앱은 틀을 키로
@@ -428,9 +431,28 @@ gfx_files() { # <wine lib/wine 폴더> 안의 바꿀 파일 목록 (상대 경�
     done
   done
 }
+# D3DMetal일 때 GPTK가 채우지 않은 Wine 원래 DLL(GFX_KEEP_WINE)을 백업에서 되살려요. 되살린 게 있으면 0을 돌려줘요.
+gfx_keep_wine() {
+  local lw="$WINE_DIR/lib/wine" n d f got=1
+  for n in $GFX_KEEP_WINE; do
+    for d in x86_64-windows x86_64-unix; do
+      for f in "$n.dll" "$n.so"; do
+        if [ -e "$GFX_BK/$d/$f" ] && [ ! -e "$lw/$d/$f" ] && [ ! -L "$lw/$d/$f" ]; then
+          cp -P "$GFX_BK/$d/$f" "$lw/$d/$f" && got=0
+        fi
+      done
+    done
+  done
+  return $got
+}
 engine_apply() { # <d3dmetal|dxmt> [force]  force: 같은 엔진이어도 파일을 다시 넣어요 (고치기)
   local want="$1" cur lw="$WINE_DIR/lib/wine" bk="$GFX_BK" f
-  cur="$(engine_current)"; [ "$cur" = "$want" ] && [ "${2:-}" != force ] && return 0
+  cur="$(engine_current)"
+  if [ "$cur" = "$want" ] && [ "${2:-}" != force ]; then
+    # 예전 판이 d3d9까지 지운 D3DMetal 설치를 여기서 고쳐요 (게임 시작·실행기 열기 때마다 지나가요)
+    if [ "$cur" = d3dmetal ] && gfx_keep_wine && [ -d "$DRIVE_C" ]; then w wineboot -u >/dev/null 2>&1 || true; fi
+    return 0
+  fi
   case "$want" in
     d3dmetal)
       [ -d "$ENGINE_DIR/d3dmetal/external/D3DMetal.framework" ] || die "D3DMetal이 없어요. 먼저 ./silverctl.sh gptk-import"
@@ -443,7 +465,8 @@ engine_apply() { # <d3dmetal|dxmt> [force]  force: 같은 엔진이어도 파일
       cp -P "$ENGINE_DIR/d3dmetal/x86_64-unix/"* "$lw/x86_64-unix/"
       rm -rf "$WINE_DIR/lib/external/D3DMetal.framework"
       ditto "$ENGINE_DIR/d3dmetal/external/D3DMetal.framework" "$WINE_DIR/lib/external/D3DMetal.framework"
-      cp "$ENGINE_DIR/d3dmetal/external/libd3dshared.dylib" "$WINE_DIR/lib/external/" ;;
+      cp "$ENGINE_DIR/d3dmetal/external/libd3dshared.dylib" "$WINE_DIR/lib/external/"
+      gfx_keep_wine || true ;;
     dxmt)
       [ -d "$bk" ] || die "원래 그래픽 파일 백업이 없어요. ./silverctl.sh install-runtime 으로 런타임을 다시 깔아 주세요."
       while read -r f; do rm -f "$lw/$f"; done < <(gfx_files "$lw")
