@@ -573,3 +573,12 @@
 "커뮤니티" = "Communauté";
 "런처와 게임 이야기, 문제 해결을 디스코드에서 같이 해요." = "Parlez du lanceur et du jeu, et réglez les problèmes ensemble sur Discord.";
 "여기 없는 문제는 디스코드에서도 물어볼 수 있어요." = "Pour un problème absent de cette liste, vous pouvez aussi demander sur Discord.";
+"어떻게 시작할까요?" = "Comment voulez-vous commencer ?";
+"설정은 나중에 설정 창에서 언제든 바꿀 수 있어요." = "Vous pourrez tout changer plus tard dans les réglages.";
+"빠른 설정" = "Configuration rapide";
+"추천 설정으로 바로 시작해요. 처음이라면 이걸 고르세요." = "Commencez tout de suite avec les réglages recommandés. Choisissez ceci si vous débutez.";
+"커스텀 설정" = "Configuration personnalisée";
+"Wine 종류, MetalFX, 안티치트 호환, 공식 실행기, 업데이트, 컨트롤러 설정을 직접 골라요." = "Choisissez vous-même le type de Wine, MetalFX, la compatibilité anti-triche, le lanceur officiel, les mises à jour et la manette.";
+"Wine 종류" = "Type de Wine";
+"뒤로" = "Retour";
+"완료" = "Terminé";

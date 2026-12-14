@@ -271,7 +271,11 @@ struct FirstRunLanguage: ViewModifier {
     @State private var asking = AppLanguage.chosen == nil
     func body(content: Content) -> some View {
         content.overlay {
-            if asking { LanguagePicker { asking = false } }
+            if asking {
+                // 처음 실행이면 언어 다음에 빠른/커스텀 설정을 물어요 (FirstRunSetup). 앱이 다시 켜져도 남게 저장해요
+                LanguagePicker { asking = false }
+                    .onAppear { UserDefaults.standard.set(true, forKey: "needSetupMode") }
+            }
         }
     }
 }
