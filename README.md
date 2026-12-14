@@ -91,6 +91,10 @@ one go, and offers a fix button where there is one. It changes nothing by itself
 - **Report a Problem**: builds an English report (environment, state and recent logs) with email addresses, your user name,
   home folder path and launch tokens hidden, lets you read and edit it, then opens a prefilled GitHub issue. You may write the description in your own language.
 - **Game Mode**: optionally forces macOS Game Mode on while you play (uses `gamepolicyctl`, which comes with Xcode).
+- **Controller button icons** (Settings > Advanced > Controller): the game reads controllers only as XInput (Xbox) pads, so
+  a DualSense shows Y A X prompts. Choose PlayStation and the launcher sets the game's own `SP.KeyIcon.ForceDeviceSet`
+  value in the user config file `Engine.ini` before play, so the game uses its PS5 button icons (Xbox forces the Xbox
+  icons; Game default removes the line). Game files are not touched.
 - **Below the notch** (Settings > Graphics, MacBooks with a notch, off by default): while you play, the built-in display
   switches to the mode with the same width, scale and refresh rate but only the height below the notch (for example
   1800x1169 -> 1800x1125), so the notch doesn't cover the top of the game. macOS puts the old mode back when the game ends,

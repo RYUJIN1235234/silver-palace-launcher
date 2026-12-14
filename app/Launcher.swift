@@ -2354,7 +2354,7 @@ struct SettingsPanel: View {
             } header: {
                 Text("컨트롤러")
             } footer: {
-                Text("게임은 듀얼센스도 Xbox 컨트롤러로 알아봐서 Y A X 버튼을 보여 줘요. PlayStation을 고르면 ✕ ○ □ △로 나와요. 게임이 꺼져 있을 때 바뀌어요.")
+                Text("게임은 듀얼센스도 Xbox 컨트롤러로 알아봐서 Y A X 버튼을 보여 줘요. PlayStation을 고르면 게임에 든 PS5 버튼 그림(✕ ○ □ △)을 쓰게 해요. 게임이 꺼져 있을 때 바뀌어요.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
