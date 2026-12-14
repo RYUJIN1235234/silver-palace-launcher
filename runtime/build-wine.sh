@@ -38,6 +38,14 @@
 #   finished; without that the game stops at start on DXMT (silver_dxmt_timestamp, in the dxmt step).
 #   DXMT's DXGI reports one graphics memory value on a Mac with unified memory (a share of the RAM)
 #   as the adapter's video memory and the local budget, and no non-local budget (silver_dxmt_vram).
+# Controllers: Wine is built with SDL2 (the base builds it without), and libSDL2 is bundled in lib/ next to
+#   FreeType and GnuTLS (silver_sdl in prepare). Silver Palace reads controllers only through XInput, and
+#   without SDL winebus hands XInput only the pads it knows as Xbox pads by their USB ids: a DualSense
+#   showed up as a plain HID device and the game saw no controller. SDL's game controller mapping makes
+#   a DualSense, DualShock 4, Switch Pro or other known pad an XInput pad; winebus no longer insists on
+#   raw HID for the two Sony pads while SDL runs (silver_pad_sdl).
+#   The sticks get a small dead zone, so small stick moves do not make the game switch its prompts
+#   between controller and keyboard (silver_pad_deadzone, since sp11).
 # Left out: misc/0008 (wintrust reports winex11.drv/winewayland.drv as signed): Linux drivers only.
 #
 # Usage: runtime/build-wine.sh prepare|deps|fetch|patch|configure|build|dxmt|bundle|package|all|package-lite
@@ -67,7 +75,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WORK="${WORK:-$PWD/wine-work}"
-SILVER_REV="${SILVER_REV:-sp9}"   # bump when the patch set or base commit changes
+SILVER_REV="${SILVER_REV:-sp11}"   # bump when the patch set or base commit changes
 export WORK
 
 # Azur Promilia launcher runtime scripts at a fixed commit; each file is checked by sha256.
@@ -100,6 +108,8 @@ silver_hidden_pacing dlls/winemac.drv|winemac.drv: hidden windows get at most WI
 silver_retina_refresh dlls/winemac.drv|winemac.drv: Retina mode ignores the refresh rate when it looks for the display mode Wine started in
 silver_launcher_dock dlls/winemac.drv|winemac.drv: the official launcher has a Dock icon only while one of its windows is on screen (WINE_SILVER_LAUNCHER_DOCK=1 turns it off)
 silver_tzpoll dlls/ntdll/unix|ntdll: once the official launcher has started the game, its thread that reads the clock in a busy loop sleeps between reads (WINE_SILVER_TZPOLL=0 turns it off)
+silver_pad_sdl dlls/winebus.sys|winebus: while SDL runs, DualSense and DualShock 4 go through SDL (XInput pads), not raw HID only (WineBus\Devices\054C Hidraw=1 undoes it)
+silver_pad_deadzone dlls/winebus.sys|winebus: SDL game controllers get a small stick and trigger dead zone and send no report when nothing changed (WINE_SILVER_PAD_DEADZONE, 0 = off)
 "
 # This script's edits of the DXMT source, run by the base's dxmt step after its own patches:
 # "function|line for SOURCES.txt".
@@ -153,7 +163,7 @@ ${SILVER_PATCH_LIST}|'
   # SOURCES.txt says under which license the package is distributed (write_licenses), and names
   # DXMT's license by the file DXMT ships at this version instead of the base's wording.
   edit_base '  (GMP, Nettle, GnuTLS: LGPL; FreeType: FreeType License)' \
-    's|^  (GMP, Nettle, GnuTLS: LGPL; FreeType: FreeType License)$|&\
+    's|^  (GMP, Nettle, GnuTLS: LGPL; FreeType: FreeType License)$|  (GMP, Nettle, GnuTLS: LGPL; FreeType: FreeType License; SDL2: zlib License)\
 \
 License: the Endfield_FineWine patches are under the GNU General Public License version 3, so this\
 package as a whole is distributed under the GNU GPL version 3. Its parts keep their own licenses;\
@@ -169,6 +179,8 @@ scripts and patches in the repositories at the given commits.|'
   edit_base '  python3 -I "$HERE/patches/dxmt-apply.py" "$src"' \
     's|^  python3 -I "\$HERE/patches/dxmt-apply.py" "\$src"$|  python3 -I "$HERE/patches/dxmt-apply.py" "$src"; "$SILVER_SELF" dxmt-edits "$src"|'
 
+  silver_sdl
+
   say "Endfield_FineWine patches ($ENDFIELD_REV)"
   rm -rf "$PATCHES"; mkdir -p "$PATCHES"
   git -C "$PATCHES" init -q
@@ -179,6 +191,141 @@ scripts and patches in the repositories at the given commits.|'
   find "$PATCHES" -mindepth 1 -maxdepth 1 ! -name x64.tmp ! -name LICENSE -exec rm -rf {} +   # LICENSE: for write_licenses
   mv "$PATCHES/x64.tmp" "$PATCHES/x64"
   touch "$stamp"
+}
+
+# SDL2 for winebus's SDL bus (see the header): built as x86_64 from its official source release with the
+# base's other libraries (deps), Wine configured --with-sdl, libSDL2 bundled in lib/ (Wine dlopens it by
+# name; the launcher sets DYLD_FALLBACK_LIBRARY_PATH to lib/). Only the joystick, game controller and
+# haptic parts are used, so SDL's audio, video and render parts are left out.
+SDL2_LIB='sdl2|5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165|https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-2.32.10.tar.gz'
+silver_sdl() {
+  edit_base 'freetype|0550350666d427c74daeb85d5ac7bb353acba5f76956395995311a9c6f063289|' \
+    "/^freetype|0550350666d4/a\\
+$SDL2_LIB
+"
+  edit_base '  build_lib freetype --without-harfbuzz --without-png --without-bzip2 --without-brotli --with-zlib' \
+    's|^  build_lib freetype --without-harfbuzz .*--with-zlib$|&\
+  build_lib sdl2 --disable-audio --disable-video --disable-render|'
+  edit_base '      --with-freetype --with-gnutls --with-coreaudio --without-sdl \' \
+    's|--with-coreaudio --without-sdl |--with-coreaudio --with-sdl |'
+  edit_base '  for l in libfreetype.6.dylib libgnutls.30.dylib; do' \
+    's|^  for l in libfreetype.6.dylib libgnutls.30.dylib; do$|  for l in libfreetype.6.dylib libgnutls.30.dylib libSDL2-2.0.0.dylib; do|'
+  # configure must also have found the name to dlopen: stop rather than ship a winebus that says
+  # "SDL support not compiled in!" again.
+  edit_base '  grep -E '"'"'SONAME_LIB(VULKAN|MOLTENVK)'"'"' "$BLD/include/config.h"' \
+    's%^  grep -E .SONAME_LIB(VULKAN|MOLTENVK). "$BLD/include/config.h"$%&\
+  grep -q "^.define SONAME_LIBSDL2 " "$BLD/include/config.h" || die "configure did not find SDL2 (see $WORK/configure.log)"%'
+}
+
+# Wine gives a DualSense or DualShock 4 to games as a raw HID device only, and drops SDL's copy of it,
+# so with SDL built in (silver_sdl) such a pad still never became an XInput pad: on the Mac it showed
+# "ignoring non-hidraw device 054c:0ce6". Silver Palace reads pads only through XInput. This edit
+# keeps the raw HID preference for those two pads only when the SDL bus did not start (no libSDL2),
+# so they are not lost then. The per-device registry option still wins:
+# HKLM\System\CurrentControlSet\Services\WineBus\Devices\054C, Hidraw (DWORD) 1 = raw HID as before.
+silver_pad_sdl() { # <dlls/winebus.sys>
+  python3 -I - "$1/main.c" <<'PY'
+import sys
+mark = 'silver-pad-sdl v1'
+path = sys.argv[1]
+with open(path, encoding='utf-8') as f:
+    src = f.read()
+if mark in src:
+    print('already ' + mark)
+    sys.exit(0)
+if 'silver_sdl_up' in src:
+    sys.exit('ERROR: dlls/winebus.sys/main.c has a partial silver-pad-sdl: run fetch for a new tree')
+edits = [
+    ('static BOOL is_hidraw_enabled(WORD vid, WORD pid, const USAGE_AND_PAGE *usages, UINT buttons)\n',
+     '/* Silver Palace (runtime/build-wine.sh in silver-palace-launcher), ' + mark + ':\n'
+     ' * set by the SDL bus thread once SDL has started, before any other bus starts */\n'
+     'static BOOL silver_sdl_up;\n\n'
+     'static BOOL is_hidraw_enabled(WORD vid, WORD pid, const USAGE_AND_PAGE *usages, UINT buttons)\n'),
+    ('    if (is_dualshock4_gamepad(vid, pid)) prefer_hidraw = TRUE;\n'
+     '    if (is_dualsense_gamepad(vid, pid)) prefer_hidraw = TRUE;\n',
+     '    /* ' + mark + ': with SDL running these pads go through SDL, as XInput pads */\n'
+     '    if (is_dualshock4_gamepad(vid, pid) && !silver_sdl_up) prefer_hidraw = TRUE;\n'
+     '    if (is_dualsense_gamepad(vid, pid) && !silver_sdl_up) prefer_hidraw = TRUE;\n'),
+    ('    status = winebus_call(bus.init_code, bus.init_args);\n'
+     '    *bus.init_status = status;\n',
+     '    status = winebus_call(bus.init_code, bus.init_args);\n'
+     '    if (!status && bus.init_code == sdl_init) silver_sdl_up = TRUE;  /* ' + mark + ' */\n'
+     '    *bus.init_status = status;\n'),
+]
+for old, new in edits:
+    if src.count(old) != 1:
+        sys.exit('ERROR: dlls/winebus.sys/main.c is not as expected (silver-pad-sdl): ' + old.splitlines()[0].strip())
+    src = src.replace(old, new)
+with open(path, 'w', encoding='utf-8') as f:
+    f.write(src)
+print('applied ' + mark)
+PY
+}
+
+# SDL passes every tiny stick move on to XInput. With sp10 the game switched its button prompts between
+# controller and keyboard while a DualSense was on, so typing in chat was hard; small stick moves (a pad in the
+# hand, a bumped desk) are the suspected cause. This edit gives the SDL game controller's sticks a small dead zone at the centre (values
+# within it are 0) and the triggers a small one at rest, and sends no input report when an axis event leaves the
+# report as it was. WINE_SILVER_PAD_DEADZONE=<0-16000> sets the stick dead zone (default 3000 of 32767, about
+# 9%; 0 turns both off). Joysticks that SDL does not map as game controllers are not touched.
+silver_pad_deadzone() { # <dlls/winebus.sys>
+  python3 -I - "$1/bus_sdl.c" <<'PY'
+import sys
+mark = 'silver-pad-deadzone v1'
+path = sys.argv[1]
+with open(path, encoding='utf-8') as f:
+    src = f.read()
+if mark in src:
+    print('already ' + mark)
+    sys.exit(0)
+if 'silver_pad_deadzone' in src:
+    sys.exit('ERROR: dlls/winebus.sys/bus_sdl.c has a partial silver-pad-deadzone: run fetch for a new tree')
+helper = ('/* Silver Palace (runtime/build-wine.sh in silver-palace-launcher), ' + mark + ':\n'
+          ' * a small dead zone for the sticks and triggers of SDL game controllers */\n'
+          'static int silver_pad_deadzone(int axis, int value)\n'
+          '{\n'
+          '    static int stick = -1;\n'
+          '    int zone;\n\n'
+          '    if (stick < 0)\n'
+          '    {\n'
+          '        const char *env = getenv("WINE_SILVER_PAD_DEADZONE");\n'
+          '        stick = env && *env ? atoi(env) : 3000;\n'
+          '        if (stick < 0 || stick > 16000) stick = 3000;\n'
+          '    }\n'
+          '    if (!stick) return value;\n'
+          '    if (axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT || axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT) zone = stick / 3;\n'
+          '    else zone = stick;\n'
+          '    return (value > -zone && value < zone) ? 0 : value;\n'
+          '}\n\n')
+edits = [
+    ('static BOOL set_report_from_controller_event(struct sdl_device *impl, SDL_Event *event)\n',
+     helper + 'static BOOL set_report_from_controller_event(struct sdl_device *impl, SDL_Event *event)\n'),
+    ('            SDL_ControllerAxisEvent *ie = &event->caxis;\n\n'
+     '            if (ie->axis == SDL_CONTROLLER_AXIS_LEFTY || ie->axis == SDL_CONTROLLER_AXIS_RIGHTY)\n'
+     '                ie->value = -ie->value - 1; /* match XUSB / GIP protocol */\n\n'
+     '            hid_device_set_abs_axis(iface, ie->axis, ie->value);\n'
+     '            bus_event_queue_input_report(&event_queue, iface, state->report_buf, state->report_len);\n',
+     '            SDL_ControllerAxisEvent *ie = &event->caxis;\n'
+     '            BYTE silver_prev[1024];  /* ' + mark + ' */\n'
+     '            BOOL silver_cmp = state->report_len <= sizeof(silver_prev);\n'
+     '            int silver_value = silver_pad_deadzone(ie->axis, ie->value);\n\n'
+     '            if (ie->axis == SDL_CONTROLLER_AXIS_LEFTY || ie->axis == SDL_CONTROLLER_AXIS_RIGHTY)\n'
+     '                silver_value = silver_value ? -silver_value - 1 : 0; /* match XUSB / GIP protocol */\n\n'
+     '            if (silver_cmp) memcpy(silver_prev, state->report_buf, state->report_len);\n'
+     '            hid_device_set_abs_axis(iface, ie->axis, silver_value);\n'
+     '            if (silver_cmp && !memcmp(silver_prev, state->report_buf, state->report_len)) break;  /* nothing changed */\n'
+     '            bus_event_queue_input_report(&event_queue, iface, state->report_buf, state->report_len);\n'),
+]
+if '#include <string.h>' not in src:   # memcpy, memcmp
+    edits.append(('#include <stdlib.h>\n', '#include <stdlib.h>\n#include <string.h>  /* ' + mark + ' */\n'))
+for old, new in edits:
+    if src.count(old) != 1:
+        sys.exit('ERROR: dlls/winebus.sys/bus_sdl.c is not as expected (silver-pad-deadzone): ' + old.splitlines()[0].strip())
+    src = src.replace(old, new)
+with open(path, 'w', encoding='utf-8') as f:
+    f.write(src)
+print('applied ' + mark)
+PY
 }
 
 silver_patch_list() { # the patch files, in order
@@ -1038,6 +1185,7 @@ gmp|$WORK/libsrc/gmp
 nettle|$WORK/libsrc/nettle
 gnutls|$WORK/libsrc/gnutls
 freetype|$WORK/libsrc/freetype
+sdl2|$WORK/libsrc/sdl2
 azur-promilia-launcher|$BASE
 silver-palace-launcher|$HERE/..
 EOF
@@ -1057,6 +1205,9 @@ write_engine_env() {
 # Controllers: pass on at most 120 input reports a second per device. A DualSense sends 250 even
 # when nobody touches it, and every report is a round trip through winedevice and wineserver.
 WINE_AZUR_HID_MAX_HZ=120
+# SDL reads controllers in winedevice, a process that never has the focus: let it take their input
+# even though it is in the background (otherwise macOS's GameController framework may hold it back).
+SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1
 ENV
 }
 

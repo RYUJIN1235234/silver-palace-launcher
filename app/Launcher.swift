@@ -2339,6 +2339,18 @@ struct SettingsPanel: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
+                LabeledContent("버튼 그림") {
+                    Picker("버튼 그림", selection: r.binding("pad_icons", quiet: true)) {
+                        Text("게임 기본").tag("game"); Text(verbatim: "PlayStation").tag("ps"); Text(verbatim: "Xbox").tag("xbox")
+                    }.pickerStyle(.segmented).labelsHidden().frame(width: 280)
+                }
+            } header: {
+                Text("컨트롤러")
+            } footer: {
+                Text("게임은 듀얼센스도 Xbox 컨트롤러로 알아봐서 Y A X 버튼을 보여 줘요. PlayStation을 고르면 게임에 든 PS5 버튼 그림(✕ ○ □ △)을 쓰게 해요. 게임이 꺼져 있을 때 바뀌어요.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section {
                 Toggle("멈춘 게임 자동 종료", isOn: r.toggle("auto_quit"))
                 Toggle("메모리 감시 (게임 창이 뜨기 전)", isOn: r.toggle("mem_guard"))
                 Toggle("진단 기록 (게임이 느려져요)", isOn: r.toggle("wine_log"))

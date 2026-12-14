@@ -91,6 +91,10 @@ one go, and offers a fix button where there is one. It changes nothing by itself
 - **Report a Problem**: builds an English report (environment, state and recent logs) with email addresses, your user name,
   home folder path and launch tokens hidden, lets you read and edit it, then opens a prefilled GitHub issue. You may write the description in your own language.
 - **Game Mode**: optionally forces macOS Game Mode on while you play (uses `gamepolicyctl`, which comes with Xcode).
+- **Controller button icons** (Settings > Advanced > Controller): the game reads controllers only as XInput (Xbox) pads, so
+  a DualSense shows Y A X prompts. Choose PlayStation and the launcher sets the game's own `SP.KeyIcon.ForceDeviceSet`
+  value in the user config file `Engine.ini` before play, so the game uses its PS5 button icons (Xbox forces the Xbox
+  icons; Game default removes the line). Game files are not touched.
 - **Text input fix**: hands finished characters from the Mac input method to the game, so Korean, Japanese and Chinese
   text does not break apart.
 - **Storage**: move the data folder (Wine, the Windows environment and the game) to an external APFS or Mac OS Extended
@@ -188,11 +192,14 @@ Play restarts it.)
 
 ## Wine runtime
 
-The launcher uses one Wine: Silver Wine (`silver-wine-cx26.3.0-dxmt0.80-sp9`), built only for this game from CrossOver
+The launcher uses one Wine: Silver Wine (`silver-wine-cx26.3.0-dxmt0.80-sp11`), built only for this game from CrossOver
 26.3 sources with DXMT 0.80 and the ACE patches below. It is built on a Mac with `runtime/release-wine-mac.sh` and
-published as the `wine-sp9` release (and `wine-sp9-lite` for slower Macs); the launcher checks its SHA-256 before installing it. Since sp3 a game window
+published as the `wine-sp11` release (and `wine-sp11-lite` for slower Macs); the launcher checks its SHA-256 before installing it. Since sp3 a game window
 that cannot be seen (behind other windows, or with the screen locked) draws at most 60 frames a second, as a visible
-one does on a 60 Hz display: on the title screen behind another window that saved about 0.8 CPU core.
+one does on a 60 Hz display: on the title screen behind another window that saved about 0.8 CPU core. Since sp10 Wine
+is built with SDL2, so a DualSense, DualShock 4, Switch Pro or other known controller reaches the game as an XInput
+controller (the only way the game reads controllers; before, only Xbox controllers worked). Since sp11 small stick moves near
+the centre are ignored, so they do not make the game switch its button prompts between controller and keyboard.
 
 - `install-runtime` replaces the Wine in `wine/` in place. It refuses while the game, the official launcher or any other
   Wine program runs, and puts the old Wine back if the swap fails.
