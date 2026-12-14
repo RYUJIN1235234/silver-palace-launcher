@@ -2,6 +2,8 @@
 
 [English](../README.md) · **한국어** · [日本語](README.ja.md) · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md) · [ไทย](README.th.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Русский](README.ru.md) · [Português (Brasil)](README.pt-BR.md) · [Bahasa Indonesia](README.id.md)
 
+질문과 문제 해결: [디스코드 커뮤니티](https://discord.gg/y9mxJv2ctT)에 들어와 주세요.
+
 애플 실리콘 맥에서 실버 팰리스 PC판을 Wine과 D3DMetal(Apple GPTK)로 실행하는 런처예요.
 Elementa Games, Apple, CodeWeavers와 관련 없는 비공식 프로젝트예요. 게임 계정에 생기는 문제는 본인 책임이에요.
 

@@ -2,6 +2,8 @@
 
 [English](../README.md) · [한국어](README.ko.md) · **日本語** · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md) · [ไทย](README.th.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Русский](README.ru.md) · [Português (Brasil)](README.pt-BR.md) · [Bahasa Indonesia](README.id.md)
 
+質問やトラブル: [Discord コミュニティ](https://discord.gg/y9mxJv2ctT)へどうぞ。
+
 Apple シリコン搭載の Mac で、Silver Palace の PC 版を Wine と D3DMetal（Apple GPTK）で動かすランチャーです。
 Elementa Games、Apple、CodeWeavers とは関係のない非公式プロジェクトです。ゲームアカウントに関する問題は自己責任でお願いします。
 

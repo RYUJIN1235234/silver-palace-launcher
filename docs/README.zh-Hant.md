@@ -2,6 +2,8 @@
 
 [English](../README.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · [简体中文](README.zh-Hans.md) · **繁體中文** · [ไทย](README.th.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Русский](README.ru.md) · [Português (Brasil)](README.pt-BR.md) · [Bahasa Indonesia](README.id.md)
 
+提問和解決問題：歡迎加入 [Discord 社群](https://discord.gg/y9mxJv2ctT)。
+
 這是在 Apple 晶片 Mac 上以 Wine 和 D3DMetal（Apple GPTK）執行 Silver Palace PC 版的啟動器。
 本專案為非官方專案，與 Elementa Games、Apple、CodeWeavers 無關。遊戲帳號發生的任何問題需自行負責。
 

@@ -360,7 +360,7 @@ struct ReportDraft: Identifiable {
 
 /// 커뮤니티 디스코드 서버 (실버 팰리스 맥 런처 이야기와 문제 해결). 초대 링크가 비어 있으면 단추를 모두 숨겨요.
 enum Community {
-    static let discordInvite = ""   // 만료 없는 초대 링크, 예: https://discord.gg/abcd
+    static let discordInvite = "https://discord.gg/y9mxJv2ctT"   // 만료 없는 초대 링크 (비우면 단추를 숨겨요)
     static var discordURL: URL? { discordInvite.isEmpty ? nil : URL(string: discordInvite) }
     @MainActor static func openDiscord() { if let u = discordURL { NSWorkspace.shared.open(u) } }
 }
