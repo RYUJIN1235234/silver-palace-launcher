@@ -75,7 +75,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WORK="${WORK:-$PWD/wine-work}"
-SILVER_REV="${SILVER_REV:-sp11}"   # bump when the patch set or base commit changes
+SILVER_REV="${SILVER_REV:-sp12}"   # bump when the patch set or base commit changes
 export WORK
 
 # Azur Promilia launcher runtime scripts at a fixed commit; each file is checked by sha256.
@@ -116,6 +116,7 @@ silver_pad_deadzone dlls/winebus.sys|winebus: SDL game controllers get a small s
 SILVER_DXMT_EDITS="
 silver_dxmt_timestamp|DXMT d3d11: a TIMESTAMP query's value is ready once an event issued after it is signalled (the game reads it once, right then)
 silver_dxmt_vram|DXMT dxgi: on unified memory one value from the RAM size is the adapter's video memory and the local budget; the non-local budget is 0
+silver_dxmt_getdata|DXMT d3d11: a thread that polls the same not-ready query again sleeps 200 us first instead of spinning (WINE_SILVER_DXMT_POLL_SLEEP_US, 0 = off)
 "
 BASE="$WORK/base"
 BASE_SH="$BASE/runtime/build-runtime.sh"
@@ -1091,6 +1092,94 @@ for old, new, keep in edits:
         sys.exit('ERROR: %s is not as this edit expects it (%s)' % (path, old.splitlines()[0].strip()))
 for old, new, keep in edits:
     s = s.replace(old, new if keep is None else new + old)
+with open(path, 'w', encoding='utf-8') as f:
+    f.write(s)
+print('applied ' + mark)
+PY
+}
+
+# Silver Palace on DXMT used about 1.6 cores more than on D3DMetal at the title screen (Mac,
+# 2026-12-14): one game thread asked DXMT about 5.6 million times a second whether an EVENT query
+# was done, the way Unreal waits for a query (GetData in a loop with a clock check, no sleep),
+# and DXMT answers "not yet" at once and flushes on every such call. Now a thread that asks about
+# the same query again right after a "not yet" sleeps a little (default 200 us) before that answer
+# returns. A program that asks once, or goes through many queries, is not slowed. Measured with
+# a test build (runtime/test/dxmt-getdata.py, which slept for any repeated not-ready poll of an
+# EVENT/TIMESTAMP/DISJOINT query): title screen 251% -> 111% CPU, polls 5.8 million -> 3,300 a
+# second, 60 FPS kept. WINE_SILVER_DXMT_POLL_SLEEP_US=N sets the sleep (0 = off, at most 2000).
+silver_dxmt_getdata() { # <DXMT source directory>
+  python3 -I - "$1" <<'PY'
+import sys
+path = sys.argv[1] + '/src/d3d11/d3d11_context_imm.cpp'
+mark = 'silver-dxmt-getdata v1'
+with open(path, encoding='utf-8') as f:
+    s = f.read()
+if mark in s:
+    print('already ' + mark)
+    sys.exit(0)
+if 'silver-dxmt-getdata' in s or 'silver-getdata' in s:
+    sys.exit('ERROR: the DXMT source has another version of this edit or the test build of it: build DXMT from a new clone')
+edits = [
+    # the sleep, at the top of namespace dxmt
+    ('''namespace dxmt {
+''', '''
+/* Silver Palace (runtime/build-wine.sh in silver-palace-launcher), ''' + mark + '''.
+ * A thread that asks about the same query again right after DXMT said "not yet" is waiting for it
+ * in a loop: let that answer come back after a short sleep instead of at once, so the loop does
+ * not keep a core busy. WINE_SILVER_DXMT_POLL_SLEEP_US: microseconds (default 200, 0 = off). */
+static uint64_t SilverPollSleepUs() {
+  static const uint64_t us = [] {
+    char text[16];
+    DWORD n = GetEnvironmentVariableA("WINE_SILVER_DXMT_POLL_SLEEP_US", text, sizeof(text));
+    uint64_t value = 200;
+    if (n && n < sizeof(text)) {
+      value = 0;
+      for (DWORD i = 0; i < n && text[i] >= '0' && text[i] <= '9'; i++)
+        value = value * 10 + (text[i] - '0');
+    }
+    if (value > 2000)
+      value = 2000;
+    WARN("silver-dxmt-getdata: a repeated poll of a query that is not ready sleeps ", value,
+         " us (WINE_SILVER_DXMT_POLL_SLEEP_US, 0 = off)");
+    return value;
+  }();
+  return us;
+}
+
+static void SilverPollDone(ID3D11Asynchronous *query, bool not_ready) {
+  static thread_local ID3D11Asynchronous *previous;
+  bool again = not_ready && previous == query;
+  previous = not_ready ? query : nullptr;
+  if (!again || !SilverPollSleepUs())
+    return;
+  typedef LONG(WINAPI * delay_fn)(BOOLEAN, LARGE_INTEGER *);
+  static const delay_fn delay =
+      (delay_fn)(void *)GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtDelayExecution");
+  LARGE_INTEGER interval;
+  interval.QuadPart = -(LONGLONG)(SilverPollSleepUs() * 10); /* relative, in 100 ns */
+  if (delay)
+    delay(FALSE, &interval);
+}
+''', 'after'),
+    # every answer of a known query type goes through it
+    ('''      cmd_queue.CurrentFrameStatistics().event_stall++;
+      Flush();
+    }
+    return hr;
+  }
+''', '''      cmd_queue.CurrentFrameStatistics().event_stall++;
+      Flush();
+    }
+    SilverPollDone(pAsync, hr == S_FALSE); /* ''' + mark + ''' */
+    return hr;
+  }
+''', 'replace'),
+]
+for old, new, how in edits:
+    if s.count(old) != 1:
+        sys.exit('ERROR: %s is not as this edit expects it (%s)' % (path, old.splitlines()[0].strip()))
+for old, new, how in edits:
+    s = s.replace(old, old + new if how == 'after' else new)
 with open(path, 'w', encoding='utf-8') as f:
     f.write(s)
 print('applied ' + mark)
