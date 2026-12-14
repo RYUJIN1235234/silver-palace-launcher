@@ -587,3 +587,5 @@
 "start_preset은 비우거나 quiet, balanced, performance" = "start_preset debe estar vacío o ser quiet, balanced, performance";
 "설정 파일을 쓸 수 없어요: %@" = "No se puede escribir el archivo de ajustes: %@";
 "DX11은 게임 안 로그인 창이 까맣게 나올 수 있어요." = "Con DX11, la ventana de inicio de sesión del juego puede quedar en negro.";
+"게임 안 로그인 창이 까맣게 나와요" = "La ventana de inicio de sesión del juego está en negro";
+"DX11에서 생겨요. 설정 > 게임 > DirectX를 자동이나 DX12로 바꿔 주세요." = "Pasa con DX11. Pon Ajustes > Juego > DirectX en Automático o DX12.";
