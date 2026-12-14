@@ -586,3 +586,4 @@
 "게임을 한 번 켠 뒤 그다음 게임시작부터 적용돼요." = "游戏启动过一次后，从下一次开始游戏起生效。";
 "start_preset은 비우거나 quiet, balanced, performance" = "start_preset 须为空或 quiet、balanced、performance";
 "설정 파일을 쓸 수 없어요: %@" = "无法写入设置文件：%@";
+"DX11은 게임 안 로그인 창이 까맣게 나올 수 있어요." = "使用 DX11 时，游戏内登录窗口可能会变黑。";

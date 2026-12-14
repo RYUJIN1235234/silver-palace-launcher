@@ -2056,6 +2056,9 @@ struct SettingsPanel: View {
                         Text("자동").tag("auto"); Text(verbatim: "DX11").tag("11"); Text(verbatim: "DX12").tag("12")
                     }.pickerStyle(.segmented).labelsHidden().frame(width: 180)
                 }
+                if r.settings["dx"] == "11" && (r.settings["engine"] ?? "d3dmetal") != "dxmt" {
+                    Text("DX11은 게임 안 로그인 창이 까맣게 나올 수 있어요.").font(.caption).foregroundStyle(Ink.waiting)
+                }
                 TextField("게임 인자", text: $extraArgs, prompt: Text("예: -windowed"))
                     .onSubmit { r.run(["set", "extra_args", extraArgs], quiet: true); r.settings["extra_args"] = extraArgs }
             }

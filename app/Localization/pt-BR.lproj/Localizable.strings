@@ -586,3 +586,4 @@
 "게임을 한 번 켠 뒤 그다음 게임시작부터 적용돼요." = "Vale a partir do segundo início, depois que o jogo abrir uma vez.";
 "start_preset은 비우거나 quiet, balanced, performance" = "start_preset deve ficar vazio ou ser quiet, balanced, performance";
 "설정 파일을 쓸 수 없어요: %@" = "Não foi possível gravar o arquivo de ajustes: %@";
+"DX11은 게임 안 로그인 창이 까맣게 나올 수 있어요." = "Com DX11, a janela de login do jogo pode ficar preta.";
