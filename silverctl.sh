@@ -322,7 +322,7 @@ runtime_activated() {
   if [ "$(setting engine)" = d3dmetal ] && [ -d "$ENGINE_DIR/d3dmetal/external/D3DMetal.framework" ]; then
     say "Windows 환경을 새 Wine에 맞추기"; engine_apply d3dmetal
   elif [ -d "$DRIVE_C" ]; then
-    say "Windows 환경을 새 Wine에 맞추기"; w wineboot -u >/dev/null 2>&1 || true
+    say "Windows 환경을 새 Wine에 맞추기"; WINEDLLOVERRIDES="mscoree,mshtml=" w wineboot -u >/dev/null 2>&1 || true
   fi
   if [ -d "$DRIVE_C" ]; then wserver -w 2>/dev/null || true; fi
   return 0
@@ -451,7 +451,11 @@ engine_apply() { # <d3dmetal|dxmt> [force]  force: 같은 엔진이어도 파일
   if [ "$cur" = "$want" ] && [ "${2:-}" != force ]; then
     # 예전 판이 d3d9까지 지운 D3DMetal 설치를 여기서 고쳐요 (게임 시작·실행기 열기 때마다 지나가요)
     # mscoree,mshtml=: Mono/Gecko 설치 창을 띄우지 않아요 (cmd_init_prefix와 같아요). 띄우면 창을 닫을 때까지 멈춰요.
-    if [ "$cur" = d3dmetal ] && gfx_keep_wine && [ -d "$DRIVE_C" ]; then WINEDLLOVERRIDES="mscoree,mshtml=" w wineboot -u >/dev/null 2>&1 || true; fi
+    # 그 전에 켜진 공식 실행기는 Qt 오류 창에 멈춰 있을 수 있어서, 새로 켜도록 표시해요 (LAUNCHER_STALE)
+    if [ "$cur" = d3dmetal ] && gfx_keep_wine; then
+      touch "$LAUNCHER_STALE"
+      if [ -d "$DRIVE_C" ]; then WINEDLLOVERRIDES="mscoree,mshtml=" w wineboot -u >/dev/null 2>&1 || true; fi
+    fi
     return 0
   fi
   case "$want" in
@@ -863,7 +867,7 @@ cmd_repair() {
   if [ "$eng" = d3dmetal ] && [ -d "$GFX_BK" ]; then
     engine_apply d3dmetal force   # 시스템 폴더 DLL도 다시 깔아요 (wineboot -u)
   else
-    engine_apply "$eng"; w wineboot -u >/dev/null 2>&1 || true
+    engine_apply "$eng"; WINEDLLOVERRIDES="mscoree,mshtml=" w wineboot -u >/dev/null 2>&1 || true
   fi
   wserver -w 2>/dev/null || true
   # 실행 파일 위치: 직접 고른 게 아니면 다시 찾아요
@@ -1435,6 +1439,16 @@ need_launcher() { [ -f "$(exe_of launcher)" ] || die "공식 실행기가 없어
 game_update_start() { # <1이면 실행기 창을 보여요>  공간 검사 없이 공식 실행기를 띄워요 (게임시작과 다운로드 단추도 써요)
   local l log
   need_launcher; l="$(exe_of launcher)"
+  # 미리 켜기·패치 확인·실행기 보기도 엔진 파일을 먼저 맞춰요 (D3DMetal에서 빠진 d3d9.dll 복구). 복구 전에 켜진 실행기는
+  # Qt 오류 창에 멈춰 있으니, 받는 중이 아니면 끄고 새로 켜요 (미리 켜 둔 표시는 남겨요).
+  engine_apply "$(setting engine)"
+  if [ -f "$LAUNCHER_STALE" ] && launcher_up && ! launcher_downloading && ! play_starting; then
+    local warm="" i; warm="$(cat "$WARM_FLAG" 2>/dev/null || true)"
+    launcher_stop
+    for i in $(seq 20); do launcher_up || break; sleep 0.5; done
+    if [ -n "$warm" ]; then echo "$warm" > "$WARM_FLAG"; fi
+  fi
+  launcher_up || rm -f "$LAUNCHER_STALE"
   log="$LOG_DIR/launcher-$(date +%Y%m%d-%H%M%S).log"
   if [ "$1" = 1 ]; then touch "$SHOW_FLAG"; else rm -f "$SHOW_FLAG"; fi
   spwin_exe >/dev/null || warn "spwin.exe가 없어서 실행기 창을 숨기지 못해요 (build-app.sh에 mingw-w64가 필요해요)."
