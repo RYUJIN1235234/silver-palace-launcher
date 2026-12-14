@@ -586,3 +586,4 @@
 "게임을 한 번 켠 뒤 그다음 게임시작부터 적용돼요." = "Berlaku mulai Mulai Game kedua, setelah game dijalankan sekali.";
 "start_preset은 비우거나 quiet, balanced, performance" = "start_preset harus kosong atau quiet, balanced, performance";
 "설정 파일을 쓸 수 없어요: %@" = "Tidak bisa menulis file pengaturan: %@";
+"DX11은 게임 안 로그인 창이 까맣게 나올 수 있어요." = "Dengan DX11, jendela login di dalam game bisa tampil hitam.";

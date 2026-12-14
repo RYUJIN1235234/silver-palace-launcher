@@ -95,6 +95,9 @@ struct SetupModePicker: View {
                         Text("자동").tag("auto"); Text(verbatim: "DX11").tag("11")
                         if (r.settings["engine"] ?? "d3dmetal") != "dxmt" { Text(verbatim: "DX12").tag("12") }
                     } label: { Text(verbatim: "DirectX") }
+                    if r.settings["dx"] == "11" && (r.settings["engine"] ?? "d3dmetal") != "dxmt" {
+                        Text("DX11은 게임 안 로그인 창이 까맣게 나올 수 있어요.").font(.caption).foregroundStyle(Ink.waiting)
+                    }
                     Toggle("MetalFX 업스케일러 (DLSS)", isOn: r.toggle("metalfx"))
                         .disabled((r.settings["engine"] ?? "d3dmetal") != "d3dmetal")
                     Text("D3DMetal은 설정 > 그래픽에서 Apple 파일을 가져와야 써요. 없으면 DXMT로 켜요.")
