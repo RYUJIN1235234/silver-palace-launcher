@@ -450,7 +450,8 @@ engine_apply() { # <d3dmetal|dxmt> [force]  force: 같은 엔진이어도 파일
   cur="$(engine_current)"
   if [ "$cur" = "$want" ] && [ "${2:-}" != force ]; then
     # 예전 판이 d3d9까지 지운 D3DMetal 설치를 여기서 고쳐요 (게임 시작·실행기 열기 때마다 지나가요)
-    if [ "$cur" = d3dmetal ] && gfx_keep_wine && [ -d "$DRIVE_C" ]; then w wineboot -u >/dev/null 2>&1 || true; fi
+    # mscoree,mshtml=: Mono/Gecko 설치 창을 띄우지 않아요 (cmd_init_prefix와 같아요). 띄우면 창을 닫을 때까지 멈춰요.
+    if [ "$cur" = d3dmetal ] && gfx_keep_wine && [ -d "$DRIVE_C" ]; then WINEDLLOVERRIDES="mscoree,mshtml=" w wineboot -u >/dev/null 2>&1 || true; fi
     return 0
   fi
   case "$want" in
@@ -477,7 +478,7 @@ engine_apply() { # <d3dmetal|dxmt> [force]  force: 같은 엔진이어도 파일
   esac
   echo "$want" > "$WINE_DIR/.silver-engine"
   # 시스템 폴더에 남은 예전 그래픽 DLL이 이기지 않도록 Wine 기본 DLL로 다시 깔아요
-  [ -d "$DRIVE_C" ] && w wineboot -u >/dev/null 2>&1 || true
+  [ -d "$DRIVE_C" ] && WINEDLLOVERRIDES="mscoree,mshtml=" w wineboot -u >/dev/null 2>&1 || true
 }
 cmd_engine() {
   need_wine
