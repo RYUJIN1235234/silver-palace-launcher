@@ -8,6 +8,9 @@ rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 swiftc -O -parse-as-library -target arm64-apple-macos14.0 \
   -o "$APP/Contents/MacOS/SilverPalaceLauncher" app/*.swift
 cp silverctl.sh "$APP/Contents/Resources/silverctl.sh"; chmod +x "$APP/Contents/Resources/silverctl.sh"
+# silver-display: keeps the game below a MacBook's notch while playing (setting notch_fit); a tool of its own, not part of app/*.swift
+swiftc -O -parse-as-library -target arm64-apple-macos14.0 \
+  -o "$APP/Contents/MacOS/silver-display" app/helpers/silver-display.swift
 # Translations: app/Localization/<code>.lproj (Localizable.strings for the UI; the app name stays English)
 for d in app/Localization/*.lproj; do [ -d "$d" ] && ditto "$d" "$APP/Contents/Resources/$(basename "$d")"; done
 # spwin.exe: Win32 helper run inside Wine that hides the official launcher window (needs mingw-w64: brew install mingw-w64)

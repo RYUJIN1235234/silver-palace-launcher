@@ -29,6 +29,7 @@ VERSION="${TAG#v}" ./build-app.sh
 APP="build/Silver Palace Launcher.app"
 codesign --verify --deep --strict "$APP"
 [ -f "$APP/Contents/Resources/spwin.exe" ] || fail "spwin.exe is missing from the app"
+[ -x "$APP/Contents/MacOS/silver-display" ] || fail "silver-display is missing from the app"
 [ -f "$APP/Contents/Resources/Assets.car" ] || fail "Assets.car (macOS 26+ app icon) is missing: see the actool lines above"
 [ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")" = "${TAG#v}" ] || fail "wrong app version"
 ./make-dmg.sh

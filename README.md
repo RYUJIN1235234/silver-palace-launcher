@@ -91,6 +91,10 @@ one go, and offers a fix button where there is one. It changes nothing by itself
 - **Report a Problem**: builds an English report (environment, state and recent logs) with email addresses, your user name,
   home folder path and launch tokens hidden, lets you read and edit it, then opens a prefilled GitHub issue. You may write the description in your own language.
 - **Game Mode**: optionally forces macOS Game Mode on while you play (uses `gamepolicyctl`, which comes with Xcode).
+- **Below the notch** (Settings > Graphics, MacBooks with a notch, off by default): while you play, the built-in display
+  switches to the mode with the same width, scale and refresh rate but only the height below the notch (for example
+  1800x1169 -> 1800x1125), so the notch doesn't cover the top of the game. macOS puts the old mode back when the game ends,
+  even if the launcher quits.
 - **Text input fix**: hands finished characters from the Mac input method to the game, so Korean, Japanese and Chinese
   text does not break apart.
 - **Storage**: move the data folder (Wine, the Windows environment and the game) to an external APFS or Mac OS Extended

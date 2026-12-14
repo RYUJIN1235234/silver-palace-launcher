@@ -45,6 +45,7 @@
 #       power_preset(0/1, 배터리로 게임을 켜면 그래픽을 ‘조용히’로, 전원을 꽂고 켜면 원래대로)
 #       runtime_flavor(standard/lite, 기본 실버 와인 또는 저사양 판. 바꾸면 install-runtime으로 그 자리에서 바꿔요)
 #       mem_guard(0/1, 게임 창이 뜨기 전에 Wine 메모리가 맥 메모리의 70%를 넘으면 게임을 꺼요. 지금 값은 ./silverctl.sh memory)
+#       notch_fit(0/1, 노치가 있는 맥북 화면에서 게임하는 동안만 화면을 노치 아래 높이로 바꿔요)
 #       wine_log(0/1/2, 진단 기록: 게임을 켤 때 Wine과 DXMT가 하는 일을 실행기 로그에 적어요. 2는 1과 같아요. 느려져요)
 set -euo pipefail
 
@@ -132,7 +133,7 @@ download() {
 # ---------- 설정 ----------
 setting_default() {
   case "$1" in
-    engine) echo d3dmetal ;; dx) echo auto ;; runtime_flavor) echo standard ;; metal_hud|retina|game_mode_force|auto_quit|power_preset|wine_log) echo 0 ;;
+    engine) echo d3dmetal ;; dx) echo auto ;; runtime_flavor) echo standard ;; metal_hud|retina|game_mode_force|auto_quit|power_preset|wine_log|notch_fit) echo 0 ;;
     left_cmd_ctrl|game_hangul|tpshell|launcher_bg|launcher_close|launcher_warm|mem_guard) echo 1 ;; metalfx) echo "$METALFX_DEFAULT" ;; log_keep_days|log_max_gb) echo 0 ;; *) echo "" ;;
   esac
 }
@@ -146,7 +147,7 @@ cmd_set() { # <이름> <값>
   case "$k" in
     engine) case "$v" in d3dmetal|dxmt) ;; *) die "engine은 d3dmetal 또는 dxmt" ;; esac ;;
     dx) case "$v" in auto|11|12) ;; *) die "dx는 auto, 11, 12" ;; esac ;;
-    metal_hud|retina|left_cmd_ctrl|metalfx|game_hangul|game_mode_force|auto_quit|tpshell|launcher_bg|launcher_close|launcher_warm|power_preset|mem_guard)
+    metal_hud|retina|left_cmd_ctrl|metalfx|game_hangul|game_mode_force|auto_quit|tpshell|launcher_bg|launcher_close|launcher_warm|power_preset|mem_guard|notch_fit)
       case "$v" in 0|1) ;; *) die "%s는 0 또는 1" "$k" ;; esac ;;
     extra_args) ;;
     wine_log) case "$v" in 0|1|2) ;; *) die "wine_log는 0, 1, 2" ;; esac ;;
@@ -169,6 +170,7 @@ cmd_set() { # <이름> <값>
   # 받는 중이거나 창을 열어 둔 실행기는 표시만 해 두고 다음 게임시작 때 새로 켜요.
   case "$k" in
     launcher_warm) [ "$v" = 1 ] || cmd_launcher_quit --warm >/dev/null 2>&1 || true ;;
+    notch_fit) [ "$v" = 1 ] || notch_end ;;   # 끄면 화면을 바로 원래 모드로 돌려요 (켜기는 다음 게임시작 때)
     game_lang) game_up || ( game_lang_apply ) 2>/dev/null || true ;;   # 게임 중이면 다음 게임시작 때 맞춰요
     log_keep_days|log_max_gb) ( logs_prune ) >/dev/null 2>&1 || true ;;
     power_preset)   # 끄면 배터리 때문에 바꿔 둔 그래픽을 원래대로 돌려요 (게임 중이면 표시만 지워요)
@@ -186,7 +188,7 @@ cmd_set() { # <이름> <값>
 }
 cmd_settings() {
   local k
-  for k in engine metalfx dx metal_hud retina left_cmd_ctrl extra_args game_hangul game_mode_force auto_quit tpshell launcher_bg launcher_close launcher_warm power_preset runtime_flavor game_lang log_keep_days log_max_gb mem_guard wine_log; do
+  for k in engine metalfx dx metal_hud retina left_cmd_ctrl extra_args game_hangul game_mode_force auto_quit tpshell launcher_bg launcher_close launcher_warm power_preset runtime_flavor game_lang log_keep_days log_max_gb mem_guard wine_log notch_fit; do
     echo "$k=$(setting "$k")"
   done
   # 설정이 아니라 알림: 게임 모드를 강제로 켜는 도구(Xcode의 gamepolicyctl)가 있는지
@@ -667,6 +669,7 @@ cmd_play() { # [--official|--launcher|--direct]
   say "실행: %s %s (엔진: %s, Wine: %s)" "$(basename "$exe")" "${args[*]:-}" "$(engine_current)" "$(runtime_active)"
   echo "기록: $log"
   cd "$(dirname "$exe")"
+  notch_begin
   w "$exe" ${args[@]+"${args[@]}"} >"$log" 2>&1 &
   echo "pid=$!"
   watch_start
@@ -690,13 +693,14 @@ cmd_play_official() {
   engine_apply "$(setting engine)"
   # 바꾼 설정을 아직 모르는 실행기(MetalFX 같은 환경 값)는 껐다가 새로 켜요 (게임을 받는 중이면 그대로 두고 다음에 해요).
   # 화면 배율이 바뀌어 Retina 모드가 달라졌을 때도요. 그때는 Wine 데스크톱도 새 값으로 켜지게 Wine이 다 꺼질 때까지 기다려요.
-  local rs=0; if retina_stale; then rs=1; fi
+  local rs=0; if retina_stale || notch_stale; then rs=1; fi
   if { [ -f "$LAUNCHER_STALE" ] || [ "$rs" = 1 ]; } && launcher_up && ! launcher_downloading; then
     cmd_launcher_quit >/dev/null 2>&1 || true
     for i in $(seq 20); do launcher_up || break; sleep 0.5; done
     if [ "$rs" = 1 ]; then for i in $(seq 20); do wine_running || break; sleep 0.5; done; fi
   fi
   launcher_up || rm -f "$LAUNCHER_STALE"
+  notch_begin
   # 게임시작은 늘 실행기 창을 숨긴 채로 해요. ‘실행기 보기’로 열어 둔 창도 숨겨요. 미리 켜 둔 실행기는 게임을 켜는 데 쓰고,
   # 게임이 끝난 뒤에도 떠 있으면(끄지 않는 설정) 숨김 지기가 다시 멈춰 둬요.
   rm -f "$SHOW_FLAG"
@@ -1750,6 +1754,47 @@ game_mode_force_end() {
   rm -f "$GM_FORCED"
 }
 
+# 노치 아래에 게임 표시 (설정 notch_fit): 노치가 있는 맥북 내장 화면은 게임이 노치 양옆 줄까지 써서 위쪽 가운데가 가려져요.
+# 게임하는 동안만 화면을 같은 가로, 배율, 주사율에 노치 아래 높이인 모드로 바꿔요 (1800x1169 -> 1800x1125 같은). 앱에 든
+# silver-display가 바꾸고 떠 있는 동안만 그 모드를 지켜요. 그 프로세스가 끝나면(꺼지거나 튕겨도) macOS가 원래 모드로 돌려놔요.
+# Wine은 켜질 때의 화면 크기를 기억해서(Retina 모드), 바꾸기 전에 이 런처의 Wine이 다 꺼져 있어야 해요: 그렇지 않으면
+# 게임시작이 숨긴 실행기를 껐다 켜요 (notch_stale).
+NOTCH_PID="$PLAY_DIR/notch-hold"
+NOTCH_OUT="$PLAY_DIR/notch-hold.out"
+NOTCH_DIRTY="$PLAY_DIR/notch-dirty"   # 떠 있는 Wine이 노치 아래 모드에서 켜졌어요 (모드를 되돌린 뒤에도 남아 있으면 다시 켜야 해요)
+notch_bin() {
+  local d f; d="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  for f in "$d/../MacOS/silver-display" "$d/build/Silver Palace Launcher.app/Contents/MacOS/silver-display"; do
+    [ -x "$f" ] && { echo "$f"; return 0; }
+  done
+  return 1
+}
+notch_holding() { pid_file_alive "$NOTCH_PID"; }
+notch_present() { local b; b="$(notch_bin)" && [ "$("$b" info 2>/dev/null | cut -d' ' -f1)" = notch=1 ]; }   # 지금 화면에 노치 줄이 있어요
+notch_stale() { # 떠 있는 Wine이 이번 게임시작과 다른 화면 모드에서 켜졌나요?
+  wine_running || { rm -f "$NOTCH_DIRTY"; return 1; }
+  if [ "$(setting notch_fit)" = 1 ]; then ! notch_holding && notch_present
+  else [ -f "$NOTCH_DIRTY" ]; fi
+}
+notch_begin() { # 게임시작에서 Wine을 켜기 전에 불러요
+  [ "$(setting notch_fit)" = 1 ] || return 0
+  local b i; b="$(notch_bin)" || return 0
+  notch_holding && return 0
+  wine_running && return 0   # 떠 있는 Wine 밑에서 바꾸면 마우스 자리가 어긋나요: 이번에는 그대로 둬요
+  mkdir -p "$PLAY_DIR"; rm -f "$NOTCH_PID" "$NOTCH_OUT"
+  nohup "$b" hold "$NOTCH_PID" > "$NOTCH_OUT" 2>&1 &
+  for i in $(seq 50); do grep -q -e '^ok ' -e '^notch=0' -e '^error=' "$NOTCH_OUT" 2>/dev/null && break; sleep 0.1; done
+  if grep -q '^ok ' "$NOTCH_OUT" 2>/dev/null; then touch "$NOTCH_DIRTY"; sleep 1; fi   # 화면이 새 모드로 자리 잡을 시간
+  return 0
+}
+notch_end() { # 게임이 끝나면: silver-display를 끄면 macOS가 원래 모드로 돌려놔요
+  [ -f "$NOTCH_PID" ] || return 0
+  local p; p="$(cat "$NOTCH_PID" 2>/dev/null || true)"
+  rm -f "$NOTCH_PID"
+  if [[ "$p" =~ ^[0-9]+$ ]]; then kill "$p" 2>/dev/null || true; fi
+  return 0
+}
+
 watch_alive() { pid_file_alive "$WATCH_PID"; }
 watch_start() {
   watch_alive && return 0
@@ -1767,7 +1812,7 @@ play_session_close() { # 열린 판을 기록으로 옮겨요
 play_close_stale() { # 감시꾼 없이 열려 있는 판: 게임이 돌면 감시꾼을 다시 붙이고, 아니면 닫아요
   [ -f "$PLAY_OPEN" ] || return 0
   watch_alive && return 0
-  if game_up; then watch_start; else play_session_close; rm -f "$HUNG_FLAG"; game_mode_force_end; fi
+  if game_up; then watch_start; else play_session_close; rm -f "$HUNG_FLAG"; game_mode_force_end; notch_end; fi
   return 0
 }
 game_pid() { # 게임 창을 가진 프로세스 (Shipping exe, 없으면 맨 위 exe)
@@ -2093,6 +2138,7 @@ cmd_play_watch() {
   rm -f "$HUNG_FLAG" "$GAMEWIN_FLAG"
   if [ $bg = 1 ]; then launcher_bg 0; fi
   game_mode_force_end
+  notch_end
   rm -f "$WATCH_PID"
 }
 # 숨긴 공식 실행기는 게임이 켜진 뒤에도 Qt 스레드 하나가 쉬지 않고 시간을 물어봐서 코어 하나의 절반 넘게 계속 써요
@@ -2252,6 +2298,7 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
     echo "- Data folder: $([ -L "$APP_HOME" ] && echo "moved ($(fs_type "$(home_real)"))" || echo default)"
     echo "- Settings: $(cmd_settings | tr '\n' ' ')"
     echo "- Main display: ${SILVER_DISPLAY:-unknown} (points@scale), Wine Retina mode: $(retina_yn)"
+    echo "- Notch: $(b="$(notch_bin)" && "$b" info 2>/dev/null || echo "no helper"), notch_fit=$(setting notch_fit), holding=$(notch_holding && echo 1 || echo 0)"
     echo "- Default browser (game login opens there): ${SILVER_BROWSER:-unknown}"
     echo
     echo "### State"
@@ -2329,7 +2376,7 @@ cmd_uninstall() { # --keep-game | --all
   [ "$(basename "$real")" = "Silver Palace Launcher" ] || die "데이터 폴더 이름이 예상과 달라서 지우지 않았어요: %s" "$real"
   if [ -f "$WATCH_PID" ]; then kill "$(cat "$WATCH_PID")" 2>/dev/null || true; fi
   if [ -f "$KEEPER_PID" ]; then kill "$(cat "$KEEPER_PID")" 2>/dev/null || true; fi
-  game_mode_force_end
+  game_mode_force_end; notch_end
   rm -rf "$HOME/Library/Caches/$LAUNCHER_ID"
   if [ "$mode" = --all ]; then
     say "게임과 런처 데이터를 모두 지워요"

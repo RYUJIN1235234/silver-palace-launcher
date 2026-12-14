@@ -549,3 +549,5 @@
 "macOS 화면 배율이 1배면(4K 모니터를 3840x2160으로 쓸 때 등) 게임이 8K로 커지지 않게 저절로 꺼져요." = "Desliga sozinho quando a escala da tela do macOS é 1x (por exemplo, um monitor 4K em 3840x2160), para o jogo não renderizar em 8K.";
 "게임 로그인은 기본 브라우저에서 열려요. 기본 브라우저가 사파리면 로그인한 뒤 ‘인증 실패’가 뜬다는 보고가 있어요. 크롬 같은 다른 브라우저를 기본으로 바꾸면 돼요." = "O login do jogo abre no navegador padrão. Com o Safari como padrão, há relatos de que o login termina em \"Falha na autenticação\". Definir outro navegador, como o Chrome, como padrão resolve.";
 "기본 브라우저 설정 열기" = "Abrir ajustes do navegador padrão";
+"노치 아래에 게임 표시" = "Mostrar o jogo abaixo do notch";
+"게임하는 동안만 화면을 노치 아래 높이로 바꿔서 노치가 게임을 가리지 않아요. 노치 양옆은 검게 비고 게임 화면 높이가 조금 줄어요. 게임이 끝나면 원래대로 돌아와요." = "Enquanto você joga, a tela muda para a altura abaixo do notch, assim o notch não cobre o jogo. As faixas ao lado do notch ficam pretas e a imagem do jogo fica um pouco mais baixa. Tudo volta ao normal quando o jogo fecha.";

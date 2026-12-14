@@ -2138,6 +2138,8 @@ struct SettingsPanel: View {
             .disabled(r.busy || r.gameRunning || r.game.isEmpty)
             .help(r.gameRunning ? "게임을 끈 뒤에 바꿀 수 있어요" : "")
     }
+    /// A built-in display with a camera housing (notch) whose strip is in use now (the notch option's switch only shows then).
+    var hasNotch: Bool { NSScreen.screens.contains { $0.safeAreaInsets.top > 0 } }
     var graphicsTab: some View {
         Form {
             Section("그래픽 엔진") {
@@ -2196,6 +2198,11 @@ struct SettingsPanel: View {
                 Text("macOS 화면 배율이 1배면(4K 모니터를 3840x2160으로 쓸 때 등) 게임이 8K로 커지지 않게 저절로 꺼져요.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Toggle("Metal HUD (FPS와 GPU 시간 표시)", isOn: r.toggle("metal_hud"))
+                if hasNotch || r.settings["notch_fit"] == "1" {
+                    Toggle("노치 아래에 게임 표시", isOn: r.toggle("notch_fit"))
+                    Text("게임하는 동안만 화면을 노치 아래 높이로 바꿔서 노치가 게임을 가리지 않아요. 노치 양옆은 검게 비고 게임 화면 높이가 조금 줄어요. 게임이 끝나면 원래대로 돌아와요.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
             }
             Section {
                 Toggle("게임하는 동안 macOS 게임 모드 켜기", isOn: r.toggle("game_mode_force"))
