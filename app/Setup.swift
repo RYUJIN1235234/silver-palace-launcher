@@ -24,6 +24,12 @@ struct SetupModePicker: View {
             .shadow(color: .black.opacity(0.5), radius: 24, y: 8)
         }
         .environment(\.colorScheme, .dark)
+        // 새로 설치하는 사람은 tpshell을 끈 채로 시작해요 (사용자 결정 2026-12-14: 꺼도 게임이 켜졌고, 켜면 계정 정지 위험 안내가 붙어요).
+        // 이미 쓰던 사람의 값은 건드리지 않아요 (이 화면은 새로 설치할 때만 떠요). 커스텀 설정에서 다시 켤 수 있어요.
+        .onAppear { if !UserDefaults.standard.bool(forKey: "setupTpshellOff") {
+            UserDefaults.standard.set(true, forKey: "setupTpshellOff")
+            r.toggle("tpshell").wrappedValue = false
+        } }
     }
 
     var choicePage: some View {
