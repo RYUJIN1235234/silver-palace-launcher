@@ -582,3 +582,8 @@
 "직접 고르기" = "自己選擇";
 "계속" = "繼續";
 "켜면 계정이 정지될 수 있어요" = "開啟後帳號可能被停權";
+"디스코드로 보내기" = "透過 Discord 傳送";
+"디스코드 #support에서 문의를 열고, 복사해 둔 글을 붙여 넣은 다음 Finder에 띄운 보고서 파일을 끌어다 놓아 주세요. 운영진만 볼 수 있어요." = "在 Discord 的 #support 開啟客服單，貼上已複製的文字，再把 Finder 中顯示的報告檔拖進去。只有管理團隊看得到。";
+"D3DMetal은 설정 > 그래픽에서 Apple 파일을 가져와야 써요. 없으면 DXMT로 켜요." = "D3DMetal 需要在 設定 > 圖形 中匯入 Apple 的檔案。沒有時以 DXMT 啟動。";
+"게임을 한 번 켠 뒤 그다음 게임시작부터 적용돼요." = "遊戲啟動過一次後，從下一次開始遊戲起生效。";
+"start_preset은 비우거나 quiet, balanced, performance" = "start_preset 須為空或 quiet、balanced、performance";

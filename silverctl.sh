@@ -155,12 +155,20 @@ cmd_set() { # <이름> <값>
     log_max_gb) case "$v" in 0|1|2|5|10) ;; *) die "log_max_gb는 0, 1, 2, 5, 10" ;; esac ;;
     runtime_flavor) case "$v" in standard) ;; lite) lite_ready || die "저사양 Wine은 아직 준비 중이에요." ;; *) die "runtime_flavor는 standard 또는 lite" ;; esac ;;
     pad_icons) case "$v" in game|ps|xbox) ;; *) die "pad_icons는 game, ps, xbox" ;; esac ;;
+    start_preset) case "$v" in ""|quiet|balanced|performance) ;; *) die "start_preset은 비우거나 quiet, balanced, performance" ;; esac ;;
     game_lang) [ -z "$v" ] || game_lang_index "$v" >/dev/null || die "모르는 언어 코드예요: %s" "$v" ;;
     *) die "모르는 설정이에요: %s" "$k" ;;
   esac
   mkdir -p "$APP_HOME"; touch "$SETTINGS"
-  grep -v "^$k=" "$SETTINGS" > "$SETTINGS.tmp" || true
-  printf '%s=%s\n' "$k" "$v" >> "$SETTINGS.tmp"; mv "$SETTINGS.tmp" "$SETTINGS"
+  # 앱이 스위치마다 따로 부르니 여러 개가 겹칠 수 있어요: 잠금 폴더로 한 번에 하나씩 써요 (5초 넘게 잡혀 있으면 남은 잠금으로 보고 지워요)
+  local i=0
+  while ! mkdir "$SETTINGS.lock" 2>/dev/null; do
+    i=$((i + 1)); if [ "$i" -ge 50 ]; then rmdir "$SETTINGS.lock" 2>/dev/null || true; i=0; fi
+    sleep 0.1
+  done
+  grep -v "^$k=" "$SETTINGS" > "$SETTINGS.tmp.$$" || true
+  printf '%s=%s\n' "$k" "$v" >> "$SETTINGS.tmp.$$"; mv "$SETTINGS.tmp.$$" "$SETTINGS"
+  rmdir "$SETTINGS.lock" 2>/dev/null || true
   # 게임 모드 강제는 게임이 켜져 있으면 바로 바꿔요
   if [ "$k" = game_mode_force ]; then
     if [ "$v" = 0 ]; then game_mode_force_end; elif game_up; then game_mode_force_begin; fi
@@ -189,7 +197,7 @@ cmd_set() { # <이름> <값>
 }
 cmd_settings() {
   local k
-  for k in engine metalfx dx metal_hud retina left_cmd_ctrl extra_args game_hangul game_mode_force auto_quit tpshell launcher_bg launcher_close launcher_warm power_preset runtime_flavor game_lang log_keep_days log_max_gb mem_guard wine_log pad_icons; do
+  for k in engine metalfx dx metal_hud retina left_cmd_ctrl extra_args game_hangul game_mode_force auto_quit tpshell launcher_bg launcher_close launcher_warm power_preset runtime_flavor game_lang log_keep_days log_max_gb mem_guard wine_log pad_icons start_preset; do
     echo "$k=$(setting "$k")"
   done
   # 설정이 아니라 알림: 게임 모드를 강제로 켜는 도구(Xcode의 gamepolicyctl)가 있는지
@@ -640,6 +648,7 @@ cmd_play() { # [--official|--launcher|--direct]
   need_prefix
   if macos_old; then warn "macOS 26.2에서는 게임 창이 뜨지 않고 메모리만 늘어난다는 보고가 있어요. 26.6과 27에서는 게임이 켜졌어요. 게임이 안 켜지면 macOS를 업데이트해 주세요."; fi
   if ! game_up; then   # 그래픽이나 언어를 못 바꿔도 게임은 켜요
+    start_preset_apply || true
     power_preset || true
     game_lang_apply || true
     pad_icons_apply || true
@@ -1600,6 +1609,7 @@ cmd_preset() { # <quiet|balanced|performance>
   config_backup auto >/dev/null
   preset_write "$p"
   rm -f "$POWER_MARK"   # 직접 고른 프리셋이 이제 원래 설정이에요
+  [ -z "$(setting start_preset)" ] || cmd_set start_preset "" >/dev/null   # 처음 설정에서 고른 프리셋은 이제 안 써요
   echo "preset=$p"
 }
 # 배터리라서 ‘조용히’로 바꿔 둔 값(프레임 제한과 품질 단계)만 백업 값으로 돌려요. 그 사이에 바꾼 다른 설정(해상도 등)은 그대로 둬요
@@ -1705,6 +1715,14 @@ pad_icons_apply() {
   if [ -z "$want" ]; then ini_del "$f" SystemSettings "$PAD_ICON_KEY"
   else [ -f "$f" ] || : > "$f"; ini_set "$f" SystemSettings "$PAD_ICON_KEY" "$want"; fi
   echo "pad_icons_applied=$(setting pad_icons)"
+}
+# 처음 설정에서 고른 그래픽 프리셋: 게임 설정 파일은 게임을 한 번 켜야 생겨서, 그다음 게임시작 때 한 번만 적용하고 지워요
+start_preset_apply() {
+  local p; p="$(setting start_preset)"
+  [ -n "$p" ] && [ -f "$(gus_file)" ] || return 0
+  ( config_backup auto ) >/dev/null 2>&1 || true
+  preset_write "$p" || return 0
+  cmd_set start_preset "" >/dev/null
 }
 on_battery() { pmset -g batt 2>/dev/null | head -1 | grep -q "'Battery Power'"; }
 # 게임시작 직전: 배터리면 ‘조용히’로 바꾸고 원래 설정을 떠 둬요. 전원을 다시 꽂고 켜면 그 설정으로 되돌려요 (power_preset=1)

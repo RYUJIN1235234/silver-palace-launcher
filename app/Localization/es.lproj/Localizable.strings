@@ -582,3 +582,8 @@
 "직접 고르기" = "Elegir tú mismo";
 "계속" = "Continuar";
 "켜면 계정이 정지될 수 있어요" = "Activarlo puede hacer que baneen tu cuenta";
+"디스코드로 보내기" = "Enviar por Discord";
+"디스코드 #support에서 문의를 열고, 복사해 둔 글을 붙여 넣은 다음 Finder에 띄운 보고서 파일을 끌어다 놓아 주세요. 운영진만 볼 수 있어요." = "Abre un ticket en #support en Discord, pega el texto copiado y arrastra el archivo de informe que aparece en el Finder. Solo el equipo puede verlo.";
+"D3DMetal은 설정 > 그래픽에서 Apple 파일을 가져와야 써요. 없으면 DXMT로 켜요." = "D3DMetal necesita los archivos de Apple, importados en Ajustes > Gráficos. Sin ellos, el juego usa DXMT.";
+"게임을 한 번 켠 뒤 그다음 게임시작부터 적용돼요." = "Se aplica desde el segundo inicio, después de abrir el juego una vez.";
+"start_preset은 비우거나 quiet, balanced, performance" = "start_preset debe estar vacío o ser quiet, balanced, performance";

@@ -9,6 +9,13 @@ struct SetupModePicker: View {
     @State private var pickCustom = false
     @AppStorage("autoUpdateInstall") private var autoUpdateInstall = true   // Runner.autoInstallKey
     @AppStorage("menuBarIcon") private var menuBarIcon = true
+    // 아래 값과 기본값은 설정 창(SettingsPanel)과 같아요
+    @AppStorage("afterGame") private var afterGame = "restore"
+    @AppStorage("autoPlay") private var autoPlay = false
+    @AppStorage("hotkeys") private var hotkeys = true
+    @AppStorage("autoUpdateCheck") private var autoUpdateCheck = true
+    @AppStorage("autoPlayRetry") private var autoPlayRetry = true   // Runner.playRetryKey
+    @AppStorage("autoPatchCheck") private var autoPatchCheck = true   // Runner.patchCheckKey
 
     var body: some View {
         ZStack {
@@ -74,7 +81,36 @@ struct SetupModePicker: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 20).padding(.top, 16)
             Form {
-                Section {
+                Section("그래픽") {
+                    // Wine이 아직 없으면 설정 값만 바꿔요 (`silverctl engine`은 Wine이 있어야 해요). 준비할 때 이 값을 써요.
+                    // DXMT는 DX11만 돼요: DXMT를 고를 때 DX12였으면 DX11로 맞춰요
+                    Picker("엔진", selection: Binding(get: { r.settings["engine"] ?? "d3dmetal" }, set: { v in
+                        if r.wineReady { r.binding("engine", quiet: true).wrappedValue = v }
+                        else { r.settings["engine"] = v; r.run(["set", "engine", v], quiet: true) }
+                        if v == "dxmt" && r.settings["dx"] == "12" { r.binding("dx", quiet: true).wrappedValue = "11" }
+                    })) {
+                        Text(verbatim: "D3DMetal").tag("d3dmetal"); Text(verbatim: "DXMT").tag("dxmt")
+                    }
+                    Picker(selection: r.binding("dx", quiet: true)) {
+                        Text("자동").tag("auto"); Text(verbatim: "DX11").tag("11")
+                        if (r.settings["engine"] ?? "d3dmetal") != "dxmt" { Text(verbatim: "DX12").tag("12") }
+                    } label: { Text(verbatim: "DirectX") }
+                    Toggle("MetalFX 업스케일러 (DLSS)", isOn: r.toggle("metalfx"))
+                        .disabled((r.settings["engine"] ?? "d3dmetal") != "d3dmetal")
+                    Text("D3DMetal은 설정 > 그래픽에서 Apple 파일을 가져와야 써요. 없으면 DXMT로 켜요.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Picker("게임 그래픽", selection: r.binding("start_preset", quiet: true)) {
+                        Text("게임 기본").tag(""); Text("조용히").tag("quiet"); Text("균형").tag("balanced"); Text("성능").tag("performance")
+                    }
+                    Text("게임을 한 번 켠 뒤 그다음 게임시작부터 적용돼요.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Toggle("Retina 해상도 (선명하지만 더 무거워요)", isOn: r.toggle("retina"))
+                    Toggle("Metal HUD (FPS와 GPU 시간 표시)", isOn: r.toggle("metal_hud"))
+                    Toggle("배터리일 때는 ‘조용히’로 켜기", isOn: r.toggle("power_preset"))
+                    Toggle("게임하는 동안 macOS 게임 모드 켜기", isOn: r.toggle("game_mode_force"))
+                        .disabled(r.settings["game_mode_tool"] != "1")
+                }
+                Section("실행 환경") {
                     // Wine이 이미 깔려 있으면 그 자리에서 바꿔 끼우고, 아직이면 설정만 바꿔서 처음 준비할 때 그 판을 받아요
                     Picker("Wine 종류", selection: Binding(get: { r.status["runtime_flavor"] ?? r.settings["runtime_flavor"] ?? "standard" },
                                                       set: { v in
@@ -82,20 +118,37 @@ struct SetupModePicker: View {
                 })) {
                         Text("기본").tag("standard"); Text("저사양").tag("lite")
                     }
-                    Toggle("MetalFX 업스케일러 (DLSS)", isOn: r.toggle("metalfx"))
                     Toggle(isOn: r.toggle("tpshell")) {
                         Text("tpshell 호환 처리 (실버 와인)")
                         Text("켜면 계정이 정지될 수 있어요")
                     }
+                }
+                Section("런처") {
+                    Picker("게임이 끝나면", selection: $afterGame) {
+                        Text("런처 다시 띄우기").tag("restore"); Text("런처 끄기").tag("quit"); Text("그대로 두기").tag("none")
+                    }
+                    Toggle("런처를 열면 바로 게임시작", isOn: $autoPlay)
+                    Toggle("게임 창이 뜨면 공식 실행기 끄기", isOn: r.toggle("launcher_close"))
+                    Toggle("런처를 열면 공식 실행기 미리 켜 두기", isOn: r.toggle("launcher_warm"))
+                    Toggle("게임 패치 자동 확인", isOn: $autoPatchCheck)
+                    Toggle("게임시작이 안 되면 다시 시도", isOn: $autoPlayRetry)
+                        .onChange(of: autoPlayRetry) { _, on in if !on { r.cancelPlayRetry() } }
+                    Toggle("새 버전 자동 확인", isOn: $autoUpdateCheck)
+                    Toggle("새 버전을 알아서 설치", isOn: $autoUpdateInstall).disabled(!autoUpdateCheck)
+                    Toggle("메뉴 막대에 아이콘 보이기", isOn: $menuBarIcon)
+                    Toggle("단축키 쓰기", isOn: $hotkeys)
+                        .onChange(of: hotkeys) { _, _ in HotKeys.shared.apply() }
+                }
+                Section("입력") {
+                    Toggle("왼쪽 Command 키를 Ctrl로 쓰기", isOn: r.toggle("left_cmd_ctrl"))
+                    Toggle("게임 안 글자 입력 보정 (한글·일본어·중국어)", isOn: r.toggle("game_hangul"))
                     Picker("버튼 그림", selection: r.binding("pad_icons", quiet: true)) {
                         Text("게임 기본").tag("game"); Text(verbatim: "PlayStation").tag("ps"); Text(verbatim: "Xbox").tag("xbox")
                     }
                 }
-                Section {
-                    Toggle("게임 창이 뜨면 공식 실행기 끄기", isOn: r.toggle("launcher_close"))
-                    Toggle("런처를 열면 공식 실행기 미리 켜 두기", isOn: r.toggle("launcher_warm"))
-                    Toggle("새 버전을 알아서 설치", isOn: $autoUpdateInstall)
-                    Toggle("메뉴 막대에 아이콘 보이기", isOn: $menuBarIcon)
+                Section("고급") {
+                    Toggle("멈춘 게임 자동 종료", isOn: r.toggle("auto_quit"))
+                    Toggle("메모리 감시 (게임 창이 뜨기 전)", isOn: r.toggle("mem_guard"))
                 }
             }
             .formStyle(.grouped).toggleStyle(.switch).controlSize(.small)
