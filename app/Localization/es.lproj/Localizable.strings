@@ -589,3 +589,5 @@
 "DX11은 게임 안 로그인 창이 까맣게 나올 수 있어요." = "Con DX11, la ventana de inicio de sesión del juego puede quedar en negro.";
 "게임 안 로그인 창이 까맣게 나와요" = "La ventana de inicio de sesión del juego está en negro";
 "DX11에서 생겨요. 설정 > 게임 > DirectX를 자동이나 DX12로 바꿔 주세요." = "Pasa con DX11. Pon Configuración > Juego > DirectX en Automático o DX12.";
+"게임 화면이 하얗게 뜬 것처럼 뿌옇게 보여요" = "El juego se ve deslavado, demasiado claro y gris";
+"게임의 HDR 출력이 켜져 있으면 생길 수 있어요. 0.3.30부터는 게임시작 때 런처가 HDR을 저절로 꺼요. 게임을 껐다가 런처에서 다시 켜 주세요. 그래도 뿌옇다면 설정 > 그래픽에서 엔진을 D3DMetal로 바꿔 보세요." = "Puede pasar cuando la salida HDR del juego está activada. Desde la 0.3.30 el lanzador desactiva el HDR cada vez que inicia el juego. Cierra el juego y vuelve a iniciarlo desde el lanzador. Si aún se ve deslavado, cambia el motor a D3DMetal en Ajustes > Gráficos.";
