@@ -34,38 +34,42 @@ struct SetupModePicker: View {
 
     var choicePage: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("어떻게 시작할까요?").font(.system(size: 20, weight: .bold))
-            Text("설정은 나중에 설정 창에서 언제든 바꿀 수 있어요.")
-                .font(.system(size: 12)).foregroundStyle(.white.opacity(0.7))
-            option("bolt.fill", "빠른 설정", "추천 설정으로 바로 시작해요. 처음이라면 이걸 고르세요.") { done() }
-            option("slider.horizontal.3", "커스텀 설정", "Wine 종류, MetalFX, 안티치트 호환, 공식 실행기, 업데이트, 컨트롤러 설정을 직접 골라요.") {
-                custom = true
-            }
+            heading("처음 설정")
+            Text("나중에 설정에서 바꿀 수 있어요.")
+                .font(.system(size: 12)).foregroundStyle(.white.opacity(0.6))
+            option("빠른 설정", "추천값 그대로 시작") { done() }
+            option("커스텀 설정", "Wine, 그래픽, 실행기 설정을 직접 고르기") { custom = true }
         }
     }
 
-    func option(_ icon: String, _ title: LocalizedStringKey, _ detail: LocalizedStringKey, run: @escaping () -> Void) -> some View {
+    func heading(_ t: LocalizedStringKey) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(t).font(.system(size: 21, weight: .semibold, design: .serif))
+            Ornament()
+        }
+    }
+
+    func option(_ title: LocalizedStringKey, _ detail: LocalizedStringKey, run: @escaping () -> Void) -> some View {
         Button(action: run) {
-            HStack(spacing: 14) {
-                Image(systemName: icon).font(.system(size: 20)).foregroundStyle(accent).frame(width: 28)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.system(size: 15, weight: .semibold))
-                    Text(detail).font(.system(size: 12)).foregroundStyle(.white.opacity(0.65))
-                        .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(accent)
+                    Text(detail).font(.system(size: 12)).foregroundStyle(.white.opacity(0.6))
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").foregroundStyle(.white.opacity(0.4))
+                Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(.white.opacity(0.35))
             }
-            .padding(14)
-            .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 9))
-            .contentShape(RoundedRectangle(cornerRadius: 9))
+            .padding(.horizontal, 14).padding(.vertical, 11)
+            .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Palace.gold.opacity(0.25)))
+            .contentShape(RoundedRectangle(cornerRadius: 6))
         }
         .buttonStyle(.plain)
     }
 
     var customPage: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("커스텀 설정").font(.system(size: 20, weight: .bold))
+            heading("커스텀 설정")
             LabeledContent("Wine 종류") {
                 // Wine이 이미 깔려 있으면 그 자리에서 바꿔 끼우고, 아직이면 설정만 바꿔서 처음 준비할 때 그 판을 받아요
                 Picker("Wine 종류", selection: Binding(get: { r.status["runtime_flavor"] ?? r.settings["runtime_flavor"] ?? "standard" },
@@ -75,10 +79,10 @@ struct SetupModePicker: View {
                     Text("기본").tag("standard"); Text("저사양").tag("lite")
                 }.pickerStyle(.segmented).labelsHidden().frame(width: 180)
             }
-            note("저사양은 게임에 덜 쓰는 부분을 덜어 낸 가벼운 판이라 사양이 낮은 맥에서 더 가볍게 돌아요. 바꾸면 게임과 공식 실행기를 끈 뒤에 Wine을 그 자리에서 바꿔 끼우고, 문제가 있으면 언제든 기본으로 돌아갈 수 있어요.")
+            note("저사양은 램이 적은 맥용 가벼운 판이에요.")
             Toggle("MetalFX 업스케일러 (DLSS)", isOn: r.toggle("metalfx"))
             Toggle("tpshell 호환 처리 (실버 와인)", isOn: r.toggle("tpshell"))
-            note("켜면 텐센트 보호 셸이 찾는 ntdll 함수 두 개 대신 쓸 함수를 넘겨줘요. ACE가 이를 변조로 보면 계정이 정지될 수 있어요.")
+            note("켜면 계정 정지 위험이 있어요.")
             Toggle("게임 창이 뜨면 공식 실행기 끄기", isOn: r.toggle("launcher_close"))
             Toggle("런처를 열면 공식 실행기 미리 켜 두기", isOn: r.toggle("launcher_warm"))
             Toggle("새 버전을 알아서 설치", isOn: $autoUpdateInstall)
