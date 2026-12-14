@@ -46,6 +46,7 @@
 #       runtime_flavor(standard/lite, 기본 실버 와인 또는 저사양 판. 바꾸면 install-runtime으로 그 자리에서 바꿔요)
 #       mem_guard(0/1, 게임 창이 뜨기 전에 Wine 메모리가 맥 메모리의 70%를 넘으면 게임을 꺼요. 지금 값은 ./silverctl.sh memory)
 #       notch_fit(0/1, 노치가 있는 맥북 화면에서 게임하는 동안만 화면을 노치 아래 높이로 바꿔요)
+#       pad_icons(game/ps/xbox, 게임 안 컨트롤러 버튼 그림. game은 게임 기본으로 두고, ps와 xbox는 그 그림으로 고정해요)
 #       wine_log(0/1/2, 진단 기록: 게임을 켤 때 Wine과 DXMT가 하는 일을 실행기 로그에 적어요. 2는 1과 같아요. 느려져요)
 set -euo pipefail
 
@@ -133,7 +134,7 @@ download() {
 # ---------- 설정 ----------
 setting_default() {
   case "$1" in
-    engine) echo d3dmetal ;; dx) echo auto ;; runtime_flavor) echo standard ;; metal_hud|retina|game_mode_force|auto_quit|power_preset|wine_log|notch_fit) echo 0 ;;
+    engine) echo d3dmetal ;; dx) echo auto ;; runtime_flavor) echo standard ;; pad_icons) echo game ;; metal_hud|retina|game_mode_force|auto_quit|power_preset|wine_log|notch_fit) echo 0 ;;
     left_cmd_ctrl|game_hangul|tpshell|launcher_bg|launcher_close|launcher_warm|mem_guard) echo 1 ;; metalfx) echo "$METALFX_DEFAULT" ;; log_keep_days|log_max_gb) echo 0 ;; *) echo "" ;;
   esac
 }
@@ -154,6 +155,7 @@ cmd_set() { # <이름> <값>
     log_keep_days) case "$v" in 0|1|3|5|14) ;; *) die "log_keep_days는 0, 1, 3, 5, 14" ;; esac ;;
     log_max_gb) case "$v" in 0|1|2|5|10) ;; *) die "log_max_gb는 0, 1, 2, 5, 10" ;; esac ;;
     runtime_flavor) case "$v" in standard) ;; lite) lite_ready || die "저사양 Wine은 아직 준비 중이에요." ;; *) die "runtime_flavor는 standard 또는 lite" ;; esac ;;
+    pad_icons) case "$v" in game|ps|xbox) ;; *) die "pad_icons는 game, ps, xbox" ;; esac ;;
     game_lang) [ -z "$v" ] || game_lang_index "$v" >/dev/null || die "모르는 언어 코드예요: %s" "$v" ;;
     *) die "모르는 설정이에요: %s" "$k" ;;
   esac
@@ -172,6 +174,7 @@ cmd_set() { # <이름> <값>
     launcher_warm) [ "$v" = 1 ] || cmd_launcher_quit --warm >/dev/null 2>&1 || true ;;
     notch_fit) [ "$v" = 1 ] || notch_end ;;   # 끄면 화면을 바로 원래 모드로 돌려요 (켜기는 다음 게임시작 때)
     game_lang) game_up || ( game_lang_apply ) 2>/dev/null || true ;;   # 게임 중이면 다음 게임시작 때 맞춰요
+    pad_icons) game_up || ( pad_icons_apply ) >/dev/null 2>&1 || true ;;   # 게임 중이면 다음 게임시작 때 맞춰요
     log_keep_days|log_max_gb) ( logs_prune ) >/dev/null 2>&1 || true ;;
     power_preset)   # 끄면 배터리 때문에 바꿔 둔 그래픽을 원래대로 돌려요 (게임 중이면 표시만 지워요)
       if [ "$v" = 0 ] && [ -f "$POWER_MARK" ]; then
@@ -188,7 +191,7 @@ cmd_set() { # <이름> <값>
 }
 cmd_settings() {
   local k
-  for k in engine metalfx dx metal_hud retina left_cmd_ctrl extra_args game_hangul game_mode_force auto_quit tpshell launcher_bg launcher_close launcher_warm power_preset runtime_flavor game_lang log_keep_days log_max_gb mem_guard wine_log notch_fit; do
+  for k in engine metalfx dx metal_hud retina left_cmd_ctrl extra_args game_hangul game_mode_force auto_quit tpshell launcher_bg launcher_close launcher_warm power_preset runtime_flavor game_lang log_keep_days log_max_gb mem_guard wine_log notch_fit pad_icons; do
     echo "$k=$(setting "$k")"
   done
   # 설정이 아니라 알림: 게임 모드를 강제로 켜는 도구(Xcode의 gamepolicyctl)가 있는지
@@ -641,6 +644,7 @@ cmd_play() { # [--official|--launcher|--direct]
   if ! game_up; then   # 그래픽이나 언어를 못 바꿔도 게임은 켜요
     power_preset || true
     game_lang_apply || true
+    pad_icons_apply || true
   fi
   local mode="${1:---auto}" exe args=() log
   ( logs_prune ) >/dev/null 2>&1 || true   # 오래된 로그와 보고서 자동 삭제 (설정에 따라)
@@ -1682,6 +1686,29 @@ game_lang_apply() {
   # perl은 파일 끝 줄바꿈 유무까지 그대로 둬요 (이 파일은 줄바꿈 없이 끝나요)
   perl -0777 -pe 's/("140000":\{\s*"value":\s*)\d+/${1}'"$want"'/' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
   echo "game_lang_applied=$code"
+}
+# ---------- 컨트롤러 버튼 그림 ----------
+# 게임은 컨트롤러를 XInput으로만 읽어서 듀얼센스에도 Xbox 버튼(Y A X)을 보여 줘요. 게임 안 메뉴에는 고르는 곳이 없지만
+# 게임에 콘솔 변수 SP.KeyIcon.ForceDeviceSet(-1 자동, 0 키보드·마우스, 1 Xbox, 2 PS5)이 있어요. 사용자 설정 파일
+# Engine.ini의 [SystemSettings]에 이 값을 적어 그림을 고정해요 (설정 pad_icons: ps=2, xbox=1). game은 그 줄을 지워서
+# 게임 기본(자동)으로 둬요. 게임 프로그램 파일은 건드리지 않고, 게임이 꺼져 있을 때만 써요.
+PAD_ICON_KEY="SP.KeyIcon.ForceDeviceSet"
+ini_del() { # <파일> <섹션> <키>  그 섹션에서 그 키의 줄을 지워요
+  awk -v sec="[$2]" -v key="$3" '{ line = $0; sub(/\r$/, "", line) } line ~ /^\[/ { s = (line == sec) }
+    s && index(line, key "=") == 1 { next } { print }' "$1" > "$1.tmp" && mv "$1.tmp" "$1"
+}
+pad_icons_apply() {
+  local f want cur
+  case "$(setting pad_icons)" in ps) want=2 ;; xbox) want=1 ;; *) want="" ;; esac
+  f="$(saved_dir)/Config/WindowsClient/Engine.ini"
+  [ -d "$(dirname "$f")" ] || return 0   # 게임을 처음 켜기 전에는 폴더가 없어요 (다음 게임시작 때 맞춰요)
+  cur="$(ini_get "$f" SystemSettings "$PAD_ICON_KEY")"
+  [ "$cur" != "$want" ] || return 0
+  mkdir -p "$BACKUP_DIR"   # 처음 바꾸기 전 원본을 남겨요
+  [ -f "$BACKUP_DIR/Engine.ini.original" ] || [ ! -f "$f" ] || cp -p "$f" "$BACKUP_DIR/Engine.ini.original"
+  if [ -z "$want" ]; then ini_del "$f" SystemSettings "$PAD_ICON_KEY"
+  else [ -f "$f" ] || : > "$f"; ini_set "$f" SystemSettings "$PAD_ICON_KEY" "$want"; fi
+  echo "pad_icons_applied=$(setting pad_icons)"
 }
 on_battery() { pmset -g batt 2>/dev/null | head -1 | grep -q "'Battery Power'"; }
 # 게임시작 직전: 배터리면 ‘조용히’로 바꾸고 원래 설정을 떠 둬요. 전원을 다시 꽂고 켜면 그 설정으로 되돌려요 (power_preset=1)

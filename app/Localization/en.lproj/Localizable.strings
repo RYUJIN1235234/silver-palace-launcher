@@ -551,3 +551,8 @@
 "기본 브라우저 설정 열기" = "Open Default Browser Settings";
 "노치 아래에 게임 표시" = "Show the game below the notch";
 "게임하는 동안만 화면을 노치 아래 높이로 바꿔서 노치가 게임을 가리지 않아요. 노치 양옆은 검게 비고 게임 화면 높이가 조금 줄어요. 게임이 끝나면 원래대로 돌아와요." = "While you play, the display switches to the height below the notch, so the notch doesn't cover the game. The strips beside the notch stay black and the game is a little shorter. Everything returns to normal when the game ends.";
+"버튼 그림" = "Button icons";
+"게임 기본" = "Game default";
+"컨트롤러" = "Controller";
+"게임은 듀얼센스도 Xbox 컨트롤러로 알아봐서 Y A X 버튼을 보여 줘요. PlayStation을 고르면 ✕ ○ □ △로 나와요. 게임이 꺼져 있을 때 바뀌어요." = "The game treats a DualSense as an Xbox controller and shows Y A X buttons. Choose PlayStation to see ✕ ○ □ △. The change applies while the game is closed.";
+"pad_icons는 game, ps, xbox" = "pad_icons must be game, ps or xbox";
