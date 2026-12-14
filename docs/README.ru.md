@@ -2,6 +2,8 @@
 
 [English](../README.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md) · [ไทย](README.th.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · **Русский** · [Português (Brasil)](README.pt-BR.md) · [Bahasa Indonesia](README.id.md)
 
+Вопросы и проблемы: присоединяйтесь к [сообществу в Discord](https://discord.gg/y9mxJv2ctT).
+
 Лаунчер, который запускает PC-версию Silver Palace на Mac с чипом Apple с помощью Wine и D3DMetal (Apple GPTK).
 Это неофициальный проект, не связанный с Elementa Games, Apple или CodeWeavers. Все риски для игрового аккаунта вы берёте на себя.
 

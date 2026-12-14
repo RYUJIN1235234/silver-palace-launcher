@@ -2,6 +2,8 @@
 
 [English](../README.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md) · [ไทย](README.th.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · **Español** · [Русский](README.ru.md) · [Português (Brasil)](README.pt-BR.md) · [Bahasa Indonesia](README.id.md)
 
+Preguntas y problemas: únete a la [comunidad de Discord](https://discord.gg/y9mxJv2ctT).
+
 Un lanzador que ejecuta la versión para PC de Silver Palace en Mac con chip de Apple, usando Wine y D3DMetal (Apple GPTK).
 Es un proyecto no oficial, sin relación con Elementa Games, Apple ni CodeWeavers. Cualquier riesgo para tu cuenta del juego es responsabilidad tuya.
 

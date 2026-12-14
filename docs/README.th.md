@@ -2,6 +2,8 @@
 
 [English](../README.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md) · **ไทย** · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Русский](README.ru.md) · [Português (Brasil)](README.pt-BR.md) · [Bahasa Indonesia](README.id.md)
 
+คำถามและการแก้ปัญหา: เข้าร่วม [ชุมชน Discord](https://discord.gg/y9mxJv2ctT)
+
 ลันเชอร์สำหรับเล่น Silver Palace เวอร์ชัน PC บน Mac ที่ใช้ชิป Apple ด้วย Wine และ D3DMetal (Apple GPTK)
 เป็นโปรเจกต์ที่ไม่เป็นทางการ ไม่เกี่ยวข้องกับ Elementa Games, Apple หรือ CodeWeavers ความเสี่ยงที่เกิดกับบัญชีเกมเป็นความรับผิดชอบของผู้ใช้เอง
 

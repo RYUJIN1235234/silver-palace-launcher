@@ -337,6 +337,7 @@ struct MenuBarContent: View {
             .keyboardShortcut("g", modifiers: [.command, .option, .control])
             .disabled(!r.running)
         Button("문제 보고…") { open(); r.makeReport() }
+        if Community.discordURL != nil { Button("디스코드 열기") { Community.openDiscord() } }
         Divider()
         Button("런처 끝내기") { NSApp.terminate(nil) }
             .keyboardShortcut("q")
@@ -357,6 +358,20 @@ struct ReportDraft: Identifiable {
     let path: String
 }
 
+/// 커뮤니티 디스코드 서버 (실버 팰리스 맥 런처 이야기와 문제 해결). 초대 링크가 비어 있으면 단추를 모두 숨겨요.
+enum Community {
+    static let discordInvite = "https://discord.gg/y9mxJv2ctT"   // 만료 없는 초대 링크 (비우면 단추를 숨겨요)
+    static var discordURL: URL? { discordInvite.isEmpty ? nil : URL(string: discordInvite) }
+    @MainActor static func openDiscord() { if let u = discordURL { NSWorkspace.shared.open(u) } }
+}
+
+/// 문제 보고 창 맨 위의 자주 묻는 문제. 보고하기 전에 이미 아는 해결법부터 하나씩 보게 해요 (이슈 #5~#9에서 나온 것들).
+struct FAQItem {
+    let q: LocalizedStringKey
+    let a: LocalizedStringKey
+    var action: (title: LocalizedStringKey, run: @MainActor () -> Void)? = nil
+}
+
 struct ReportSheet: View {
     @ObservedObject var r: Runner
     @State var draft: ReportDraft
@@ -367,6 +382,27 @@ struct ReportSheet: View {
     @State private var steps = ""
     @State private var when = ReportSheet.now()
     @State private var showDiag = false
+    /// 화면이 낮은 맥(1280x800 같은)에서는 접어 두고 열어요: 펼친 창이 화면보다 높으면 아래 단추가 가려져요
+    @State private var showFAQ = (NSScreen.main?.visibleFrame.height ?? 900) >= 860
+
+    static var faq: [FAQItem] {
+        [FAQItem(q: "게임 창이 안 뜨고 메모리만 계속 늘어나요",
+                 a: "macOS 26.2 이하(15도 마찬가지)에서 생겨요. macOS를 27로 업데이트하면 켜졌어요.",
+                 action: ("소프트웨어 업데이트 열기", { MacNotice.openSoftwareUpdate() })),
+         FAQItem(q: "로그인하면 ‘인증 실패’가 떠요",
+                 a: "게임 로그인은 기본 브라우저에서 열려요. 기본 브라우저가 사파리면 실패해서, 크롬 같은 다른 브라우저를 기본으로 바꾸니 됐어요.",
+                 action: ("기본 브라우저 설정 열기", { BrowserNotice.openSettings() })),
+         FAQItem(q: "4K 모니터에서 게임이 8K로 그려져요",
+                 a: "설정 > 그래픽에서 ‘Retina 해상도’를 꺼 주세요. 0.3.21부터는 macOS 화면 배율이 1배면 저절로 꺼져요."),
+         FAQItem(q: "컨트롤러를 못 알아보거나 버튼 안내가 패드와 키보드로 계속 바뀌어요",
+                 a: "설정 > Wine에서 런타임이 sp11 이상인지 확인하고 컨트롤러를 다시 연결해 주세요. 그래도 그러면 문제 보고를 보내 주세요."),
+         FAQItem(q: "듀얼센스인데 Xbox 버튼(Y A X)이 보여요",
+                 a: "설정 > 고급 > 컨트롤러 > 버튼 그림에서 PlayStation을 골라 주세요. 게임이 꺼져 있을 때 바뀌어요."),
+         FAQItem(q: "채팅에서 한글이 스페이스를 눌러야 보여요",
+                 a: "아직 고치는 중이에요. 엔터를 누르기 전에 스페이스를 한 번 누르면 마지막 글자까지 들어가요."),
+         FAQItem(q: "메모리가 16GB보다 적은데 끊기거나 꺼져요",
+                 a: "게임은 16GB 이상을 권장해요. 게임할 때는 다른 앱을 닫고, 설정 > Wine에서 저사양을 골라 보세요.")]
+    }
 
     static let issueBase = "https://github.com/SELCORE/silver-palace-launcher/issues/new"
     /// 항목 이름(이 앱의 언어)과 GitHub 양식의 값. .github/ISSUE_TEMPLATE/bug_report.yml의 area 선택지와 같아야 해요.
@@ -390,6 +426,34 @@ struct ReportSheet: View {
             Text("이메일, 사용자 이름, 홈 폴더 경로, 실행 토큰은 가렸어요. 칸을 채우고 ‘GitHub에 이슈 열기’를 누르면 같은 양식으로 채운 이슈 페이지가 열려요. 이슈는 GitHub에 공개돼요.")
                 .font(.system(size: 12)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            DisclosureGroup("보고하기 전에: 자주 묻는 문제", isExpanded: $showFAQ) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(Self.faq.indices, id: \.self) { i in
+                            let f = Self.faq[i]
+                            DisclosureGroup(f.q) {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(f.a).font(.system(size: 12)).foregroundStyle(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    if let a = f.action { Button(a.title) { a.run() }.controlSize(.small) }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.vertical, 2)
+                            }
+                            .font(.system(size: 12))
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 170)
+                if Community.discordURL != nil {
+                    HStack {
+                        Text("여기 없는 문제는 디스코드에서도 물어볼 수 있어요.").font(.system(size: 12)).foregroundStyle(.secondary)
+                        Button("디스코드 열기") { Community.openDiscord() }.controlSize(.small)
+                    }
+                }
+            }
+            .font(.system(size: 12, weight: .medium))
             Text("편한 언어로 써도 돼요.").font(.system(size: 12, weight: .medium))
             Picker("어떤 문제인가요?", selection: $area) {
                 ForEach(Self.areas.indices, id: \.self) { i in Text(Self.areas[i].0).tag(i) }
@@ -431,7 +495,7 @@ struct ReportSheet: View {
             }
         }
         .padding(20)
-        .frame(width: 720, height: 600)
+        .frame(width: 720, height: min(showFAQ ? 790 : 620, max(560, (NSScreen.main?.visibleFrame.height ?? 900) - 40)))
         .background(Ink.ground)
     }
 
