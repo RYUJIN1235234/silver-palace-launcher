@@ -10,7 +10,7 @@ Not affiliated with Elementa Games, Epic Games, Apple or CodeWeavers. Any risk t
 | | |
 |---|---|
 | Chip | Apple Silicon (M1 or later). Intel Macs are not supported |
-| macOS | 14 Sonoma or later |
+| macOS | 27 recommended. 26.6 or later is known to open the game. On macOS 26.2 the game never shows its window while its memory keeps growing ([#6](https://github.com/SELCORE/silver-palace-launcher/issues/6)); the same Mac opens the game after updating to macOS 27. 26.3 to 26.5 are untested. The launcher itself starts on 14 Sonoma or later and, below 27, suggests updating once before Play |
 | Rosetta 2 | Required (`softwareupdate --install-rosetta --agree-to-license`) |
 | Disk | 115 GB free for the game (the official PC requirement; about 124 GB as macOS counts it), plus about 1 GB for Wine. The launcher checks this before it downloads the game |
 
@@ -22,7 +22,7 @@ These are estimates, not tested limits: so far only one Mac has been tested, and
 |---|---|---|---|
 | Chip | M1 Pro, M2 Pro, M3 or M4 | M3 Max, M4 Pro, M5 Pro or later | M5 Pro (16-core GPU) |
 | Memory | 16 GB (8 GB Macs are not expected to run it well) | 24 GB or more | |
-| macOS | 14 Sonoma | 15 Sequoia or later | 27 |
+| macOS | 26.6 | 27 or later | 27 |
 | Free space | 115 GB for the game + about 1 GB for Wine | Same, plus room for patches | |
 | Silver Wine | Low-spec (about 56 MB download, about 1 GB less on disk; not faster) | Standard | Both |
 | Settings | Low quality, upscaler on, 30 FPS limit | High quality, DLSS (MetalFX), 60 FPS | Title screen at 3600x2338, high quality: 60 FPS at 60 Hz (GPU about 12 ms a frame); 107-120 FPS at 120 Hz with DLSS (MetalFX). The game used about 2.2-2.8 GB of memory and 1.5-2.5 CPU cores at 60 FPS |
@@ -82,8 +82,14 @@ one go, and offers a fix button where there is one. It changes nothing by itself
   your Mac's memory (40% when macOS reports critical memory pressure) and the game still has no window, it pauses the
   game, saves a memory report for Report a Problem, and quits the game before macOS starts pausing apps. A game that
   has shown its window is never quit for its memory use.
+- **Diagnostic log and graphics check-up**: when the game never shows a window, turn on Settings > Advanced > Diagnostic
+  log and press Game Start once: the launcher records what Wine and the graphics engine were doing (errors, missing
+  features, loaded DLLs, exceptions) in a size-capped log. Every problem report also runs a short graphics check-up
+  without the game (does the GPU clock answer, what the graphics engine reports) and starts with a short view of the
+  most telling lines, so they survive when the report is shortened for the GitHub link. Nothing here touches the game's
+  files.
 - **Report a Problem**: builds an English report (environment, state and recent logs) with email addresses, your user name,
-  home folder path and launch tokens hidden, lets you read and edit it, then opens a prefilled GitHub issue.
+  home folder path and launch tokens hidden, lets you read and edit it, then opens a prefilled GitHub issue. You may write the description in your own language.
 - **Game Mode**: optionally forces macOS Game Mode on while you play (uses `gamepolicyctl`, which comes with Xcode).
 - **Text input fix**: hands finished characters from the Mac input method to the game, so Korean, Japanese and Chinese
   text does not break apart.
@@ -164,13 +170,14 @@ Without it the launcher falls back to DXMT and starts the game with `-dx11`.
 ./silverctl.sh playtime                # total, today and the last 7 days
 ./silverctl.sh diagnose                # one line per check: check=<id>|ok|warn|fail|<value>
 ./silverctl.sh memory                  # what the memory guard sees now: Wine processes, their memory, the limits
+./silverctl.sh gfx-probe               # graphics check-up without the game: what the engine reports, GPU clock (read-only)
 ./silverctl.sh report                  # English problem report with personal details hidden (logs/report-*.txt)
 ./silverctl.sh cleanup [--apply logs,runtime,temp,crashes,update]   # runtime: old Wine versions and cached archives
 ./silverctl.sh move-home <folder>      # move the data folder to another disk (move-home --internal moves it back)
 ./silverctl.sh uninstall --keep-game   # or --all to remove the game too
 ```
 Settings: `./silverctl.sh set engine d3dmetal|dxmt`, `set dx auto|11|12`, `set metal_hud 1`, `set extra_args "-windowed"`,
-`set game_mode_force 1`, `set auto_quit 1`, `set mem_guard 0|1` (the memory guard, on by default), `set game_hangul 0|1`, `set left_cmd_ctrl 0|1`, `set launcher_close 0|1`, `set launcher_warm 0|1`, `set launcher_bg 0|1`,
+`set game_mode_force 1`, `set auto_quit 1`, `set mem_guard 0|1` (the memory guard, on by default), `set wine_log 0|1` (diagnostic log), `set game_hangul 0|1`, `set left_cmd_ctrl 0|1`, `set launcher_close 0|1`, `set launcher_warm 0|1`, `set launcher_bg 0|1`,
 `set tpshell 0|1` (Silver Wine only, on by default. When on, Wine gives Tencent's protection shell stand-ins for two
 ntdll functions; ACE may treat that as tampering, so the account could be banned. The value is always passed to Wine as
 `WINE_SILVER_TPSHELL`, because Silver Wine builds disagree on what an unset value means.),
@@ -181,11 +188,13 @@ Play restarts it.)
 
 ## Wine runtime
 
-The launcher uses one Wine: Silver Wine (`silver-wine-cx26.3.0-dxmt0.80-sp9`), built only for this game from CrossOver
+The launcher uses one Wine: Silver Wine (`silver-wine-cx26.3.0-dxmt0.80-sp10`), built only for this game from CrossOver
 26.3 sources with DXMT 0.80 and the ACE patches below. It is built on a Mac with `runtime/release-wine-mac.sh` and
-published as the `wine-sp9` release (and `wine-sp9-lite` for slower Macs); the launcher checks its SHA-256 before installing it. Since sp3 a game window
+published as the `wine-sp10` release (and `wine-sp10-lite` for slower Macs); the launcher checks its SHA-256 before installing it. Since sp3 a game window
 that cannot be seen (behind other windows, or with the screen locked) draws at most 60 frames a second, as a visible
-one does on a 60 Hz display: on the title screen behind another window that saved about 0.8 CPU core.
+one does on a 60 Hz display: on the title screen behind another window that saved about 0.8 CPU core. Since sp10 Wine
+is built with SDL2, so a DualSense, DualShock 4, Switch Pro or other known controller reaches the game as an XInput
+controller (the only way the game reads controllers; before, only Xbox controllers worked).
 
 - `install-runtime` replaces the Wine in `wine/` in place. It refuses while the game, the official launcher or any other
   Wine program runs, and puts the old Wine back if the swap fails.

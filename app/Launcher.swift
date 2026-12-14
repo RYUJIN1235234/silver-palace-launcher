@@ -215,6 +215,11 @@ final class Runner: ObservableObject {
         // 메시지를 틀과 인자로 따로 받아 이 앱의 언어로 바꿔 보여 줘요 (L10n.message)
         var env = ProcessInfo.processInfo.environment
         env["SILVER_UI"] = "1"
+        // 주 화면(메뉴 막대가 있는 화면)의 크기와 배율: 1배 화면에서는 Retina 모드를 저절로 꺼요 (silverctl retina_yn)
+        if let s = NSScreen.screens.first {
+            env["SILVER_DISPLAY"] = "\(Int(s.frame.width))x\(Int(s.frame.height))@\(Int(s.backingScaleFactor.rounded()))"
+        }
+        if let b = BrowserNotice.defaultBrowserID { env["SILVER_BROWSER"] = b }   // 보고서에 적어요 (게임 로그인이 기본 브라우저에서 열려요)
         p.environment = env
         let pipe = Pipe()
         p.standardOutput = pipe; p.standardError = pipe
@@ -385,7 +390,6 @@ final class Runner: ObservableObject {
             noticeActions = []
         }
         statusLoaded = true
-        DiscordPresence.shared.update(gameRunning: gameRunning)
         if !first {
             if !was && gameRunning { gameStarted() }
             if was && !gameRunning { gameEnded() }
@@ -404,9 +408,14 @@ final class Runner: ObservableObject {
             UserDefaults.standard.set(t, forKey: "memQuitSeen")
             cancelPlayRetry()
             let size = Fmt.memory(mb * 1_048_576)
-            let text = String(localized: "게임 창이 뜨기 전에 게임이 메모리를 \(size) 넘게 써서, 맥이 멈추기 전에 껐어요. 문제 보고를 보내 주면 원인을 찾는 데 도움이 돼요.")
+            var text = String(localized: "게임 창이 뜨기 전에 게임이 메모리를 \(size) 넘게 써서, 맥이 멈추기 전에 껐어요. 문제 보고를 보내 주면 원인을 찾는 데 도움이 돼요.")
+            var actions: [(title: String, run: () -> Void)] = [(title: String(localized: "문제 보고…"), run: { self.makeReport() })]
+            if MacNotice.tooOld {   // 이 증상은 macOS 26.2에서 보고됐어요: 업데이트를 먼저 권해요
+                text += " " + MacNotice.text
+                actions.insert((title: String(localized: "소프트웨어 업데이트 열기"), run: { MacNotice.openSoftwareUpdate() }), at: 0)
+            }
             logLine(text)
-            showNotice(text, action: String(localized: "문제 보고…")) { self.makeReport() }
+            showNotice(text, actions: actions)
         }
         if !autoPlayChecked {
             autoPlayChecked = true
@@ -495,6 +504,39 @@ final class Runner: ObservableObject {
     /// 숨긴 공식 실행기가 게임을 켜요 (게임이 실행기의 일회용 실행 확인 값을 요구해서). silverctl이 게임 창이 뜰 때까지
     /// 단계를 보내서 카드에 진행이 보여요. 실행기가 게임 대신 업데이트를 받기 시작하면 알려요.
     func play() {
+        // macOS 27보다 낮으면 게임시작 전에 한 번 알려요 (26.2 이하는 안 켜졌다는 보고, 그 위는 27 권장).
+        // ‘그래도 게임시작’을 고르면 이 macOS 버전에서는 다시 묻지 않아요.
+        if MacNotice.belowRecommended, UserDefaults.standard.string(forKey: "oldMacAck") != MacNotice.versionText {
+            showNotice(MacNotice.text, actions: [
+                (title: String(localized: "소프트웨어 업데이트 열기"), run: { MacNotice.openSoftwareUpdate() }),
+                (title: String(localized: "그래도 게임시작"), run: {
+                    UserDefaults.standard.set(MacNotice.versionText, forKey: "oldMacAck")
+                    self.play()   // 방금 적은 값 덕분에 이번에는 안내 없이 바로 켜요
+                }),
+            ])
+            return
+        }
+        // 메모리가 16GB보다 적으면 처음 한 번만 알려요
+        if MacNotice.lowRAM, !UserDefaults.standard.bool(forKey: "lowRamAck") {
+            showNotice(MacNotice.ramText, actions: [
+                (title: String(localized: "그래도 게임시작"), run: {
+                    UserDefaults.standard.set(true, forKey: "lowRamAck")
+                    self.play()
+                }),
+            ])
+            return
+        }
+        // 기본 브라우저가 사파리면 처음 한 번 알려요 (게임 로그인이 사파리에서 실패했어요, 이슈 #7)
+        if BrowserNotice.isSafari, !UserDefaults.standard.bool(forKey: "safariAck") {
+            showNotice(BrowserNotice.text, actions: [
+                (title: String(localized: "기본 브라우저 설정 열기"), run: { BrowserNotice.openSettings() }),
+                (title: String(localized: "그래도 게임시작"), run: {
+                    UserDefaults.standard.set(true, forKey: "safariAck")
+                    self.play()
+                }),
+            ])
+            return
+        }
         cancelPlayRetry()
         playAttempt(0)
     }
@@ -2151,6 +2193,8 @@ struct SettingsPanel: View {
             }
             Section("화면") {
                 Toggle("Retina 해상도 (선명하지만 더 무거워요)", isOn: r.toggle("retina"))
+                Text("macOS 화면 배율이 1배면(4K 모니터를 3840x2160으로 쓸 때 등) 게임이 8K로 커지지 않게 저절로 꺼져요.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Toggle("Metal HUD (FPS와 GPU 시간 표시)", isOn: r.toggle("metal_hud"))
             }
             Section {
@@ -2178,7 +2222,6 @@ struct SettingsPanel: View {
     @AppStorage("autoUpdateCheck") var autoUpdateCheck = true
     @AppStorage("autoUpdateInstall") var autoUpdateInstall = true   // Runner.autoInstallKey
     @AppStorage("autoPlayRetry") var autoPlayRetry = true   // Runner.playRetryKey
-    @AppStorage("discordPresence") var discordPresence = true   // DiscordPresence.enabledKey
     @AppStorage("autoPatchCheck") var autoPatchCheck = true   // Runner.patchCheckKey
     @AppStorage("gameLanguageFollows") var gameLanguageFollows = true   // AppLanguage.followGameKey
     func seconds(_ k: String) -> Int { Int(r.playtime[k] ?? "") ?? 0 }
@@ -2226,11 +2269,6 @@ struct SettingsPanel: View {
                 Toggle("메뉴 막대에 아이콘 보이기", isOn: $menuBarIcon)
                 Toggle("단축키 쓰기", isOn: $hotkeys)
                     .onChange(of: hotkeys) { _, _ in HotKeys.shared.apply() }
-                if DiscordPresence.available {
-                    Toggle("디스코드에 ‘플레이 중’ 표시", isOn: $discordPresence)
-                        .onChange(of: discordPresence) { _, _ in DiscordPresence.shared.update(gameRunning: r.gameRunning) }
-                        .help("디스코드 앱이 켜져 있으면 게임하는 동안 프로필에 실버 팰리스를 하고 있다고 보여 줘요")
-                }
                 LabeledContent("게임 스크린샷") { Text(verbatim: "⌘⇧9").foregroundStyle(.secondary) }
                 LabeledContent("게임 강제 종료") { Text(verbatim: "⌃⌥⌘G").foregroundStyle(.secondary) }
                 Button("스크린샷 폴더 열기") { Screenshot.openFolder() }
@@ -2302,6 +2340,11 @@ struct SettingsPanel: View {
             }
             Section {
                 Toggle("멈춘 게임 자동 종료", isOn: r.toggle("auto_quit"))
+                Toggle("메모리 감시 (게임 창이 뜨기 전)", isOn: r.toggle("mem_guard"))
+                Toggle("진단 기록 (게임이 느려져요)", isOn: r.toggle("wine_log"))
+                Text("진단 기록을 켜면 다음 게임시작부터 Wine과 그래픽 엔진이 하는 일을 로그에 적어요. 게임이 켜지지 않을 때만 켜고, 문제 보고를 보낸 뒤에는 꺼 주세요.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Button("런처 고치기") { r.repair() }.disabled(r.busy || r.gameRunning)
                     Button("문제 보고…") { r.makeReport() }

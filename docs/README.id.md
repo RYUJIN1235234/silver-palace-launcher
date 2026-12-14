@@ -10,7 +10,7 @@ Proyek tidak resmi dan tidak berafiliasi dengan Elementa Games, Apple, atau Code
 | | |
 |---|---|
 | Chip | Chip Apple (M1 atau lebih baru). Mac Intel tidak didukung |
-| macOS | 14 Sonoma atau lebih baru |
+| macOS | Disarankan 27. Game terbukti bisa dibuka di 26.6 atau yang lebih baru. Di macOS 26.2 jendela game tidak pernah muncul dan memorinya terus bertambah ([#6](https://github.com/SELCORE/silver-palace-launcher/issues/6)); Mac yang sama bisa membuka game setelah diperbarui ke macOS 27. 26.3 sampai 26.5 belum diuji. Launcher sendiri bisa dibuka mulai 14 Sonoma dan, di bawah 27, menyarankan pembaruan sekali sebelum main |
 | Rosetta 2 | Wajib. Di Terminal: `softwareupdate --install-rosetta --agree-to-license` |
 | Ruang disk | 115 GB untuk game (persyaratan resmi PC, sekitar 124 GB menurut hitungan macOS) dan sekitar 1 GB untuk Wine. Launcher memeriksa ruang kosong sebelum mengunduh game |
 | Apple GPTK | Disarankan (lihat [D3DMetal](#d3dmetal-apple-gptk) di bawah) |
@@ -23,7 +23,7 @@ Ini perkiraan, bukan batas yang sudah diuji: sejauh ini baru satu Mac yang diuji
 |---|---|---|---|
 | Chip | M1 Pro, M2 Pro, M3, atau M4 | M3 Max, M4 Pro, M5 Pro atau lebih baru | M5 Pro (GPU 16 inti) |
 | Memori | 16 GB (Mac 8 GB diperkirakan tidak lancar) | 24 GB atau lebih | |
-| macOS | 14 Sonoma | 15 Sequoia atau lebih baru | 27 |
+| macOS | 26.6 | 27 atau lebih baru | 27 |
 | Ruang kosong | 115 GB untuk game + sekitar 1 GB untuk Wine | Sama, plus ruang untuk patch | |
 | Silver Wine | Ringan (unduhan sekitar 56 MB, sekitar 1 GB lebih hemat disk; tidak lebih cepat) | Standar | Keduanya |
 | Pengaturan | Kualitas rendah, upscaler aktif, batas 30 FPS | Kualitas tinggi, DLSS (MetalFX), 60 FPS | Layar judul 3600x2338, kualitas tinggi: 60 FPS pada 60 Hz (GPU sekitar 12 ms per frame); 107-120 FPS pada 120 Hz dengan DLSS (MetalFX). Pada 60 FPS game memakai sekitar 2,2-2,8 GB memori dan 1,5-2,5 inti CPU |
@@ -69,7 +69,8 @@ Silver Palace adalah game Unreal Engine 5, jadi mesin grafis bawaannya adalah D3
 - **Waktu bermain**: hari ini, 7 hari terakhir, dan total. Hanya disimpan di Mac ini
 - **Deteksi macet**: memberi tahu jika jendela game tidak merespons lebih dari 30 detik, dan jika Anda mau, menutup game setelah satu menit lagi
 - **Penjaga memori**: sampai jendela game muncul, launcher menjumlahkan memori semua proses Wine yang dijalankannya (game, launcher resmi, layanan Wine), dihitung seperti di Monitor Aktivitas. Jika melewati 70% memori Mac (40% saat tekanan memori kritis) dan game masih belum punya jendela, launcher menjeda game, menyimpan laporan memori untuk laporan masalah, lalu menutup game sebelum macOS mulai menjeda aplikasi. Game yang sudah menampilkan jendelanya tidak pernah ditutup karena pemakaian memorinya
-- **Laporkan masalah**: membuat laporan berbahasa Inggris dengan data pribadi disembunyikan untuk dikirim sebagai issue GitHub
+- **Log diagnostik dan pemeriksaan grafis**: jika jendela game tidak pernah muncul, aktifkan Pengaturan > Lanjutan > Log diagnostik lalu tekan Main sekali. Launcher mencatat apa yang dilakukan Wine dan mesin grafis (galat, fitur yang belum ada, DLL yang dimuat, exception) dalam log yang ukurannya dibatasi. Setiap laporan masalah juga menjalankan pemeriksaan grafis singkat tanpa game (apakah jam GPU menjawab, apa yang dilaporkan mesin grafis) dan diawali ringkasan baris-baris terpenting, agar tetap ada saat laporan dipendekkan untuk tautan GitHub. File game tidak disentuh.
+- **Laporkan masalah**: membuat laporan berbahasa Inggris dengan data pribadi disembunyikan untuk dikirim sebagai issue GitHub. Deskripsinya boleh ditulis dalam bahasa Indonesia
 - **Perbaikan input teks**: mencegah teks Korea, Jepang, dan Tionghoa yang diketik di game terpecah
 - **Penyimpanan**: memindahkan folder data (Wine, lingkungan Windows, game) ke SSD eksternal, membersihkan, atau mencopot pemasangan
 

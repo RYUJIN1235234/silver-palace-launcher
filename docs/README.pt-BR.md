@@ -10,7 +10,7 @@ Projeto não oficial, sem relação com Elementa Games, Apple ou CodeWeavers. Qu
 | | |
 |---|---|
 | Chip | Chip Apple (M1 ou mais recente). Macs com Intel não são compatíveis |
-| macOS | 14 Sonoma ou mais recente |
+| macOS | Recomendado: 27. O jogo abre no 26.6 ou posterior. No macOS 26.2 a janela do jogo nunca aparece e a memória não para de crescer ([#6](https://github.com/SELCORE/silver-palace-launcher/issues/6)); o mesmo Mac abre o jogo depois de atualizar para o macOS 27. Do 26.3 ao 26.5 não foi testado. O launcher em si abre a partir do 14 Sonoma e, abaixo do 27, sugere atualizar uma vez antes de jogar |
 | Rosetta 2 | Necessário. No Terminal: `softwareupdate --install-rosetta --agree-to-license` |
 | Espaço em disco | 115 GB para o jogo (requisito oficial para PC, cerca de 124 GB pela contagem do macOS) e cerca de 1 GB para o Wine. O launcher confere o espaço livre antes de baixar o jogo |
 | Apple GPTK | Recomendado (veja [D3DMetal](#d3dmetal-apple-gptk) abaixo) |
@@ -23,7 +23,7 @@ São estimativas, não limites testados: até agora só um Mac foi testado, e s�
 |---|---|---|---|
 | Chip | M1 Pro, M2 Pro, M3 ou M4 | M3 Max, M4 Pro, M5 Pro ou mais novo | M5 Pro (GPU de 16 núcleos) |
 | Memória | 16 GB (Macs com 8 GB provavelmente não rodam bem) | 24 GB ou mais | |
-| macOS | 14 Sonoma | 15 Sequoia ou mais novo | 27 |
+| macOS | 26.6 | 27 ou mais novo | 27 |
 | Espaço livre | 115 GB para o jogo + cerca de 1 GB para o Wine | O mesmo, com folga para patches | |
 | Silver Wine | Leve (download de cerca de 56 MB, cerca de 1 GB a menos no disco; não é mais rápido) | Padrão | Ambos |
 | Ajustes | Qualidade baixa, upscaler ligado, limite de 30 FPS | Qualidade alta, DLSS (MetalFX), 60 FPS | Tela de título em 3600x2338, qualidade alta: 60 FPS a 60 Hz (GPU cerca de 12 ms por quadro); 107-120 FPS a 120 Hz com DLSS (MetalFX). O jogo usou cerca de 2,2-2,8 GB de memória e 1,5-2,5 núcleos de CPU a 60 FPS |
@@ -69,7 +69,8 @@ A **compatibilidade com tpshell** em **Avançado > Anticheat** vem ativada por p
 - **Tempo de jogo**: hoje, últimos 7 dias e total. Fica registrado só neste Mac
 - **Detecção de travamento**: avisa quando a janela do jogo fica mais de 30 segundos sem responder e, se você quiser, fecha o jogo depois de mais um minuto
 - **Guarda de memória**: até a janela do jogo aparecer, o launcher soma a memória de todos os processos do Wine que ele iniciou (o jogo, o launcher oficial, os serviços do Wine), contada como no Monitor de Atividade. Se passar de 70% da memória do Mac (40% com pressão de memória crítica) e o jogo ainda não tiver janela, ele pausa o jogo, salva um relatório de memória para o relatório de problema e fecha o jogo antes que o macOS comece a pausar apps. Um jogo que já mostrou a janela nunca é fechado por causa do uso de memória
-- **Relatar um problema**: cria um relatório em inglês com seus dados pessoais ocultos para enviar como issue no GitHub
+- **Registro de diagnóstico e verificação gráfica**: se a janela do jogo nunca aparecer, ligue Ajustes > Avançado > Registro de diagnóstico e pressione Jogar uma vez. O launcher anota o que o Wine e o mecanismo gráfico estavam fazendo (erros, recursos ausentes, DLLs carregadas, exceções) em um registro com tamanho limitado. Cada relatório de problema também executa uma verificação gráfica curta sem o jogo (se o relógio da GPU responde, o que o mecanismo gráfico informa) e começa com um resumo das linhas mais importantes, para que elas permaneçam quando o relatório é encurtado para o link do GitHub. Os arquivos do jogo não são alterados.
+- **Relatar um problema**: cria um relatório em inglês com seus dados pessoais ocultos para enviar como issue no GitHub. Você pode escrever a descrição em português
 - **Correção de digitação**: evita que coreano, japonês ou chinês digitados no jogo se desmontem
 - **Armazenamento**: mover a pasta de dados (Wine, ambiente Windows, jogo) para um SSD externo, fazer limpeza ou desinstalar
 

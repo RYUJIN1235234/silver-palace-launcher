@@ -390,6 +390,7 @@ struct ReportSheet: View {
             Text("이메일, 사용자 이름, 홈 폴더 경로, 실행 토큰은 가렸어요. 칸을 채우고 ‘GitHub에 이슈 열기’를 누르면 같은 양식으로 채운 이슈 페이지가 열려요. 이슈는 GitHub에 공개돼요.")
                 .font(.system(size: 12)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            Text("편한 언어로 써도 돼요.").font(.system(size: 12, weight: .medium))
             Picker("어떤 문제인가요?", selection: $area) {
                 ForEach(Self.areas.indices, id: \.self) { i in Text(Self.areas[i].0).tag(i) }
             }
@@ -407,7 +408,7 @@ struct ReportSheet: View {
             }
             .font(.system(size: 12, weight: .medium))
             if truncated {
-                Text("보고서가 길어서 GitHub 주소에는 앞부분만 넣었어요. ‘파일 보기’로 연 파일을 이슈에 끌어다 붙여 주세요.")
+                Text("보고서가 길어서 GitHub 주소에는 앞부분만 넣었어요. Finder에 띄운 보고서 파일을 이슈 페이지 맨 아래 ‘런처 보고서’ 칸에 끌어다 놓아 주세요.")
                     .font(.system(size: 11)).foregroundStyle(Ink.waiting)
             }
             Spacer(minLength: 0)
@@ -422,6 +423,8 @@ struct ReportSheet: View {
                     let (url, cut) = Self.issueURL(title: title, fields: fields, report: draft.text)
                     truncated = cut
                     NSWorkspace.shared.open(url)
+                    // 잘렸으면 보고서 파일을 Finder에 바로 띄워서, 이슈 페이지 맨 아래 칸에 끌어다 놓기만 하면 되게 해요
+                    if cut { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: draft.path)]) }
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(what.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -453,11 +456,12 @@ struct ReportSheet: View {
     var fields: [(String, String)] {
         [("area", areaValue), ("what-happened", what), ("steps", steps), ("when", when)]
     }
-    /// 양식으로 낸 이슈와 같은 모양의 글 (복사용)
+    /// 양식으로 낸 이슈와 같은 모양의 글 (복사용). 제목은 bug_report.yml의 label과 같아요
     var markdown: String {
         func v(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "_No response_" : s }
-        return "### What kind of problem is it?\n\n\(areaValue)\n\n### What happened?\n\n\(v(what))\n\n### Steps to reproduce\n\n\(v(steps))"
-            + "\n\n### When did it happen?\n\n\(v(when))\n\n### Launcher report\n\n\(draft.text)"
+        return "### What kind of problem is it? / 어떤 문제인가요?\n\n\(areaValue)\n\n### What happened? / 무슨 일이 있었나요?\n\n\(v(what))"   // l10n: ignore (GitHub 양식 제목)
+            + "\n\n### Steps to reproduce / 다시 생기게 하는 법\n\n\(v(steps))\n\n### When did it happen? / 언제 생겼나요?\n\n\(v(when))"   // l10n: ignore (GitHub 양식 제목)
+            + "\n\n### Launcher report / 런처 보고서\n\n\(draft.text)"   // l10n: ignore (GitHub 양식 제목)
     }
 
     /// A "new issue" link that opens the bug_report form with its fields filled in. GitHub refuses very long addresses,
@@ -478,7 +482,7 @@ struct ReportSheet: View {
         var base = issueBase + "?template=bug_report.yml&title=" + capped(title, 600)
         for (k, v) in fields where !v.isEmpty { base += "&" + k + "=" + capped(v, 1500) }
         base += "&report="
-        let limit = 7000 - base.count
+        let limit = 7800 - base.count   // GitHub answers 414 a little above 8,000 characters
         var b = enc(report)
         if b.count > limit {
             cut = true
@@ -773,125 +777,54 @@ struct StorageSections: View {
     }
 }
 
-// MARK: - Discord "Playing" status
+// MARK: - 한 번에 점검
 
-/// Shows "Playing Silver Palace" on the user's Discord profile while the game runs, through the Discord desktop app's
-/// local IPC socket ($TMPDIR/discord-ipc-N, frames of little-endian op + length + JSON). Nothing is sent anywhere
-/// else, and nothing happens when Discord isn't running. Closing the socket clears the status.
-/// All socket state lives on `queue`, so the class is safe to share.
-final class DiscordPresence: @unchecked Sendable {
-    static let shared = DiscordPresence()
-    /// Application ID of the "Silver Palace" app on the Discord developer portal (its name is what friends see)
-    static let appID = ""
-    static let enabledKey = "discordPresence"
-    static var available: Bool { !appID.isEmpty }
-
-    private let queue = DispatchQueue(label: "discord-presence")
-    private var fd: Int32 = -1
-    private var since: Date?
-    private var lastTry = Date.distantPast
-
-    /// Called on every status update: connects and sets the status while the game runs (retrying at most once a
-    /// minute, so Discord can be started later), and clears it when the game ends or the switch is off.
-    func update(gameRunning: Bool) {
-        let on = Self.available && (UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true)
-        let details = String(localized: "Mac에서 플레이 중")
-        queue.async {
-            guard on && gameRunning else { self.since = nil; self.lastTry = .distantPast; self.disconnect(); return }
-            if self.since == nil { self.since = Date() }
-            if self.fd >= 0 && !self.alive() { self.disconnect() }   // Discord를 껐다 켰으면 다시 붙어요
-            guard self.fd < 0, self.lastTry.timeIntervalSinceNow < -60 else { return }
-            self.lastTry = Date()
-            guard self.connect() else { return }
-            let activity: [String: Any] = ["details": details,
-                                           "timestamps": ["start": Int(self.since!.timeIntervalSince1970)]]
-            let ok = self.send(op: 1, ["cmd": "SET_ACTIVITY", "nonce": UUID().uuidString,
-                                       "args": ["pid": Int(getpid()), "activity": activity]])
-            if ok { _ = self.readFrame() } else { self.disconnect() }
-        }
+/// macOS 버전 안내. 이슈 #6: 같은 맥(기본형 M5, 16GB)이 macOS 26.2에서는 게임 창 없이 메모리만 늘었고, macOS 27로 올린 뒤에는
+/// 켜졌어요. 이슈 #7의 맥(26.6.2)도 게임 창까지는 떴어요. 26.3보다 낮으면 그 보고를 알리고, 27보다 낮으면 27로 올리기를
+/// 권해요(사용자 요청 12/13). 막지는 않아요. silverctl.sh의 MACOS_GAME_MIN, MACOS_RECOMMENDED와 같은 값이에요.
+enum MacNotice {
+    static let needed = (major: 26, minor: 3)
+    static let recommended = 27
+    static var versionText: String {
+        let v = ProcessInfo.processInfo.operatingSystemVersion
+        return v.patchVersion > 0 ? "\(v.majorVersion).\(v.minorVersion).\(v.patchVersion)" : "\(v.majorVersion).\(v.minorVersion)"
     }
-
-    private func connect() -> Bool {
-        var dirs = [NSTemporaryDirectory()]
-        if let t = ProcessInfo.processInfo.environment["TMPDIR"] { dirs.append(t) }
-        dirs.append("/tmp/")
-        for d in dirs {
-            for i in 0..<10 {
-                let path = (d as NSString).appendingPathComponent("discord-ipc-\(i)")
-                guard FileManager.default.fileExists(atPath: path), path.utf8.count < 104 else { continue }
-                let s = socket(AF_UNIX, SOCK_STREAM, 0)
-                guard s >= 0 else { continue }
-                var one: Int32 = 1
-                setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
-                var wait = timeval(tv_sec: 2, tv_usec: 0)
-                setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &wait, socklen_t(MemoryLayout<timeval>.size))
-                var addr = sockaddr_un()
-                addr.sun_family = sa_family_t(AF_UNIX)
-                withUnsafeMutableBytes(of: &addr.sun_path) { raw in
-                    let bytes = Array(path.utf8)
-                    raw.copyBytes(from: bytes)
-                    raw[bytes.count] = 0
-                }
-                let r = withUnsafePointer(to: &addr) {
-                    $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                        Darwin.connect(s, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
-                    }
-                }
-                guard r == 0 else { Darwin.close(s); continue }
-                fd = s
-                if send(op: 0, ["v": 1, "client_id": Self.appID]), readFrame() { return true }
-                disconnect()
-            }
-        }
-        return false
+    static var tooOld: Bool {
+        let v = ProcessInfo.processInfo.operatingSystemVersion
+        return v.majorVersion < needed.major || (v.majorVersion == needed.major && v.minorVersion < needed.minor)
     }
-    /// The socket is still open on Discord's side (a peek that returns 0 bytes means Discord closed it)
-    private func alive() -> Bool {
-        var b: UInt8 = 0
-        let n = recv(fd, &b, 1, MSG_PEEK | MSG_DONTWAIT)
-        return n > 0 || (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
+    /// 27보다 낮으면 참 (tooOld도 포함)
+    static var belowRecommended: Bool { ProcessInfo.processInfo.operatingSystemVersion.majorVersion < recommended }
+    static var text: String {
+        String(localized: "이 맥은 지금 macOS \(versionText) 버전이에요.") + " "
+            + (tooOld ? String(localized: "macOS 26.2에서는 게임 창이 뜨지 않고 메모리만 늘어난다는 보고가 있어요. 26.6과 27에서는 게임이 켜졌어요. 게임이 안 켜지면 macOS를 업데이트해 주세요.")
+                : String(localized: "macOS 27로 업데이트하는 걸 권장해요. 게임은 macOS 27에서 가장 많이 확인됐어요."))
     }
-    private func disconnect() {
-        if fd >= 0 { Darwin.close(fd) }
-        fd = -1
+    /// 메모리가 16GB보다 적은 맥 (게임 권장 16GB). 막지는 않고 한 번 알려요 (사용자 요청 12/13)
+    static let ramRecommendedGB: UInt64 = 16
+    static var lowRAM: Bool { ProcessInfo.processInfo.physicalMemory < ramRecommendedGB << 30 }
+    static var ramText: String {
+        String(localized: "이 맥은 메모리가 \(Fmt.memory(Int64(ProcessInfo.processInfo.physicalMemory)))예요. 게임은 16GB 이상을 권장해서 빠듯할 수 있어요. 게임할 때는 다른 앱을 닫아 주세요.")
     }
-    private func send(op: UInt32, _ body: [String: Any]) -> Bool {
-        guard fd >= 0, let json = try? JSONSerialization.data(withJSONObject: body) else { return false }
-        var frame = Data()
-        withUnsafeBytes(of: op.littleEndian) { frame.append(contentsOf: $0) }
-        withUnsafeBytes(of: UInt32(json.count).littleEndian) { frame.append(contentsOf: $0) }
-        frame.append(json)
-        return frame.withUnsafeBytes { buf -> Bool in
-            var off = 0
-            while off < buf.count {
-                let n = Darwin.write(fd, buf.baseAddress! + off, buf.count - off)
-                if n <= 0 { return false }
-                off += n
-            }
-            return true
-        }
-    }
-    /// Reads one reply frame (Discord answers the handshake with READY and each command with its result)
-    private func readFrame() -> Bool {
-        var header = [UInt8](repeating: 0, count: 8)
-        guard Darwin.read(fd, &header, 8) == 8 else { return false }
-        let len = Int(UInt32(header[4]) | UInt32(header[5]) << 8 | UInt32(header[6]) << 16 | UInt32(header[7]) << 24)
-        let total = min(len, 65536)
-        var body = [UInt8](repeating: 0, count: total)
-        var got = 0
-        while got < total {
-            let n = body.withUnsafeMutableBytes { Darwin.read(fd, $0.baseAddress! + got, total - got) }
-            if n <= 0 { return false }
-            got += n
-        }
-        // op 2 = CLOSE (bad app ID and the like); an "ERROR" event means the command was refused
-        if header[0] == 2 { return false }
-        let reply = (try? JSONSerialization.jsonObject(with: Data(body))) as? [String: Any]
-        return reply?["evt"] as? String != "ERROR"
+    @MainActor static func openSoftwareUpdate() {
+        if let u = URL(string: "x-apple.systempreferences:com.apple.Software-Update-Settings.extension") { NSWorkspace.shared.open(u) }
     }
 }
 
-// MARK: - 한 번에 점검
+/// 게임 로그인은 기본 브라우저에 뜨는 웹사이트에서 하고, 그 결과를 게임으로 돌려줘요. 기본 브라우저가 사파리면 로그인 뒤
+/// "인증 실패"가 떴고 크롬으로 바꾸니 됐어요 (이슈 #7, 2026-12-13). 사파리에서 왜 막히는지는 아직 몰라요.
+enum BrowserNotice {
+    static var defaultBrowserID: String? {
+        guard let u = URL(string: "https://example.com"),
+              let app = NSWorkspace.shared.urlForApplication(toOpen: u) else { return nil }
+        return Bundle(url: app)?.bundleIdentifier
+    }
+    static var isSafari: Bool { defaultBrowserID?.hasPrefix("com.apple.Safari") ?? false }
+    static var text: String { String(localized: "게임 로그인은 기본 브라우저에서 열려요. 기본 브라우저가 사파리면 로그인한 뒤 ‘인증 실패’가 뜬다는 보고가 있어요. 크롬 같은 다른 브라우저를 기본으로 바꾸면 돼요.") }
+    @MainActor static func openSettings() {
+        if let u = URL(string: "x-apple.systempreferences:com.apple.Desktop-Settings.extension") { NSWorkspace.shared.open(u) }
+    }
+}
 
 /// One line of `silverctl diagnose`: "check=<id>|<ok|warn|fail>|<value>"
 struct DiagItem: Identifiable {
@@ -916,6 +849,8 @@ struct DiagItem: Identifiable {
         case "runtime": String(localized: "Wine 런타임")
         case "prefix": String(localized: "Windows 환경")
         case "rosetta": "Rosetta 2"
+        case "macos": "macOS"
+        case "memory": String(localized: "메모리")
         case "graphics": String(localized: "그래픽 엔진")
         case "game": String(localized: "게임 파일")
         case "launcher": String(localized: "공식 실행기")
@@ -935,6 +870,8 @@ struct DiagItem: Identifiable {
             return state == "warn" ? String(localized: "새 실버 와인이 있어요. 바꾸기를 누르면 받아서 바꿔요.") : String(localized: "설치되어 있지 않아요.")
         case "prefix": return ok ? String(localized: "준비되어 있어요") : String(localized: "아직 만들어지지 않았어요.")
         case "rosetta": return ok ? String(localized: "설치되어 있어요") : String(localized: "설치되어 있지 않아요. 터미널에서 softwareupdate --install-rosetta 를 실행해 주세요.")
+        case "macos": return ok ? value : MacNotice.text
+        case "memory": return ok ? Fmt.memory((Int64(value) ?? 0) * 1_048_576) : MacNotice.ramText
         case "graphics": return ok ? value : String(localized: "D3DMetal이 없어서 DXMT(DX11)로만 켜요. 설정 > 그래픽에서 가져올 수 있어요.")
         case "game":
             if !ok { return String(localized: "게임 파일을 찾지 못했어요.") }
@@ -1008,6 +945,7 @@ struct DiagnosisSection: View {
         case ("runtime", "fail"), ("prefix", "fail"): Button("Wine 준비하기") { recheck = true; r.run(["setup"]) }.disabled(r.busy)
         case ("leftovers", "warn"): Button("런처 고치기") { recheck = true; r.repair() }.disabled(r.busy || r.gameRunning)
         case ("download", "warn"): Button("이어 받기") { recheck = true; r.resumeDownload() }.disabled(r.busy || r.gameRunning)
+        case ("macos", "warn"): Button("소프트웨어 업데이트 열기") { MacNotice.openSoftwareUpdate() }
         default: EmptyView()
         }
     }
