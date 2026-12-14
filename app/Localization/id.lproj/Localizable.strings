@@ -578,9 +578,7 @@
 "Wine 종류" = "Jenis Wine";
 "뒤로" = "Kembali";
 "완료" = "Selesai";
-"처음 설정" = "Pengaturan awal";
-"나중에 설정에서 바꿀 수 있어요." = "Bisa diubah nanti di Pengaturan.";
-"추천값 그대로 시작" = "Mulai dengan pengaturan yang disarankan";
-"Wine, 그래픽, 실행기 설정을 직접 고르기" = "Pilih sendiri Wine, grafis, dan launcher";
-"저사양은 램이 적은 맥용 가벼운 판이에요." = "Versi ringan untuk Mac dengan RAM kecil.";
-"켜면 계정 정지 위험이 있어요." = "Menyalakannya berisiko akun diblokir.";
+"권장값 그대로" = "Nilai yang disarankan";
+"직접 고르기" = "Pilih sendiri";
+"계속" = "Lanjut";
+"켜면 계정이 정지될 수 있어요" = "Jika dinyalakan, akun bisa diblokir";

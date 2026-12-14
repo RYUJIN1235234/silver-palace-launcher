@@ -578,9 +578,7 @@
 "Wine 종류" = "Wine type";
 "뒤로" = "Back";
 "완료" = "Done";
-"처음 설정" = "First setup";
-"나중에 설정에서 바꿀 수 있어요." = "You can change this later in Settings.";
-"추천값 그대로 시작" = "Start with the recommended settings";
-"Wine, 그래픽, 실행기 설정을 직접 고르기" = "Pick Wine, graphics and launcher settings yourself";
-"저사양은 램이 적은 맥용 가벼운 판이에요." = "Low-spec is a lighter build for Macs with less RAM.";
-"켜면 계정 정지 위험이 있어요." = "Turning this on risks an account ban.";
+"권장값 그대로" = "Recommended defaults";
+"직접 고르기" = "Choose yourself";
+"계속" = "Continue";
+"켜면 계정이 정지될 수 있어요" = "Turning this on can get your account banned";

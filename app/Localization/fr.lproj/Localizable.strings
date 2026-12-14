@@ -578,9 +578,7 @@
 "Wine 종류" = "Type de Wine";
 "뒤로" = "Retour";
 "완료" = "Terminé";
-"처음 설정" = "Première configuration";
-"나중에 설정에서 바꿀 수 있어요." = "Modifiable plus tard dans les Réglages.";
-"추천값 그대로 시작" = "Démarrer avec les réglages recommandés";
-"Wine, 그래픽, 실행기 설정을 직접 고르기" = "Choisir soi-même Wine, les graphismes et le lanceur";
-"저사양은 램이 적은 맥용 가벼운 판이에요." = "La version légère est faite pour les Mac avec peu de RAM.";
-"켜면 계정 정지 위험이 있어요." = "L’activer expose à un bannissement du compte.";
+"권장값 그대로" = "Réglages recommandés";
+"직접 고르기" = "Choisir soi-même";
+"계속" = "Continuer";
+"켜면 계정이 정지될 수 있어요" = "L’activer peut faire bannir votre compte";

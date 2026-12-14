@@ -578,9 +578,7 @@
 "Wine 종류" = "Wine-Art";
 "뒤로" = "Zurück";
 "완료" = "Fertig";
-"처음 설정" = "Ersteinrichtung";
-"나중에 설정에서 바꿀 수 있어요." = "Lässt sich später in den Einstellungen ändern.";
-"추천값 그대로 시작" = "Mit den empfohlenen Einstellungen starten";
-"Wine, 그래픽, 실행기 설정을 직접 고르기" = "Wine, Grafik und Launcher selbst einstellen";
-"저사양은 램이 적은 맥용 가벼운 판이에요." = "Low-Spec ist eine leichtere Version für Macs mit wenig RAM.";
-"켜면 계정 정지 위험이 있어요." = "Einschalten birgt das Risiko einer Kontosperre.";
+"권장값 그대로" = "Empfohlene Werte";
+"직접 고르기" = "Selbst wählen";
+"계속" = "Weiter";
+"켜면 계정이 정지될 수 있어요" = "Eingeschaltet kann dein Konto gesperrt werden";
