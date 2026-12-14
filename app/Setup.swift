@@ -22,7 +22,6 @@ struct SetupModePicker: View {
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .background(.black.opacity(0.3), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.08)))
-            .shadow(color: .black.opacity(0.5), radius: 24, y: 8)
         }
         .environment(\.colorScheme, .dark)
         // 새로 설치하는 사람은 tpshell을 끈 채로 시작해요 (사용자 결정 2026-12-14: 꺼도 게임이 켜졌고, 켜면 계정 정지 위험 안내가 붙어요).
@@ -38,19 +37,26 @@ struct SetupModePicker: View {
             Text("시작하기").font(.system(size: 15, weight: .bold)).padding(.bottom, 8)
             choice("빠른 설정", "권장값 그대로", on: !pickCustom) { pickCustom = false }
             choice("커스텀 설정", "직접 고르기", on: pickCustom) { pickCustom = true }
-            HStack { Spacer(); BigButton(title: String(localized: "계속"), enabled: true, width: 180, height: 46, fontSize: 18) {
-                if pickCustom { custom = true } else { done() }
-            } }
+            HStack { Spacer(); flatButton("계속") { if pickCustom { custom = true } else { done() } } }
             .padding(.top, 14)
         }
         .padding(20)
     }
 
-    /// 메인 화면 준비 상태 줄처럼: 점 하나, 굵은 이름, 옅은 설명
+    /// 그림자나 그라데이션 없는 보라 단추 (게임시작 단추 색)
+    func flatButton(_ t: LocalizedStringKey, run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            Text(t).font(.system(size: 18, weight: .bold)).foregroundStyle(.white)
+                .frame(width: 180, height: 46)
+                .background(Color(red: 0.51, green: 0.48, blue: 0.88), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain).focusable(false).keyboardShortcut(.defaultAction)
+    }
+
+    /// 메인 화면 준비 상태 줄처럼: 굵은 이름, 옅은 설명, 고른 줄은 옅은 판
     func choice(_ title: LocalizedStringKey, _ detail: LocalizedStringKey, on: Bool, pick: @escaping () -> Void) -> some View {
         Button(action: pick) {
             HStack(spacing: 10) {
-                Circle().fill(on ? Ink.ready : .white.opacity(0.25)).frame(width: 8, height: 8)
                 Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white.opacity(on ? 1 : 0.7))
                 Spacer(minLength: 12)
                 Text(detail).font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.6))
@@ -106,7 +112,7 @@ struct SetupModePicker: View {
                 }
                 .buttonStyle(.plain).focusable(false).foregroundStyle(.white.opacity(0.85))
                 Spacer()
-                BigButton(title: String(localized: "완료"), enabled: true, width: 180, height: 46, fontSize: 18) { done() }
+                flatButton("완료") { done() }
             }
             .padding(.horizontal, 20).padding(.bottom, 16)
         }
