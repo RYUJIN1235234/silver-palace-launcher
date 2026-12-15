@@ -41,7 +41,7 @@
 "게임 업데이트 확인" = "Periksa pembaruan game";
 "공식 실행기를 창 없이 띄워 패치가 있으면 받아요. 받을 게 없으면 5분 뒤에 저절로 꺼져요" = "Menjalankan launcher resmi tanpa jendela dan mengunduh patch jika ada. Jika tidak ada yang perlu diunduh, launcher tertutup sendiri setelah 5 menit";
 "종료" = "Keluar";
-"게임 폴더" = "Folder game";
+"게임 폴더 열기" = "Buka folder game";
 "기록" = "Log";
 "설정" = "Pengaturan";
 "설정 (⌘,)" = "Pengaturan (⌘,)";
