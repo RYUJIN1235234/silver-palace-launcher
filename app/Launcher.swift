@@ -417,6 +417,29 @@ final class Runner: ObservableObject {
             logLine(text)
             showNotice(text, actions: actions)
         }
+        // 게임이 그래픽 멈춤(UE의 GPUCrash/Hang)으로 꺼졌으면 한 번 알려요 (gpu_crash="<때> <그때 MetalFX 0/1>"). 그때 MetalFX가
+        // 켜져 있었고 지금도 켜져 있으면 끄는 버튼을 같이 보여요. MetalFX를 끌지는 사용자가 골라요.
+        let gc = (s["gpu_crash"] ?? "").split(separator: " ")
+        if gc.count == 2, let t = Double(gc[0]), t > UserDefaults.standard.double(forKey: "gpuCrashSeen") {
+            UserDefaults.standard.set(t, forKey: "gpuCrashSeen")
+            cancelPlayRetry()
+            var actions: [(title: String, run: () -> Void)] = [(title: String(localized: "문제 보고…"), run: { self.makeReport() })]
+            let text: String
+            if gc[1] == "1" && settings["metalfx"] != "0" {
+                text = String(localized: "게임이 그래픽 멈춤(GPU 응답 없음)으로 꺼졌어요. MetalFX(DLSS)를 켠 채 높은 그래픽 설정으로 하다가 대화 장면으로 넘어갈 때 이렇게 꺼졌다는 보고가 있어요. MetalFX를 끄고 게임 안 안티에일리어싱을 TSR이나 FSR로 바꾸고, 볼류메트릭 안개와 조명 품질을 중간으로 낮추면 나아질 수 있어요.")
+                actions.insert((title: String(localized: "MetalFX 끄기"), run: {
+                    self.settings["metalfx"] = "0"
+                    self.run(["set", "metalfx", "0"], quiet: true) { _, ok in
+                        if !ok { self.refresh(); return }
+                        self.showNotice(String(localized: "MetalFX를 껐어요. 다음에 게임을 켜면 게임 설정에서 안티에일리어싱을 TSR이나 FSR로 골라 주세요."))
+                    }
+                }), at: 0)
+            } else {
+                text = String(localized: "게임이 그래픽 멈춤(GPU 응답 없음)으로 꺼졌어요. 게임 안 그래픽 설정(해상도, 볼류메트릭 안개와 조명 품질)을 낮추면 나아질 수 있어요. 문제 보고를 보내 주면 원인을 찾는 데 도움이 돼요.")
+            }
+            logLine(text)
+            showNotice(text, actions: actions)
+        }
         if !autoPlayChecked {
             autoPlayChecked = true
             if UserDefaults.standard.bool(forKey: "autoPlay") && canPlay { play() }
