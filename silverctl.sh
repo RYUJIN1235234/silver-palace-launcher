@@ -1566,7 +1566,7 @@ log_candidates() {
   local keep name NL=$'\n'
   [ -d "$LOG_DIR" ] || return 0
   name="$(newest "$LOG_DIR"/launcher-*.log)"   # 가장 새 실행기 로그는 조각과 조각 순서 표시(.tail-cur)까지 같이 남겨요
-  keep="$NL$PLAY_TIMES$NL$(newest "$LOG_DIR"/play-*.log)$NL$(wine_log_files "$name")$NL$(log_diag_keep)$NL$(if [ -f "$HUNG_FLAG" ]; then cut -d' ' -f2- "$HUNG_FLAG"; fi)$NL$(if [ -f "$MEMQUIT_FLAG" ]; then cut -d' ' -f3- "$MEMQUIT_FLAG"; fi)$NL"
+  keep="$NL$PLAY_TIMES$NL$(newest "$LOG_DIR"/play-*.log)$NL$(wine_log_files "$name")$NL$(log_diag_keep)$NL$(if [ -f "$HUNG_FLAG" ]; then cut -d' ' -f2- "$HUNG_FLAG"; fi)$NL$(if [ -f "$MEMQUIT_FLAG" ]; then cut -d' ' -f3- "$MEMQUIT_FLAG"; fi)$NL$(if [ -f "$GPUCRASH_FLAG" ]; then cut -d' ' -f3- "$GPUCRASH_FLAG"; fi)$NL"
   ls -1tr "$LOG_DIR" 2>/dev/null | while IFS= read -r name; do
     [ -f "$LOG_DIR/$name" ] || continue
     case "$keep" in *"$NL$LOG_DIR/$name$NL"*) continue ;; esac
@@ -1902,7 +1902,7 @@ play_close_stale() { # 감시꾼 없이 열려 있는 판: 게임이 돌면 감�
   [ -f "$PLAY_OPEN" ] || return 0
   watch_alive && return 0
   if game_up; then watch_start; else
-    gpu_crash_scan "$(awk '{print $1; exit}' "$PLAY_OPEN" 2>/dev/null)" "$(metalfx_active && echo 1 || echo 0)" || true
+    ( gpu_crash_scan "$(awk '{print $1; exit}' "$PLAY_OPEN" 2>/dev/null)" "$(metalfx_active && echo 1 || echo 0)" ) >/dev/null 2>&1 &
     play_session_close; rm -f "$HUNG_FLAG"; game_mode_force_end
   fi
   return 0
@@ -1948,17 +1948,15 @@ hang_mark() { # <pid> <cpu> <게임 로그>
 # CrashType이 GPUCrash(GPU 오류)나 Hang(멈춤, UE의 5초 GPU 시간 초과도 여기로 와요)이면 판이 끝날 때 짧은 보고서를 남기고
 # 앱이 한 번 알려요. MetalFX(DLSS)를 켠 채 4K 아주 높음 설정에서 대화 장면으로 넘어갈 때 GPU 시간 초과로 꺼졌다는 보고가
 # 있어서 (레딧, M5 Max), 그때 MetalFX가 켜져 있었는지도 적어요. 끄는 건 사용자가 고르게 해요.
-ue_crash_dirs() {
-  local d
-  for d in "$(game_dir)"/SilverPalace/Saved/Crashes/* "$DRIVE_C"/users/*/AppData/Local/SilverPalace/Saved/Crashes/*; do
-    [ -f "$d/CrashContext.runtime-xml" ] && echo "$d"
-  done
-  return 0
+ue_crash_globs() { # UE 크래시 폴더들 (정리의 crashes 항목도 써요)
+  ls -d "$(game_dir)"/SilverPalace/Saved/Crashes/* "$DRIVE_C"/users/*/AppData/Local/SilverPalace/Saved/Crashes/* 2>/dev/null || true
 }
 metalfx_active() { [ "$(setting metalfx)" = 1 ] && [ "$(engine_current)" = d3dmetal ]; }
-# CrashContext.runtime-xml의 칸 하나 (UTF-16으로 쓰였어도 읽히게 NUL을 지워요)
-ue_crash_field() { # <xml> <칸 이름>
-  LC_ALL=C tr -d '\000\r' < "$1" 2>/dev/null | LC_ALL=C sed -n "s:.*<$2>\([^<]*\)</$2>.*:\1:p" | head -n 1 | LC_ALL=C cut -c1-300 || true
+# UE 파일을 글자로 읽어요 (UTF-16으로 쓰였어도 읽히게 NUL을 지워요)
+ue_text() { LC_ALL=C tr -d '\000\r' < "$1" 2>/dev/null || true; }
+# CrashContext.runtime-xml 글(ue_text로 한 번 읽은 것)의 칸 하나
+ue_field() { # <글> <칸 이름>
+  printf '%s\n' "$1" | LC_ALL=C sed -n "s:.*<$2>\([^<]*\)</$2>.*:\1:p" | head -n 1 | LC_ALL=C cut -c1-300 || true
 }
 # GPU 쪽 멈춤인가요: GPUCrash, 또는 오류 문구나 크래시 로그가 GPU를 말하는 Hang. 게임이 계속 돈 짧은 멈춤 기록
 # (IsStall=true)이나 GPU와 상관없는 게임 스레드 멈춤은 빼요.
@@ -1966,20 +1964,21 @@ ue_crash_field() { # <xml> <칸 이름>
 GPU_HANG_RE='gpu|d3d12|dxgi|device ?removed|device ?lost|breadcrumb|metal'
 GPU_HANG_LOG_RE='gpu ?(crash|timeout|hang|fault)|device ?(removed|hung|lost|reset)|dxgi_error|breadcrumb|not completed after|submissionsignored|commandbuffercallbackerror'
 ue_gpu_crash() { # <크래시 폴더>
-  local x="$1/CrashContext.runtime-xml" l
-  [ "$(ue_crash_field "$x" IsStall)" = true ] && return 1
-  case "$(ue_crash_field "$x" CrashType)" in
+  local x l
+  x="$(ue_text "$1/CrashContext.runtime-xml")"
+  [ "$(ue_field "$x" IsStall)" = true ] && return 1
+  case "$(ue_field "$x" CrashType)" in
     GPUCrash) return 0 ;;
     Hang)
-      ue_crash_field "$x" ErrorMessage | grep -iE "$GPU_HANG_RE" >/dev/null && return 0
+      ue_field "$x" ErrorMessage | grep -iE "$GPU_HANG_RE" >/dev/null && return 0
       for l in "$1"/*.log; do
-        [ -f "$l" ] && LC_ALL=C tr -d '\000\r' < "$l" | grep -iE "$GPU_HANG_LOG_RE" >/dev/null && return 0
+        [ -f "$l" ] && ue_text "$l" | grep -iE "$GPU_HANG_LOG_RE" >/dev/null && return 0
       done ;;
   esac
   return 1
 }
 gpu_crash_scan() { # <판 시작 시각> <그 판의 MetalFX 0/1> [wait]
-  local d x t best="" bt=0 f l i ty
+  local d t best="" bt=0 f l i x k v
   [[ "${1:-}" =~ ^[0-9]+$ ]] || return 0
   # 게임이 꺼진 뒤 UE의 크래시 보고 도구가 폴더를 마저 쓸 시간을 줘요 (도구가 떠 있으면 30초까지)
   if [ "${3:-}" = wait ]; then
@@ -1987,36 +1986,33 @@ gpu_crash_scan() { # <판 시작 시각> <그 판의 MetalFX 0/1> [wait]
     for i in $(seq 10); do pgrep -f 'CrashReportClient' >/dev/null 2>&1 || break; sleep 3; done
   fi
   while IFS= read -r d; do
-    [ -n "$d" ] || continue
-    x="$d/CrashContext.runtime-xml"
-    t="$(stat -f%m "$x" 2>/dev/null || echo 0)"; [ "$t" -ge "$1" ] || continue
-    ue_gpu_crash "$d" || continue
-    if [ "$t" -gt "$bt" ]; then bt=$t; best="$d"; fi
-  done < <(ue_crash_dirs)
+    t="$(stat -f%m "$d/CrashContext.runtime-xml" 2>/dev/null || echo 0)"
+    [ "$t" -ge "$1" ] && [ "$t" -gt "$bt" ] && ue_gpu_crash "$d" && { bt=$t; best="$d"; }
+  done < <(ue_crash_globs)
   [ -n "$best" ] || return 0
   mkdir -p "$LOG_DIR" "$PLAY_DIR"
-  f="$LOG_DIR/gpu-crash-$(date +%Y%m%d-%H%M%S).txt"; x="$best/CrashContext.runtime-xml"
+  f="$LOG_DIR/gpu-crash-$(date +%Y%m%d-%H%M%S).txt"; x="$(ue_text "$best/CrashContext.runtime-xml")"
   {
     echo "Silver Palace GPU hang report, $(date '+%Y-%m-%d %H:%M:%S %z')"
     echo "Unreal crash folder: $(basename "$best"), written $(date -r "$bt" '+%Y-%m-%d %H:%M:%S' 2>/dev/null || echo '?')"
-    echo "CrashType: $(ue_crash_field "$x" CrashType)"
-    echo "ErrorMessage: $(ue_crash_field "$x" ErrorMessage)"
+    echo "CrashType: $(ue_field "$x" CrashType)"
+    echo "ErrorMessage: $(ue_field "$x" ErrorMessage)"
     echo "MetalFX on for this game: $([ "${2:-0}" = 1 ] && echo yes || echo no)"
     echo "Settings now: engine=$(engine_current) metalfx=$(setting metalfx) dx=$(setting dx) D3DMetal=$(cat "$ENGINE_DIR/d3dmetal/VERSION" 2>/dev/null || echo none) runtime=$(runtime_active)"
     echo
     echo "--- Crash context fields"
-    for t in CrashGUID IsStall SecondsSinceStart EngineVersion BuildVersion GameName UserActivityHint GameStateName \
+    for k in CrashGUID IsStall SecondsSinceStart EngineVersion BuildVersion GameName UserActivityHint GameStateName \
              Misc.PrimaryGPUBrand Misc.CPUBrand MemoryStats.TotalPhysical MemoryStats.UsedPhysical; do
-      ty="$(ue_crash_field "$x" "$t")"; [ -n "$ty" ] && echo "$t: $ty"
+      v="$(ue_field "$x" "$k")"; [ -n "$v" ] && echo "$k: $v"
     done
     for l in "$best"/*.log; do
       [ -f "$l" ] || continue
       echo; echo "--- $(basename "$l"), lines about the GPU, then the last lines"
-      LC_ALL=C tr -d '\000\r' < "$l" | grep -iE 'gpu|d3d12|dxgi|metal|timeout|hang|removed|breadcrumb' | tail -n 40 | LC_ALL=C cut -c1-400 || true
-      echo "..."; LC_ALL=C tr -d '\000\r' < "$l" | tail -n 40 | LC_ALL=C cut -c1-400 || true
+      ue_text "$l" | grep -iE "$GPU_HANG_RE|$GPU_HANG_LOG_RE|timeout|hang" | tail -n 40 | LC_ALL=C cut -c1-400 || true
+      echo "..."; tail -c 65536 "$l" | LC_ALL=C tr -d '\000\r' | tail -n 40 | LC_ALL=C cut -c1-400 || true
     done
   } 2>/dev/null | redact > "$f"
-  echo "$(date +%s) $([ "${2:-0}" = 1 ] && echo 1 || echo 0) $f" > "$GPUCRASH_FLAG"
+  echo "$(date +%s) ${2:-0} $f" > "$GPUCRASH_FLAG"
 }
 # ---------- 메모리 지킴이 (이슈 #5) ----------
 # 게임 창이 뜨기 전에 메모리가 끝없이 늘면 macOS가 앱을 멈추고 강제로 끄기 전에 게임을 꺼요. 감시꾼(play-watch)이 게임 창을
@@ -2304,10 +2300,10 @@ cmd_play_watch() {
   done
   echo "$start $(date +%s)" > "$PLAY_OPEN"; play_session_close
   rm -f "$HUNG_FLAG" "$GAMEWIN_FLAG"
-  gpu_crash_scan "$start" "$mfx" wait || true
   if [ $bg = 1 ]; then launcher_bg 0; fi
   game_mode_force_end
   rm -f "$WATCH_PID"
+  gpu_crash_scan "$start" "$mfx" wait || true
 }
 # 숨긴 공식 실행기는 게임이 켜진 뒤에도 Qt 스레드 하나가 쉬지 않고 시간을 물어봐서 코어 하나의 절반 넘게 계속 써요
 # (게임하는 동안 전체 CPU의 4분의 1쯤). 게임하는 동안은 macOS 백그라운드 우선순위(taskpolicy -b)로 내려 두고,
@@ -2524,8 +2520,7 @@ clean_paths() { # <항목> → 지울 경로 (한 줄에 하나)
       ls -d "$RUNTIMES_DIR" "$ENGINE_DIR/ace" "$APP_HOME"/.runtime-new.* "$APP_HOME/.runtime-old" 2>/dev/null || true ;;
     temp) ls -d "$DRIVE_C"/users/*/AppData/Local/Temp/* "$DRIVE_C"/users/*/Temp/* "$DRIVE_C"/windows/temp/* \
             "$INSTALLER_DIR" 2>/dev/null ;;
-    crashes) ls -d "$DRIVE_C"/users/*/AppData/Local/SilverPalace/Saved/Crashes/* "$(game_dir)"/SilverPalace/Saved/Crashes/* \
-               "$DRIVE_C"/users/*/AppData/Local/CrashDumps/* 2>/dev/null ;;
+    crashes) ue_crash_globs; ls -d "$DRIVE_C"/users/*/AppData/Local/CrashDumps/* 2>/dev/null ;;
     update) [ -d "$UPDATE_DIR" ] && echo "$UPDATE_DIR" ;;
   esac
   return 0
