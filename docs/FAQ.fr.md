@@ -38,7 +38,7 @@ Vérifiez dans Réglages > Wine que le runtime est sp11 ou plus récent, puis re
 
 ### 9. J'utilise une DualSense mais je vois des boutons Xbox (Y A X)
 
-Choisissez PlayStation dans Réglages > Avancé > Manette > Icônes des boutons. Le changement s'applique quand le jeu est fermé.
+Choisissez PlayStation dans Réglages > Jeu > Manette > Icônes des boutons. Le changement s'applique quand le jeu est fermé.
 
 ### 10. Dans le chat, le coréen n'apparaît qu'après avoir appuyé sur Espace
 

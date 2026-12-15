@@ -38,7 +38,7 @@ Comprueba en Configuración > Wine que el runtime sea sp11 o posterior y vuelve 
 
 ### 9. Uso un DualSense pero veo botones de Xbox (Y A X)
 
-Elige PlayStation en Configuración > Avanzado > Mando > Iconos de botones. Se aplica con el juego cerrado.
+Elige PlayStation en Configuración > Juego > Mando > Iconos de botones. Se aplica con el juego cerrado.
 
 ### 10. En el chat, el coreano solo aparece después de pulsar Espacio
 

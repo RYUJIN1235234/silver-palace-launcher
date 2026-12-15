@@ -38,7 +38,7 @@ Prüfe unter Einstellungen > Wine, ob die Laufzeit sp11 oder neuer ist, und verb
 
 ### 9. Ich nutze einen DualSense, sehe aber Xbox-Tasten (Y A X)
 
-Wähle PlayStation unter Einstellungen > Erweitert > Controller > Tastensymbole. Das gilt, wenn das Spiel geschlossen ist.
+Wähle PlayStation unter Einstellungen > Spiel > Controller > Tastensymbole. Das gilt, wenn das Spiel geschlossen ist.
 
 ### 10. Im Chat erscheint Koreanisch erst nach der Leertaste
 

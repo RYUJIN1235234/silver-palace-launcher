@@ -38,7 +38,7 @@ Periksa di Pengaturan > Wine bahwa runtime-nya sp11 atau lebih baru, lalu sambun
 
 ### 9. Pakai DualSense tapi yang muncul tombol Xbox (Y A X)
 
-Pilih PlayStation di Pengaturan > Lanjutan > Kontroler > Ikon tombol. Berlaku saat game ditutup.
+Pilih PlayStation di Pengaturan > Game > Kontroler > Ikon tombol. Berlaku saat game ditutup.
 
 ### 10. Di chat, huruf Korea baru muncul setelah menekan Spasi
 

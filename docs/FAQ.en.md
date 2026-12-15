@@ -38,7 +38,7 @@ Check in Settings > Wine that the runtime is sp11 or newer, then reconnect the c
 
 ### 9. I use a DualSense but see Xbox buttons (Y A X)
 
-Choose PlayStation in Settings > Advanced > Controller > Button icons. It applies while the game is closed.
+Choose PlayStation in Settings > Game > Controller > Button icons. It applies while the game is closed.
 
 ### 10. In chat, Korean letters only show after pressing Space
 

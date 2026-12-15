@@ -38,7 +38,7 @@ Confira em Ajustes > Wine se o runtime é sp11 ou mais novo e reconecte o contro
 
 ### 9. Uso um DualSense, mas aparecem botões do Xbox (Y A X)
 
-Escolha PlayStation em Ajustes > Avançado > Controle > Ícones dos botões. Vale com o jogo fechado.
+Escolha PlayStation em Ajustes > Jogo > Controle > Ícones dos botões. Vale com o jogo fechado.
 
 ### 10. No chat, o coreano só aparece depois de apertar Espaço
 

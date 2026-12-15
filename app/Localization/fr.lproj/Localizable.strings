@@ -563,7 +563,7 @@
 "컨트롤러를 못 알아보거나 버튼 안내가 패드와 키보드로 계속 바뀌어요" = "La manette n'est pas détectée, ou les indications de boutons alternent entre manette et clavier";
 "설정 > Wine에서 런타임이 sp11 이상인지 확인하고 컨트롤러를 다시 연결해 주세요. 그래도 그러면 문제 보고를 보내 주세요." = "Vérifiez dans Réglages > Wine que le runtime est sp11 ou plus récent, puis reconnectez la manette. Si cela continue, envoyez un rapport.";
 "듀얼센스인데 Xbox 버튼(Y A X)이 보여요" = "J'utilise une DualSense mais je vois des boutons Xbox (Y A X)";
-"설정 > 고급 > 컨트롤러 > 버튼 그림에서 PlayStation을 골라 주세요. 게임이 꺼져 있을 때 바뀌어요." = "Choisissez PlayStation dans Réglages > Avancé > Manette > Icônes des boutons. Le changement s'applique quand le jeu est fermé.";
+"설정 > 게임 > 컨트롤러 > 버튼 그림에서 PlayStation을 골라 주세요. 게임이 꺼져 있을 때 바뀌어요." = "Choisissez PlayStation dans Réglages > Jeu > Manette > Icônes des boutons. Le changement s'applique quand le jeu est fermé.";
 "채팅에서 한글이 스페이스를 눌러야 보여요" = "Dans le chat, le coréen n'apparaît qu'après avoir appuyé sur Espace";
 "아직 고치는 중이에요. 엔터를 누르기 전에 스페이스를 한 번 누르면 마지막 글자까지 들어가요." = "Correction en cours. Appuyez une fois sur Espace avant Entrée pour que la dernière lettre soit aussi envoyée.";
 "메모리가 16GB보다 적은데 끊기거나 꺼져요" = "Moins de 16 Go de mémoire, et le jeu saccade ou se ferme";
@@ -573,12 +573,10 @@
 "커뮤니티" = "Communauté";
 "런처와 게임 이야기, 문제 해결을 디스코드에서 같이 해요." = "Parlez du lanceur et du jeu, et réglez les problèmes ensemble sur Discord.";
 "여기 없는 문제는 디스코드에서도 물어볼 수 있어요." = "Pour un problème absent de cette liste, vous pouvez aussi demander sur Discord.";
-"빠른 설정" = "Configuration rapide";
 "커스텀 설정" = "Configuration personnalisée";
 "Wine 종류" = "Type de Wine";
 "뒤로" = "Retour";
 "완료" = "Terminé";
-"권장값 그대로" = "Réglages recommandés";
 "직접 고르기" = "Choisir soi-même";
 "계속" = "Continuer";
 "켜면 계정이 정지될 수 있어요" = "L’activer peut faire bannir votre compte";
@@ -597,3 +595,14 @@
 "4K 아주 높음 같은 무거운 설정에서 GPU 시간 초과로 보고됐어요. 설정 > 그래픽에서 MetalFX를 끄고, 게임 안 안티에일리어싱을 TSR이나 FSR로 바꾸고, 볼류메트릭 안개와 조명 품질을 중간으로 낮춰 주세요." = "Cela a été signalé comme un délai GPU dépassé avec des réglages lourds comme 4K Très élevé. Désactivez MetalFX dans Réglages > Graphismes, choisissez TSR ou FSR comme anticrénelage dans le jeu et baissez la qualité du brouillard et de l'éclairage volumétriques sur Moyen.";
 "게임 화면이 하얗게 뜬 것처럼 뿌옇게 보여요" = "L'image du jeu est délavée, trop claire et grise";
 "게임의 HDR 출력이 켜져 있으면 생길 수 있어요. 0.3.31부터는 게임시작 때 런처가 HDR을 저절로 꺼요. 게임을 껐다가 런처에서 다시 켜 주세요. 그래도 뿌옇다면 설정 > 그래픽에서 엔진을 D3DMetal로 바꿔 보세요." = "Cela peut arriver quand la sortie HDR du jeu est activée. Depuis la 0.3.31, le lanceur désactive le HDR à chaque lancement du jeu. Quittez le jeu et relancez-le depuis le lanceur. Si l'image reste délavée, choisissez D3DMetal dans Réglages > Graphismes > Moteur.";
+"일반" = "Général";
+"문제 해결용" = "Pour le dépannage";
+"평소에는 바꿀 필요 없어요. 게임이 켜지지 않거나 문제가 있을 때만 쓰세요." = "Vous n'avez normalement pas besoin de les modifier. Utilisez-les seulement si le jeu ne démarre pas ou en cas de problème.";
+"게임 찾기와 검사" = "Trouver et vérifier le jeu";
+"런처가 게임이나 공식 실행기를 못 찾을 때 직접 고르거나 다시 찾아요. 게임 인자는 게임시작 때 덧붙여요." = "Si le lanceur ne trouve pas le jeu ou le lanceur officiel, choisissez-les vous-même ou relancez la recherche. Les arguments du jeu sont ajoutés au lancement.";
+"빠른 설정 (추천)" = "Configuration rapide (recommandée)";
+"권장값으로 바로 시작" = "Démarrer tout de suite avec les réglages recommandés";
+"그래픽·입력 직접 고르기" = "Choisir soi-même graphismes et contrôles";
+"어떤 걸 골라도 나중에 설정에서 바꿀 수 있어요." = "Quel que soit votre choix, vous pourrez le modifier plus tard dans les Réglages.";
+"처음 하는 사람은 위쪽만 보면 돼요. 나머지는 문제가 있을 때만 바꿔요." = "Les nouveaux joueurs n'ont besoin que de la partie du haut. Ne modifiez le reste qu'en cas de problème.";
+"고급 · 문제 해결용 (그대로 둬도 돼요)" = "Avancé · pour le dépannage (vous pouvez laisser tel quel)";

@@ -1968,7 +1968,7 @@ struct LogSheet: View {
     }
 }
 
-// MARK: - 설정 패널 (게임 / Wine / 그래픽 / 런처 / 고급)
+// MARK: - 설정 패널 (일반: 게임 / 그래픽 / 런처, 문제 해결용: Wine / 고급)
 
 struct SettingsPanel: View {
     @ObservedObject var r: Runner
@@ -1996,13 +1996,16 @@ struct SettingsPanel: View {
             }
             .padding(.leading, 18).padding(.trailing, 12).frame(height: 46)
             HStack(alignment: .top, spacing: 0) {
+                // 위는 평소에 쓰는 칸, 아래는 문제가 있을 때만 여는 칸 (칸 번호는 그대로: 오류·알림 단추가 번호로 열어요)
                 VStack(spacing: 4) {
+                    sideHeader("일반")
                     sideItem(0, "게임", "gamecontroller.fill")
-                    sideItem(1, "Wine", "wineglass.fill")
                     sideItem(2, "그래픽", "sparkles")
                     sideItem(3, "런처", "macwindow")
-                    sideItem(4, "고급", "slider.horizontal.3")
                     Spacer(minLength: 0)
+                    sideHeader("문제 해결용")
+                    sideItem(1, "Wine", "wineglass.fill")
+                    sideItem(4, "고급", "slider.horizontal.3")
                 }
                 .frame(width: 150)
                 .padding(.leading, 12).padding(.bottom, 12)
@@ -2028,6 +2031,18 @@ struct SettingsPanel: View {
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .shadow(color: .black.opacity(0.5), radius: 24, y: 8)
         .onAppear { extraArgs = r.settings["extra_args"] ?? "" }
+    }
+
+    /// 왼쪽 목록의 작은 묶음 이름
+    func sideHeader(_ t: LocalizedStringKey) -> some View {
+        Text(t).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.4))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 2)
+    }
+    /// 고급 칸 맨 위의 안내: 평소에는 바꿀 필요 없어요
+    var advancedNote: some View {
+        Text("평소에는 바꿀 필요 없어요. 게임이 켜지지 않거나 문제가 있을 때만 쓰세요.")
+            .font(.caption).foregroundStyle(.secondary)
     }
 
     /// 왼쪽 항목: 고른 것은 밝은 회색 둥근 판
@@ -2056,14 +2071,7 @@ struct SettingsPanel: View {
                     Button("설치 파일로 설치…") { close(); r.install(nil) { askExe = true } }
                     Button("게임 폴더 가져오기…") { r.linkGame() }
                 }
-                HStack {
-                    Menu("실행 파일 직접 고르기") {
-                        Button("게임 실행 파일…") { r.pickExe("game") }
-                        Button("공식 실행기…") { r.pickExe("launcher") }
-                    }.fixedSize()
-                    Button("다시 찾기") { r.run(["find-exes"]) }
-                    Button("게임 폴더 열기") { r.run(["open-game"], quiet: true) }
-                }
+                Button("게임 폴더 열기") { r.run(["open-game"], quiet: true) }
                 if !r.installer.isEmpty {
                     Text(verbatim: String(localized: "받아 둔 실버 팰리스 설치 파일(.exe)") + ": " + short(r.installer))
                         .font(.caption).foregroundStyle(.secondary)
@@ -2073,10 +2081,6 @@ struct SettingsPanel: View {
                     .help("데이터 폴더를 옮길 곳 (외장 SSD 등)")
             }
             .disabled(r.busy || !r.wineReady)
-            Section("게임 폴더 검사") {
-                LabeledContent("결과") { Text(verbatim: verdictLine).foregroundStyle(.secondary).multilineTextAlignment(.trailing) }
-                Button(r.verdict == nil ? "검사하기" : "다시 검사") { r.probe() }.disabled(r.busy || !r.hasGame)
-            }
             Section("실행") {
                 LabeledContent("DirectX") {
                     Picker("DirectX", selection: r.binding("dx")) {
@@ -2086,8 +2090,27 @@ struct SettingsPanel: View {
                 if r.settings["dx"] == "11" && (r.settings["engine"] ?? "d3dmetal") != "dxmt" {
                     Text("DX11은 게임 안 로그인 창이 까맣게 나올 수 있어요.").font(.caption).foregroundStyle(Ink.waiting)
                 }
-                TextField("게임 인자", text: $extraArgs, prompt: Text("예: -windowed"))
-                    .onSubmit { r.run(["set", "extra_args", extraArgs], quiet: true); r.settings["extra_args"] = extraArgs }
+            }
+            Section {
+                Toggle("왼쪽 Command 키를 Ctrl로 쓰기", isOn: r.toggle("left_cmd_ctrl"))
+                Toggle("게임 안 글자 입력 보정 (한글·일본어·중국어)", isOn: r.toggle("game_hangul"))
+            } header: {
+                Text("입력")
+            } footer: {
+                Text("게임에서 한글 같은 조합형 글자가 자모로 풀려 나오면 켜 두세요. 맥 입력기가 글자를 다 만든 뒤에 게임에 넘겨요.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section {
+                LabeledContent("버튼 그림") {
+                    Picker("버튼 그림", selection: r.binding("pad_icons", quiet: true)) {
+                        Text("게임 기본").tag("game"); Text(verbatim: "PlayStation").tag("ps"); Text(verbatim: "Xbox").tag("xbox")
+                    }.pickerStyle(.segmented).labelsHidden().frame(width: 280)
+                }
+            } header: {
+                Text("컨트롤러")
+            } footer: {
+                Text("게임은 듀얼센스도 Xbox 컨트롤러로 알아봐서 Y A X 버튼을 보여 줘요. PlayStation을 고르면 게임에 든 PS5 버튼 그림(✕ ○ □ △)을 쓰게 해요. 게임이 꺼져 있을 때 바뀌어요.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -2105,6 +2128,9 @@ struct SettingsPanel: View {
     // Wine
     var wineTab: some View {
         Form {
+            Section {
+                advancedNote
+            }
             Section {
                 LabeledContent("사용 중") {
                     Text(verbatim: r.runtimeOK ? (r.status["runtime"] ?? "") : String(localized: "없음"))
@@ -2356,28 +2382,29 @@ struct SettingsPanel: View {
         .onAppear { r.loadPlaytime(); r.checkRollback() }
     }
 
-    // 고급
+    // 고급 (문제 해결용)
     var advancedTab: some View {
         Form {
             Section {
-                Toggle("왼쪽 Command 키를 Ctrl로 쓰기", isOn: r.toggle("left_cmd_ctrl"))
-                Toggle("게임 안 글자 입력 보정 (한글·일본어·중국어)", isOn: r.toggle("game_hangul"))
-            } header: {
-                Text("입력")
-            } footer: {
-                Text("게임에서 한글 같은 조합형 글자가 자모로 풀려 나오면 켜 두세요. 맥 입력기가 글자를 다 만든 뒤에 게임에 넘겨요.")
-                    .font(.caption).foregroundStyle(.secondary)
+                advancedNote
             }
             Section {
-                LabeledContent("버튼 그림") {
-                    Picker("버튼 그림", selection: r.binding("pad_icons", quiet: true)) {
-                        Text("게임 기본").tag("game"); Text(verbatim: "PlayStation").tag("ps"); Text(verbatim: "Xbox").tag("xbox")
-                    }.pickerStyle(.segmented).labelsHidden().frame(width: 280)
+                HStack {
+                    Menu("실행 파일 직접 고르기") {
+                        Button("게임 실행 파일…") { r.pickExe("game") }
+                        Button("공식 실행기…") { r.pickExe("launcher") }
+                    }.fixedSize()
+                    Button("다시 찾기") { r.run(["find-exes"]) }
                 }
+                .disabled(r.busy || !r.wineReady)
+                LabeledContent("게임 폴더 검사") { Text(verbatim: verdictLine).foregroundStyle(.secondary).multilineTextAlignment(.trailing) }
+                Button(r.verdict == nil ? "검사하기" : "다시 검사") { r.probe() }.disabled(r.busy || !r.hasGame)
+                TextField("게임 인자", text: $extraArgs, prompt: Text("예: -windowed"))
+                    .onSubmit { r.run(["set", "extra_args", extraArgs], quiet: true); r.settings["extra_args"] = extraArgs }
             } header: {
-                Text("컨트롤러")
+                Text("게임 찾기와 검사")
             } footer: {
-                Text("게임은 듀얼센스도 Xbox 컨트롤러로 알아봐서 Y A X 버튼을 보여 줘요. PlayStation을 고르면 게임에 든 PS5 버튼 그림(✕ ○ □ △)을 쓰게 해요. 게임이 꺼져 있을 때 바뀌어요.")
+                Text("런처가 게임이나 공식 실행기를 못 찾을 때 직접 고르거나 다시 찾아요. 게임 인자는 게임시작 때 덧붙여요.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {

@@ -563,7 +563,7 @@
 "컨트롤러를 못 알아보거나 버튼 안내가 패드와 키보드로 계속 바뀌어요" = "Kontroler tidak terdeteksi, atau petunjuk tombol terus berganti antara kontroler dan keyboard";
 "설정 > Wine에서 런타임이 sp11 이상인지 확인하고 컨트롤러를 다시 연결해 주세요. 그래도 그러면 문제 보고를 보내 주세요." = "Periksa di Pengaturan > Wine bahwa runtime-nya sp11 atau lebih baru, lalu sambungkan ulang kontroler. Jika masih terjadi, kirim laporan.";
 "듀얼센스인데 Xbox 버튼(Y A X)이 보여요" = "Pakai DualSense tapi yang muncul tombol Xbox (Y A X)";
-"설정 > 고급 > 컨트롤러 > 버튼 그림에서 PlayStation을 골라 주세요. 게임이 꺼져 있을 때 바뀌어요." = "Pilih PlayStation di Pengaturan > Lanjutan > Kontroler > Ikon tombol. Berlaku saat game ditutup.";
+"설정 > 게임 > 컨트롤러 > 버튼 그림에서 PlayStation을 골라 주세요. 게임이 꺼져 있을 때 바뀌어요." = "Pilih PlayStation di Pengaturan > Game > Kontroler > Ikon tombol. Berlaku saat game ditutup.";
 "채팅에서 한글이 스페이스를 눌러야 보여요" = "Di chat, huruf Korea baru muncul setelah menekan Spasi";
 "아직 고치는 중이에요. 엔터를 누르기 전에 스페이스를 한 번 누르면 마지막 글자까지 들어가요." = "Masih diperbaiki. Tekan Spasi sekali sebelum Enter agar huruf terakhir ikut masuk.";
 "메모리가 16GB보다 적은데 끊기거나 꺼져요" = "Memori kurang dari 16 GB, dan game patah-patah atau tertutup";
@@ -573,12 +573,10 @@
 "커뮤니티" = "Komunitas";
 "런처와 게임 이야기, 문제 해결을 디스코드에서 같이 해요." = "Ngobrol soal launcher dan game, dan selesaikan masalah bersama di Discord.";
 "여기 없는 문제는 디스코드에서도 물어볼 수 있어요." = "Masalah yang tidak ada di sini juga bisa ditanyakan di Discord.";
-"빠른 설정" = "Pengaturan cepat";
 "커스텀 설정" = "Pengaturan kustom";
 "Wine 종류" = "Jenis Wine";
 "뒤로" = "Kembali";
 "완료" = "Selesai";
-"권장값 그대로" = "Nilai yang disarankan";
 "직접 고르기" = "Pilih sendiri";
 "계속" = "Lanjut";
 "켜면 계정이 정지될 수 있어요" = "Jika dinyalakan, akun bisa diblokir";
@@ -597,3 +595,14 @@
 "4K 아주 높음 같은 무거운 설정에서 GPU 시간 초과로 보고됐어요. 설정 > 그래픽에서 MetalFX를 끄고, 게임 안 안티에일리어싱을 TSR이나 FSR로 바꾸고, 볼류메트릭 안개와 조명 품질을 중간으로 낮춰 주세요." = "Ini dilaporkan sebagai GPU timeout dengan pengaturan berat seperti 4K Sangat Tinggi. Matikan MetalFX di Pengaturan > Grafis, pilih TSR atau FSR sebagai anti-aliasing di game, dan turunkan kualitas kabut dan pencahayaan volumetrik ke Sedang.";
 "게임 화면이 하얗게 뜬 것처럼 뿌옇게 보여요" = "Tampilan game pudar, terlalu terang dan keabu-abuan";
 "게임의 HDR 출력이 켜져 있으면 생길 수 있어요. 0.3.31부터는 게임시작 때 런처가 HDR을 저절로 꺼요. 게임을 껐다가 런처에서 다시 켜 주세요. 그래도 뿌옇다면 설정 > 그래픽에서 엔진을 D3DMetal로 바꿔 보세요." = "Ini bisa terjadi jika output HDR game menyala. Mulai 0.3.31, launcher mematikan HDR setiap kali memulai game. Tutup game lalu mulai lagi dari launcher. Jika masih pudar, ganti mesin ke D3DMetal di Pengaturan > Grafis.";
+"일반" = "Umum";
+"문제 해결용" = "Untuk pemecahan masalah";
+"평소에는 바꿀 필요 없어요. 게임이 켜지지 않거나 문제가 있을 때만 쓰세요." = "Biasanya tidak perlu diubah. Gunakan hanya jika game tidak mau berjalan atau ada masalah.";
+"게임 찾기와 검사" = "Cari dan periksa game";
+"런처가 게임이나 공식 실행기를 못 찾을 때 직접 고르거나 다시 찾아요. 게임 인자는 게임시작 때 덧붙여요." = "Jika launcher tidak menemukan game atau launcher resmi, pilih sendiri atau cari ulang. Argumen game ditambahkan saat game dimulai.";
+"빠른 설정 (추천)" = "Pengaturan cepat (disarankan)";
+"권장값으로 바로 시작" = "Langsung mulai dengan pengaturan yang disarankan";
+"그래픽·입력 직접 고르기" = "Pilih grafis dan input sendiri";
+"어떤 걸 골라도 나중에 설정에서 바꿀 수 있어요." = "Apa pun pilihanmu, bisa diubah nanti di Pengaturan.";
+"처음 하는 사람은 위쪽만 보면 돼요. 나머지는 문제가 있을 때만 바꿔요." = "Pemain baru cukup melihat bagian atas. Ubah sisanya hanya jika ada masalah.";
+"고급 · 문제 해결용 (그대로 둬도 돼요)" = "Lanjutan · untuk pemecahan masalah (boleh dibiarkan)";
