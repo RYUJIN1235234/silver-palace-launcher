@@ -187,21 +187,23 @@ Settings: `./silverctl.sh set engine d3dmetal|dxmt`, `set dx auto|11|12`, `set m
 `set tpshell 0|1` (Silver Wine only, on by default in silverctl; new app installs since 0.3.27 start with it off. When on, Wine gives Tencent's protection shell stand-ins for two
 ntdll functions; ACE may treat that as tampering, so the account could be banned. The value is always passed to Wine as
 `WINE_SILVER_TPSHELL`, because Silver Wine builds disagree on what an unset value means.),
-`set metalfx 0|1` (on by default, D3DMetal only: passes `D3DM_ENABLE_METALFX=1`, so the game's anti-aliasing list offers
+`set metalfx 0|1` (D3DMetal only; on by default in silverctl, but new app installs start with it off in the first-run setup,
+after a report of a GPU-timeout quit with MetalFX at 4K Very High. It passes `D3DM_ENABLE_METALFX=1`, so the game's anti-aliasing list offers
 DLSS, which D3DMetal runs on Apple's MetalFX upscaler. How ACE treats it is not known yet. The game inherits the value
 from the official launcher, so a change quits that launcher right away when it is hidden and idle; otherwise the next
 Play restarts it.)
 
 ## Wine runtime
 
-The launcher uses one Wine: Silver Wine (`silver-wine-cx26.3.0-dxmt0.80-sp11`), built only for this game from CrossOver
+The launcher uses one Wine: Silver Wine (`silver-wine-cx26.3.0-dxmt0.80-sp12`), built only for this game from CrossOver
 26.3 sources with DXMT 0.80 and the ACE patches below. It is built on a Mac with `runtime/release-wine-mac.sh` and
-published as the `wine-sp11` release (and `wine-sp11-lite` for slower Macs); the launcher checks its SHA-256 before installing it. Since sp3 a game window
+published as the `wine-sp12` release (and `wine-sp12-lite` for slower Macs); the launcher checks its SHA-256 before installing it. Since sp3 a game window
 that cannot be seen (behind other windows, or with the screen locked) draws at most 60 frames a second, as a visible
 one does on a 60 Hz display: on the title screen behind another window that saved about 0.8 CPU core. Since sp10 Wine
 is built with SDL2, so a DualSense, DualShock 4, Switch Pro or other known controller reaches the game as an XInput
 controller (the only way the game reads controllers; before, only Xbox controllers worked). Since sp11 small stick moves near
-the centre are ignored, so they do not make the game switch its button prompts between controller and keyboard.
+the centre are ignored, so they do not make the game switch its button prompts between controller and keyboard. Since sp12 a folder on an external disk
+(`Z:\Volumes\<disk>\...`) reports its free space, so the official installer no longer shows "Storage available: -1B" there.
 
 - `install-runtime` replaces the Wine in `wine/` in place. It refuses while the game, the official launcher or any other
   Wine program runs, and puts the old Wine back if the swap fails.
