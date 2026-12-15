@@ -218,7 +218,6 @@ changed_modules() {
   local f
   while IFS= read -r f; do
     case "$f" in
-      include/wine/server_protocol.h|server/protocol.def) die "the patches change the server protocol: every module would have to be replaced" ;;
       dlls/*/*) f="${f#dlls/}"; echo "${f%%/*}" ;;
       server/*) echo wineserver ;;
     esac
@@ -228,6 +227,10 @@ changed_modules() {
 cmd_package() {
   local pkg="$AWORK/pkg" tree lib from m f n copied list=""
   [ -d "$INST/usr/local/lib/wine" ] || die "run install first"
+  # A changed server protocol would need every module replaced (checked here: a die inside
+  # $(changed_modules) would only end that subshell).
+  ! git -C "$SRC" diff --name-only "$WINE_REV" | grep -qx -e include/wine/server_protocol.h -e server/protocol.def ||
+    die "the patches change the server protocol: every module would have to be replaced"
   say "Mach9 bundle + the changed modules"
   rm -rf "$pkg"; mkdir -p "$pkg" "$AWORK/out"
   tar -xJf "$AWORK/cache/${BASE_URL##*/}" -C "$pkg"
