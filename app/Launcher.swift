@@ -1691,7 +1691,11 @@ struct ContentView: View {
     }
     @ViewBuilder var otherLinks: some View {
         Button("종료") { r.stopWine() }.disabled(r.busy || !r.running)
-        Button("게임 폴더") { r.run(["open-game"], quiet: true) }.disabled(!r.wineReady)
+        // 게임 폴더는 설정 > 게임으로 옮기고, 커뮤니티(디스코드)를 이 자리에 꺼내 놓아요
+        if Community.discordURL != nil {
+            Button("커뮤니티") { Community.openDiscord() }
+                .help("런처와 게임 이야기, 문제 해결을 디스코드에서 같이 해요.")
+        }
         Button("기록") { showLog = true }
     }
 
@@ -2058,7 +2062,7 @@ struct SettingsPanel: View {
                         Button("공식 실행기…") { r.pickExe("launcher") }
                     }.fixedSize()
                     Button("다시 찾기") { r.run(["find-exes"]) }
-                    Button("Finder에서 보기") { r.run(["open-game"], quiet: true) }
+                    Button("게임 폴더 열기") { r.run(["open-game"], quiet: true) }
                 }
                 if !r.installer.isEmpty {
                     Text(verbatim: String(localized: "받아 둔 실버 팰리스 설치 파일(.exe)") + ": " + short(r.installer))
@@ -2309,15 +2313,6 @@ struct SettingsPanel: View {
                 LabeledContent("최근 7일") { Text(verbatim: Fmt.duration(seconds("playtime_week"))).foregroundStyle(.secondary) }
                 LabeledContent("모두") { Text(verbatim: Fmt.duration(seconds("playtime_total"))).foregroundStyle(.secondary) }
                 LabeledContent("플레이 횟수") { Text(verbatim: String(seconds("playtime_sessions"))).foregroundStyle(.secondary) }
-            }
-            if Community.discordURL != nil {
-                Section {
-                    Button("디스코드 열기") { Community.openDiscord() }
-                } header: {
-                    Text("커뮤니티")
-                } footer: {
-                    Text("런처와 게임 이야기, 문제 해결을 디스코드에서 같이 해요.").font(.caption).foregroundStyle(.secondary)
-                }
             }
             Section {
                 Toggle("배경을 공식 사이트 영상으로", isOn: $motionBackground)
