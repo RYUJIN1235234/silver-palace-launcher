@@ -230,6 +230,11 @@ callbacks and server objects that ACE's kernel component needs, and NtDelayExecu
 `set tpshell` above). No patch files are stored here: `runtime/build-wine.sh` downloads them at pinned commits, and its
 header lists each one.
 
+## Contributing
+
+Problem reports, test results from your Mac, translation fixes and pull requests are welcome. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for how to report, build the app, and what changes the project will and will not take.
+
 ## License
 
 The launcher's own code is under the [MIT License](LICENSE). The Silver Wine runtime it downloads is built from Wine
