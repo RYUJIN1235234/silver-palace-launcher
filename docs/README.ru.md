@@ -36,7 +36,7 @@
 
 | Mac | Чип | Память | macOS | Графика | Результат | Подробности | Источник |
 |---|---|---|---|---|---|---|---|
-| MacBook Pro (Mac17,9) | M5 Pro, 16-core GPU | — | 27 | D3DMetal 3.0 | ✅ Играется | Титульный экран, 3600x2338, высокое качество: 60 FPS при 60 Гц, 107–120 FPS при 120 Гц с DLSS (MetalFX); игра занимала 2,2–2,8 ГБ. Цифры в поле и в бою позже | разработчик |
+| MacBook Pro (Mac17,9) | M5 Pro, 16-core GPU | 24 GB | 27.0.1 | D3DMetal 3.0 | ✅ Играется | Игра 14.12 с Metal HUD, лимит 60 FPS (сцены не отмечены): в среднем 50–58 FPS, худшая секунда 10–36 FPS; игра доходила примерно до 8,6 ГБ. Титульный экран: 107–120 FPS при 120 Гц с DLSS (MetalFX) | разработчик |
 | Mac17,2 | M5 | 16 GB | 27.2.1 | D3DMetal 4.0 beta 4 | ✅ Играется | Тот же Mac, что в строке 26.2, после обновления macOS. Веб-страницы в игре (User Center) закрывали игру на DX11 до v0.3.32 | [#6](https://github.com/SELCORE/silver-palace-launcher/issues/6), [#12](https://github.com/SELCORE/silver-palace-launcher/issues/12) |
 | Mac mini | M6 (as reported) | 16 GB | 27.2 | D3DMetal 4.0 beta 4 | ✅ Играется | 4K-экран в масштабе 1x: 3840x2160 с MetalFX начиная с v0.3.21 | [#8](https://github.com/SELCORE/silver-palace-launcher/issues/8) |
 | Mac16,9 | M4 Max | 64 GB | 27.2.1, 26.6.2 | DXMT, D3DMetal 3.0 | ⚠️ Играется, есть проблема | Окно игры открывается на обеих версиях. Вход заработал только после смены браузера по умолчанию с Safari на Chrome | [#7](https://github.com/SELCORE/silver-palace-launcher/issues/7) |

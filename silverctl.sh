@@ -2289,7 +2289,7 @@ cmd_memory() { # [--short]
 # 줄: "<게임 켠 뒤 분> <시각> <단계 0 창 전 / 1 처음 몇 분 / 2 그 뒤> <게임이 맨 앞 y/n> <게임 MB> <CPU %> <FPS 평균> <가장 낮은 1초 FPS> <GPU ms>"
 cpu_secs() { # <pid>  지금까지 쓴 CPU 시간(초, 정수). ps의 time은 [[일-]시:]분:초.백분초예요
   ps -o time= -p "$1" 2>/dev/null | awk -F'[-:]' '{ n = NF; s = $n + 60 * $(n-1); if (n > 2) s += 3600 * $(n-2); if (n > 3) s += 86400 * $(n-3); printf "%d\n", s; f = 1 }
-    END { if (!f) print "" }'
+    END { if (!f) print "" }' || true
 }
 game_gfx_summary() { # 게임 안 그래픽 설정 (GameUserSettings.ini): 해상도, 프레임 제한, 수직 동기, 품질 단계
   local f q="" g v
@@ -2303,7 +2303,7 @@ game_gfx_summary() { # 게임 안 그래픽 설정 (GameUserSettings.ini): 해�
 # <시작 바이트>부터 끝까지 보고, 이미 센 프레임(번호가 <마지막 프레임> 이하)은 건너뛰어요.
 # 찍는 값: "<FPS 평균> <가장 낮은 1초 FPS> <GPU ms 평균> <마지막 프레임>" (줄이 없으면 FPS 자리에 -)
 hud_fps() { # <로그> <시작 바이트> <마지막 프레임>
-  tail -c +"$(( $2 + 1 ))" "$1" 2>/dev/null | tr -d '\r' | LC_ALL=C awk -v last="$3" '
+  { tail -c +"$(( $2 + 1 ))" "$1" 2>/dev/null || true; } | tr -d '\r' | LC_ALL=C awk -v last="$3" '
     { i = index($0, "metal-HUD: "); if (!i) next
       n = split(substr($0, i + 11), a, ","); if (n < 5) next
       fr = a[1] + 0; if (fr <= last) next
@@ -2313,9 +2313,9 @@ hud_fps() { # <로그> <시작 바이트> <마지막 프레임>
       if (ms / k < 1) { ms *= 1000; g *= 1000 }   # 초로 적힌 판이면 ms로
       f1 = k * 1000 / ms; if (low == "" || f1 < low) low = f1
       frames += k; tms += ms; tg += g; mx = fr + k - 1 }
-    END { if (frames) printf "%.0f %.0f %.1f %d\n", frames * 1000 / tms, low, tg / frames, mx; else printf "- - - %d\n", last }' || echo "- - - $3"
+    END { if (frames) printf "%.0f %.0f %.1f %d\n", frames * 1000 / tms, low, tg / frames, mx; else printf "- - - %d\n", last }' || true
 }
-hud_log_now() { local l; l="$(newest "$LOG_DIR"/launcher-*.log)"; [ -n "$l" ] && wine_log_parts "$l" | tail -n 1; }   # 실행기 로그에서 지금 쓰이는 조각
+hud_log_now() { local l; l="$(newest "$LOG_DIR"/launcher-*.log)"; if [ -n "$l" ]; then wine_log_parts "$l" | tail -n 1; fi; }   # 실행기 로그에서 지금 쓰이는 조각
 perf_lines() { local n; n="$(grep -vc '^#' "$1" 2>/dev/null || true)"; echo "${n:-0}"; }   # 기록 파일의 성능 줄 수
 file_size() { local n; n="$(wc -c < "$1" 2>/dev/null | tr -d ' ')"; echo "${n:-0}"; }
 perf_begin() { # 새 판: 앞 판 기록(3분 넘게 적힌 것)은 .prev로 남기고, 맨 위에 이번 판의 설정을 적어요
@@ -2355,7 +2355,7 @@ perf_report() { # 보고서의 State 아래에 넣는 줄들: 마지막 판, 그
 }
 cmd_play_watch() {
   local i now start="" seen="" hb=0 pid cpu lg t quiet low=0 hung=0 hung_at=0 fp bg=0 want armed mc=0 wc=0 wp="" w0 mfx
-  local pt=0 pcs="" wt="" hl="" hoff=0 hfr=0 ph cs mb hud sz fa fl gm
+  local pt=0 pcs="" wt="" hl="" hoff=0 hfr=-1 ph cs mb hud sz fa fl gm
   mkdir -p "$PLAY_DIR"
   if watch_alive && [ "$(cat "$WATCH_PID")" != "$$" ]; then return 0; fi
   echo $$ > "$WATCH_PID"
@@ -2428,7 +2428,7 @@ cmd_play_watch() {
           hud="$(hud_fps "$hl" $(( hoff > 8192 ? hoff - 8192 : 0 )) "$hfr")"; hoff=$sz
         fi
       fi
-      read -r fa fl gm t <<< "$hud"; [[ "$t" =~ ^[0-9]+$ ]] && hfr=$t
+      read -r fa fl gm t <<< "$hud"; if [[ "$t" =~ ^-?[0-9]+$ ]]; then hfr=$t; fi
       echo "$(( (now - w0) / 60 )) $(date +%H:%M) $ph $([ "$fp" = "$pid" ] && echo y || echo n) ${mb:-0} $(( (cs - pcs) * 100 / (now - pt) )) $fa $fl $gm" >> "$PERF_SERIES"
       pcs="$cs"; pt=$now
     fi

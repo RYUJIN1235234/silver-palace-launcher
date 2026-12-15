@@ -36,7 +36,7 @@ Lo que jugadores y el desarrollador vieron en sus propios Mac. Una fila por info
 
 | Mac | Chip | Memoria | macOS | Gráficos | Resultado | Detalles | Fuente |
 |---|---|---|---|---|---|---|---|
-| MacBook Pro (Mac17,9) | M5 Pro, 16-core GPU | — | 27 | D3DMetal 3.0 | ✅ Se puede jugar | Pantalla de título a 3600x2338, calidad alta: 60 FPS a 60 Hz, 107-120 FPS a 120 Hz con DLSS (MetalFX); el juego usaba 2,2-2,8 GB. Faltan cifras en el campo y en combate | desarrollador |
+| MacBook Pro (Mac17,9) | M5 Pro, 16-core GPU | 24 GB | 27.0.1 | D3DMetal 3.0 | ✅ Se puede jugar | Partidas del 14/12 con Metal HUD, límite de 60 FPS (escenas sin anotar): 50-58 FPS de media, el peor segundo 10-36 FPS; el juego llegó a unos 8,6 GB. Pantalla de título: 107-120 FPS a 120 Hz con DLSS (MetalFX) | desarrollador |
 | Mac17,2 | M5 | 16 GB | 27.2.1 | D3DMetal 4.0 beta 4 | ✅ Se puede jugar | El mismo Mac que la fila de 26.2, tras actualizar macOS. Las páginas web del juego (User Center) cerraban el juego en DX11 hasta la v0.3.32 | [#6](https://github.com/SELCORE/silver-palace-launcher/issues/6), [#12](https://github.com/SELCORE/silver-palace-launcher/issues/12) |
 | Mac mini | M6 (as reported) | 16 GB | 27.2 | D3DMetal 4.0 beta 4 | ✅ Se puede jugar | Pantalla 4K a escala 1x: 3840x2160 con MetalFX desde la v0.3.21 | [#8](https://github.com/SELCORE/silver-palace-launcher/issues/8) |
 | Mac16,9 | M4 Max | 64 GB | 27.2.1, 26.6.2 | DXMT, D3DMetal 3.0 | ⚠️ Se puede jugar, con un problema | La ventana del juego se abre en ambas. El inicio de sesión solo funcionó tras cambiar el navegador predeterminado de Safari a Chrome | [#7](https://github.com/SELCORE/silver-palace-launcher/issues/7) |

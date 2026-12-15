@@ -36,7 +36,7 @@ Elementa Games, Apple, CodeWeavers와 관련 없는 비공식 프로젝트예요
 
 | 맥 | 칩 | 메모리 | macOS | 그래픽 | 결과 | 내용 | 출처 |
 |---|---|---|---|---|---|---|---|
-| MacBook Pro (Mac17,9) | M5 Pro, 16-core GPU | — | 27 | D3DMetal 3.0 | ✅ 플레이 가능 | 타이틀 화면, 3600x2338, 높은 품질: 60Hz에서 60 FPS, 120Hz에서 DLSS (MetalFX)로 107-120 FPS. 게임이 메모리 2.2-2.8GB를 썼어요. 필드와 전투 수치는 아직이에요 | 개발자 |
+| MacBook Pro (Mac17,9) | M5 Pro, 16-core GPU | 24 GB | 27.0.1 | D3DMetal 3.0 | ✅ 플레이 가능 | 12/14 플레이, Metal HUD, 60 FPS 제한 (장면은 기록 안 함): 평균 50-58 FPS, 가장 낮은 1초 10-36 FPS. 게임 메모리 약 8.6GB까지. 타이틀 화면은 120Hz에서 DLSS (MetalFX)로 107-120 FPS | 개발자 |
 | Mac17,2 | M5 | 16 GB | 27.2.1 | D3DMetal 4.0 beta 4 | ✅ 플레이 가능 | 26.2 줄과 같은 맥이에요. macOS를 올린 뒤 켜졌어요. 게임 안 웹 페이지(유저 센터)가 DX11에서 게임을 꺼 버렸는데 v0.3.32에서 고쳤어요 | [#6](https://github.com/SELCORE/silver-palace-launcher/issues/6), [#12](https://github.com/SELCORE/silver-palace-launcher/issues/12) |
 | Mac mini | M6 (as reported) | 16 GB | 27.2 | D3DMetal 4.0 beta 4 | ✅ 플레이 가능 | 4K 화면 1배: v0.3.21부터 MetalFX와 함께 3840x2160으로 그려요 | [#8](https://github.com/SELCORE/silver-palace-launcher/issues/8) |
 | Mac16,9 | M4 Max | 64 GB | 27.2.1, 26.6.2 | DXMT, D3DMetal 3.0 | ⚠️ 플레이 가능, 문제 있음 | 두 버전 모두 게임 창이 떠요. 기본 브라우저를 사파리에서 크롬으로 바꾼 뒤에야 로그인됐어요 | [#7](https://github.com/SELCORE/silver-palace-launcher/issues/7) |
