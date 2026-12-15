@@ -36,7 +36,7 @@
 
 | Mac | 芯片 | 内存 | macOS | 图形 | 结果 | 说明 | 来源 |
 |---|---|---|---|---|---|---|---|
-| MacBook Pro (Mac17,9) | M5 Pro, 16-core GPU | 24 GB | 27.0.1 | D3DMetal 3.0 | ✅ 可以玩 | 12/14 实际游玩，开 Metal HUD，60 FPS 上限（未记录场景）：平均 50-58 FPS，最低的一秒 10-36 FPS；游戏内存最高约 8.6 GB。标题画面 120 Hz 下开 DLSS (MetalFX) 107-120 FPS | 开发者 |
+| MacBook Pro (Mac17,9) | M5 Pro, 16-core GPU | 24 GB | 27.0.1 | DXMT | ✅ 可以玩 | 12/14 实际游玩，用 Metal HUD 测量（未记录场景，帧率封顶 60）：平均 50-58 FPS；较长的几局里最低的一秒为 10-36 FPS。Metal HUD 的进程内存最高约 16 GB | 开发者 |
 | Mac17,2 | M5 | 16 GB | 27.2.1 | D3DMetal 4.0 beta 4 | ✅ 可以玩 | 与 26.2 那一行是同一台 Mac，升级 macOS 后可以启动。游戏内网页（用户中心）在 DX11 下会让游戏退出，v0.3.32 已修复 | [#6](https://github.com/SELCORE/silver-palace-launcher/issues/6), [#12](https://github.com/SELCORE/silver-palace-launcher/issues/12) |
 | Mac mini | M6 (as reported) | 16 GB | 27.2 | D3DMetal 4.0 beta 4 | ✅ 可以玩 | 4K 显示器（1 倍）：从 v0.3.21 起配合 MetalFX 以 3840x2160 渲染 | [#8](https://github.com/SELCORE/silver-palace-launcher/issues/8) |
 | Mac16,9 | M4 Max | 64 GB | 27.2.1, 26.6.2 | DXMT, D3DMetal 3.0 | ⚠️ 可以玩，有问题 | 两个版本都能打开游戏窗口。把默认浏览器从 Safari 换成 Chrome 后才能登录 | [#7](https://github.com/SELCORE/silver-palace-launcher/issues/7) |
