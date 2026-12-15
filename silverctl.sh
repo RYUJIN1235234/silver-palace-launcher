@@ -715,6 +715,7 @@ cmd_play() { # [--official|--launcher|--direct]
     ( start_preset_apply ) || true
     power_preset || true
     ( dx_apply ) || true
+    ( hdr_off_apply ) >/dev/null 2>&1 || true
     game_lang_apply || true
     pad_icons_apply || true
   fi
@@ -1806,6 +1807,16 @@ dx_apply() {
   elif [ -f "$DX_MARK" ]; then
     ini_del "$f" D3DRHIPreference PreferredRHI; rm -f "$DX_MARK"
   fi
+}
+# 게임 HDR: 맥에서는 HDR로 켜면 화면이 하얗게 뜬 것처럼 뿌옇게 보일 수 있어요 (DXMT는 화면을 HDR10이라고 알려 줘요).
+# 그래서 게임시작 때마다 게임 설정의 HDR 출력(bUseHDRDisplayOutput)이 켜져 있으면 끄고, 바꾸기 전 설정을 백업해 둬요.
+hdr_off_apply() {
+  local f; f="$(gus_file)"
+  [ -f "$f" ] || return 0
+  case "$(ini_get "$f" /Script/Engine.GameUserSettings bUseHDRDisplayOutput)" in [Tt]rue|1) ;; *) return 0 ;; esac
+  ( config_backup auto ) >/dev/null 2>&1 || true
+  ini_set "$f" /Script/Engine.GameUserSettings bUseHDRDisplayOutput False
+  echo "hdr_off_applied=1"
 }
 # 처음 설정에서 고른 그래픽 프리셋: 게임 설정 파일은 게임을 한 번 켜야 생겨서, 그다음 게임시작 때 한 번만 적용하고 지워요
 start_preset_apply() {
