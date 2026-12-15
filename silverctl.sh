@@ -514,7 +514,10 @@ cmd_install_launcher() { # [설치 프로그램 .exe]
   [ -f "$exe" ] || die "파일이 없어요: %s" "$exe"
   xattr -d com.apple.quarantine "$exe" 2>/dev/null || true
   say "설치 프로그램 실행: %s" "$(basename "$exe")"
-  echo "설치 창이 뜨면 안내대로 진행해요. 설치 위치를 물으면 C:\\Games\\SilverPalace 를 권해요."
+  # 설치 위치는 처음 값(C:\Program Files\SilverPalaceLauncherGlobal)을 그대로 둬요. C: 안은 데이터 폴더를 외장 디스크로
+  # 옮겼어도 그 디스크에 써져요. Z:\Volumes\… (외장 디스크를 직접 고른 경로)는 실버 와인 sp11까지 설치 창이 남은 공간을
+  # 못 읽어 -1B로 보여서 막혀요 (silver_volume_root, runtime/build-wine.sh).
+  echo "설치 창이 뜨면 안내대로 진행해요. 설치 위치는 C:\\Program Files\\SilverPalaceLauncherGlobal 그대로 두세요 (Z:\\Volumes\\… 경로를 고르면 남은 공간이 -1B로 나와요)."
   echo "설치가 끝나고 창을 닫으면 런처가 실행 파일을 찾아요."
   apply_settings
   (cd "$(dirname "$exe")" && w "$exe") >"$log" 2>&1 || warn "설치 프로그램이 오류로 끝났어요. 로그: %s" "$log"
