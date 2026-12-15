@@ -1501,6 +1501,11 @@ step() {
         [ -n "$line" ] || continue
         "${line%%|*}" "$2"
       done <<< "$SILVER_DXMT_EDITS" ;;
+    edit) # <function> <path>: one of SILVER_EDITS or SILVER_DXMT_EDITS on another source tree
+      # (runtime/build-wine-arm64.sh runs them on the arm64 Wine and DXMT sources)
+      grep -q "^${2:-none}[ |]" <<< "$SILVER_EDITS$SILVER_DXMT_EDITS" || die "not an edit of this script: ${2:-}"
+      [ -e "${3:-}" ] || die "usage: edit <function> <path>"
+      "$2" "$3" ;;
     deps|configure|build|dxmt|bundle) cmd_prepare; base "$1" ;;
     *) sed -n '2,/^set -euo/p' "$0" | sed '$d'; exit 1 ;;
   esac
@@ -1508,5 +1513,5 @@ step() {
 
 case "${1:-}" in
   all) for s in prepare deps fetch configure build dxmt bundle package; do step "$s"; done ;;
-  *) step "${1:-}" "${2:-}" ;;
+  *) step "${1:-}" "${2:-}" "${3:-}" ;;
 esac
