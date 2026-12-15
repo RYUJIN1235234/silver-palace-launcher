@@ -597,3 +597,6 @@
 "4K 아주 높음 같은 무거운 설정에서 GPU 시간 초과로 보고됐어요. 설정 > 그래픽에서 MetalFX를 끄고, 게임 안 안티에일리어싱을 TSR이나 FSR로 바꾸고, 볼류메트릭 안개와 조명 품질을 중간으로 낮춰 주세요." = "Cela a été signalé comme un délai GPU dépassé avec des réglages lourds comme 4K Très élevé. Désactivez MetalFX dans Réglages > Graphismes, choisissez TSR ou FSR comme anticrénelage dans le jeu et baissez la qualité du brouillard et de l'éclairage volumétriques sur Moyen.";
 "게임 화면이 하얗게 뜬 것처럼 뿌옇게 보여요" = "L'image du jeu est délavée, trop claire et grise";
 "게임의 HDR 출력이 켜져 있으면 생길 수 있어요. 0.3.31부터는 게임시작 때 런처가 HDR을 저절로 꺼요. 게임을 껐다가 런처에서 다시 켜 주세요. 그래도 뿌옇다면 설정 > 그래픽에서 엔진을 D3DMetal로 바꿔 보세요." = "Cela peut arriver quand la sortie HDR du jeu est activée. Depuis la 0.3.31, le lanceur désactive le HDR à chaque lancement du jeu. Quittez le jeu et relancez-le depuis le lanceur. Si l'image reste délavée, choisissez D3DMetal dans Réglages > Graphismes > Moteur.";
+"잘 돼요: 내 맥 결과 공유" = "Ça marche : partager les résultats de mon Mac";
+"어디까지 얼마나 해 봤고, 어땠나요? (예: 필드 30분, 전투 중 끊김 없음)" = "Jusqu'où avez-vous joué, combien de temps, et comment ça tournait ? (ex. 30 min sur le terrain, pas de saccades en combat)";
+"안 되거나 이상한 건 있었나요? (없으면 비워 두세요)" = "Quelque chose ne marchait pas ou semblait anormal ? (laissez vide sinon)";
