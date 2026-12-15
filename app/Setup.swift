@@ -34,6 +34,12 @@ struct SetupModePicker: View {
         .onAppear { if !UserDefaults.standard.bool(forKey: "setupTpshellOff") {
             UserDefaults.standard.set(true, forKey: "setupTpshellOff")
             r.toggle("tpshell").wrappedValue = false
+        }
+        // MetalFX도 새로 설치하는 사람은 끈 채로 시작해요 (사용자 결정 2026-12-15: 4K 아주 높음에서 MetalFX(DLSS)를 켠 채
+        // 대화 장면에서 GPU 시간 초과로 꺼졌다는 보고). 이미 쓰던 사람의 값과 silverctl 기본값(1)은 그대로예요.
+        if !UserDefaults.standard.bool(forKey: "setupMetalfxOff") {
+            UserDefaults.standard.set(true, forKey: "setupMetalfxOff")
+            r.toggle("metalfx").wrappedValue = false
         } }
     }
 

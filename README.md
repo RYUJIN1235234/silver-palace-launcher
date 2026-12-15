@@ -187,7 +187,8 @@ Settings: `./silverctl.sh set engine d3dmetal|dxmt`, `set dx auto|11|12`, `set m
 `set tpshell 0|1` (Silver Wine only, on by default in silverctl; new app installs since 0.3.27 start with it off. When on, Wine gives Tencent's protection shell stand-ins for two
 ntdll functions; ACE may treat that as tampering, so the account could be banned. The value is always passed to Wine as
 `WINE_SILVER_TPSHELL`, because Silver Wine builds disagree on what an unset value means.),
-`set metalfx 0|1` (on by default, D3DMetal only: passes `D3DM_ENABLE_METALFX=1`, so the game's anti-aliasing list offers
+`set metalfx 0|1` (D3DMetal only; on by default in silverctl, but new app installs start with it off in the first-run setup,
+after a report of a GPU-timeout quit with MetalFX at 4K Very High. It passes `D3DM_ENABLE_METALFX=1`, so the game's anti-aliasing list offers
 DLSS, which D3DMetal runs on Apple's MetalFX upscaler. How ACE treats it is not known yet. The game inherits the value
 from the official launcher, so a change quits that launcher right away when it is hidden and idle; otherwise the next
 Play restarts it.)
