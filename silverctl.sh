@@ -222,6 +222,9 @@ wine_env() {
   if [ "$(setting tpshell)" = 1 ]; then extra+=(WINE_SILVER_TPSHELL=1); else extra+=(WINE_SILVER_TPSHELL=0); fi
   # MetalFX: D3DMetal일 때만 넘기고, 끄면 아무것도 넘기지 않아요
   if metalfx_active; then extra+=(D3DM_ENABLE_METALFX=1); fi
+  # HDR 막기: DXMT는 XDR 화면을 게임에 HDR10이라고 알려서, 게임이 HDR로 그리면 화면이 하얗게 뜬 것처럼 뿌옇게 보여요
+  # (게임 안 HDR 스위치로 다시 켤 수도 있어요). dxgi.forceSDR로 화면을 늘 일반(SDR) 화면으로 알려요. D3DMetal은 이 값을 안 봐요.
+  extra+=(DXMT_CONFIG="dxgi.forceSDR=True${DXMT_CONFIG:+;$DXMT_CONFIG}")
   # ROSETTA_ADVERTISE_AVX=1: Rosetta can run AVX/AVX2 but hides them (and OSXSAVE/XCR0) from CPUID by default.
   # The game's network plugin uses libsodium AES-256-GCM, which needs AVX; without it the client refuses to
   # connect ("AES-256-GCM is unavailable") and Start on the title screen does nothing.
