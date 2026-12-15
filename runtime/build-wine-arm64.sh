@@ -218,9 +218,9 @@ changed_modules() {
   local f
   while IFS= read -r f; do
     case "$f" in
+      include/wine/server_protocol.h|server/protocol.def) die "the patches change the server protocol: every module would have to be replaced" ;;
       dlls/*/*) f="${f#dlls/}"; echo "${f%%/*}" ;;
       server/*) echo wineserver ;;
-      include/wine/server_protocol.h|server/protocol.def) die "the patches change the server protocol: every module would have to be replaced" ;;
     esac
   done < <(git -C "$SRC" diff --name-only "$WINE_REV") | sort -u
 }
