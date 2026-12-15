@@ -46,6 +46,7 @@
 #       runtime_flavor(standard/lite, 기본 실버 와인 또는 저사양 판. 바꾸면 install-runtime으로 그 자리에서 바꿔요)
 #       mem_guard(0/1, 게임 창이 뜨기 전에 Wine 메모리가 맥 메모리의 70%를 넘으면 게임을 꺼요. 지금 값은 ./silverctl.sh memory)
 #       pad_icons(game/ps/xbox, 게임 안 컨트롤러 버튼 그림. game은 게임 기본으로 두고, ps와 xbox는 그 그림으로 고정해요)
+#       web_gpu(0/1, 게임 안 웹 화면(User Center, 로그인 창)을 GPU로 그려요. 0이면 Engine.ini에 r.CEFGPUAcceleration=0을 적어요)
 #       wine_log(0/1/2, 진단 기록: 게임을 켤 때 Wine과 DXMT가 하는 일을 실행기 로그에 적어요. 2는 1과 같아요. 느려져요)
 set -euo pipefail
 
@@ -136,7 +137,7 @@ download() {
 # ---------- 설정 ----------
 setting_default() {
   case "$1" in
-    engine) echo d3dmetal ;; dx) echo auto ;; runtime_flavor) echo standard ;; pad_icons) echo game ;; metal_hud|retina|game_mode_force|auto_quit|power_preset|wine_log) echo 0 ;;
+    engine) echo d3dmetal ;; dx) echo auto ;; runtime_flavor) echo standard ;; pad_icons) echo game ;; metal_hud|retina|game_mode_force|auto_quit|power_preset|wine_log|web_gpu) echo 0 ;;
     left_cmd_ctrl|game_hangul|tpshell|launcher_bg|launcher_close|launcher_warm|mem_guard) echo 1 ;; metalfx) echo "$METALFX_DEFAULT" ;; log_keep_days|log_max_gb) echo 0 ;; *) echo "" ;;
   esac
 }
@@ -150,7 +151,7 @@ cmd_set() { # <이름> <값>
   case "$k" in
     engine) case "$v" in d3dmetal|dxmt) ;; *) die "engine은 d3dmetal 또는 dxmt" ;; esac ;;
     dx) case "$v" in auto|11|12) ;; *) die "dx는 auto, 11, 12" ;; esac ;;
-    metal_hud|retina|left_cmd_ctrl|metalfx|game_hangul|game_mode_force|auto_quit|tpshell|launcher_bg|launcher_close|launcher_warm|power_preset|mem_guard)
+    metal_hud|retina|left_cmd_ctrl|metalfx|game_hangul|game_mode_force|auto_quit|tpshell|launcher_bg|launcher_close|launcher_warm|power_preset|mem_guard|web_gpu)
       case "$v" in 0|1) ;; *) die "%s는 0 또는 1" "$k" ;; esac ;;
     extra_args) ;;
     wine_log) case "$v" in 0|1|2) ;; *) die "wine_log는 0, 1, 2" ;; esac ;;
@@ -189,6 +190,7 @@ cmd_set() { # <이름> <값>
     launcher_warm) [ "$v" = 1 ] || cmd_launcher_quit --warm >/dev/null 2>&1 || true ;;
     game_lang) game_up || ( game_lang_apply ) 2>/dev/null || true ;;   # 게임 중이면 다음 게임시작 때 맞춰요
     pad_icons) game_up || ( pad_icons_apply ) >/dev/null 2>&1 || true ;;   # 게임 중이면 다음 게임시작 때 맞춰요
+    web_gpu) game_up || ( web_gpu_apply ) >/dev/null 2>&1 || true ;;
     log_keep_days|log_max_gb) ( logs_prune ) >/dev/null 2>&1 || true ;;
     power_preset)   # 끄면 배터리 때문에 바꿔 둔 그래픽을 원래대로 돌려요 (게임 중이면 표시만 지워요)
       if [ "$v" = 0 ] && [ -f "$POWER_MARK" ]; then
@@ -205,7 +207,7 @@ cmd_set() { # <이름> <값>
 }
 cmd_settings() {
   local k
-  for k in engine metalfx dx metal_hud retina left_cmd_ctrl extra_args game_hangul game_mode_force auto_quit tpshell launcher_bg launcher_close launcher_warm power_preset runtime_flavor game_lang log_keep_days log_max_gb mem_guard wine_log pad_icons start_preset; do
+  for k in engine metalfx dx metal_hud retina left_cmd_ctrl extra_args game_hangul game_mode_force auto_quit tpshell launcher_bg launcher_close launcher_warm power_preset runtime_flavor game_lang log_keep_days log_max_gb mem_guard wine_log pad_icons web_gpu start_preset; do
     echo "$k=$(setting "$k")"
   done
   # 설정이 아니라 알림: 게임 모드를 강제로 켜는 도구(Xcode의 gamepolicyctl)가 있는지
@@ -718,6 +720,7 @@ cmd_play() { # [--official|--launcher|--direct]
     ( hdr_off_apply ) >/dev/null 2>&1 || true
     game_lang_apply || true
     pad_icons_apply || true
+    ( web_gpu_apply ) >/dev/null 2>&1 || true
   fi
   local mode="${1:---auto}" exe args=() log
   ( logs_prune ) >/dev/null 2>&1 || true   # 오래된 로그와 보고서 자동 삭제 (설정에 따라)
@@ -1785,6 +1788,27 @@ pad_icons_apply() {
   if [ -z "$want" ]; then ini_del "$f" SystemSettings "$PAD_ICON_KEY"
   else [ -f "$f" ] || : > "$f"; ini_set "$f" SystemSettings "$PAD_ICON_KEY" "$want"; fi
   echo "pad_icons_applied=$(setting pad_icons)"
+}
+# 게임 안 웹 화면(User Center, 로그인 창)은 Chromium(CEF)이에요. Wine에서는 그 GPU 프로세스가 그래픽을 못 만들어 6번 죽으면
+# Chromium이 "GPU process isn't usable. Goodbye."로 게임까지 꺼 버려요 (#12: D3DMetal 4.0b4 + DX12, DX11에서는 로그인 창이 까매요).
+# 게임의 콘솔 변수 r.CEFGPUAcceleration=0이면 웹 화면을 GPU 없이 그려서 안 죽어요 (#12 제보자 확인). 그래서 게임시작 때마다
+# Engine.ini의 [SystemSettings]에 적어요. web_gpu=1이면 우리가 적은 줄만 지워요. 게임 프로그램 파일은 건드리지 않아요.
+WEB_GPU_KEY="r.CEFGPUAcceleration"
+WEB_GPU_MARK="$APP_HOME/.web-gpu-applied"
+web_gpu_apply() {
+  local f; f="$(saved_dir)/Config/WindowsClient/Engine.ini"
+  [ -d "$(dirname "$f")" ] || return 0   # 게임을 처음 켜기 전에는 폴더가 없어요 (다음 게임시작 때 맞춰요)
+  if [ "$(setting web_gpu)" = 1 ]; then
+    [ -f "$WEB_GPU_MARK" ] || return 0
+    [ ! -f "$f" ] || ini_del "$f" SystemSettings "$WEB_GPU_KEY"
+    rm -f "$WEB_GPU_MARK"; echo "web_gpu_applied=1"; return 0
+  fi
+  [ "$(ini_get "$f" SystemSettings "$WEB_GPU_KEY")" != 0 ] || return 0
+  mkdir -p "$BACKUP_DIR"   # 처음 바꾸기 전 원본을 남겨요
+  [ -f "$BACKUP_DIR/Engine.ini.original" ] || [ ! -f "$f" ] || cp -p "$f" "$BACKUP_DIR/Engine.ini.original"
+  [ -f "$f" ] || : > "$f"
+  ini_set "$f" SystemSettings "$WEB_GPU_KEY" 0
+  touch "$WEB_GPU_MARK"; echo "web_gpu_applied=0"
 }
 # DirectX 선택: 공식 실행기를 거쳐 켜면 게임 인자(-dx11)를 넘길 수 없어서, 게임 설정 파일의 RHI 선호 값으로 맞춰요
 # (Unreal의 [D3DRHIPreference] PreferredRHI). 자동이면 우리가 넣은 값만 지워요. 파일은 게임을 한 번 켜야 생겨요.

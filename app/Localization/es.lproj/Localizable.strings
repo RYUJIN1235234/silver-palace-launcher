@@ -41,7 +41,7 @@
 "게임 업데이트 확인" = "Buscar actualizaciones del juego";
 "공식 실행기를 창 없이 띄워 패치가 있으면 받아요. 받을 게 없으면 5분 뒤에 저절로 꺼져요" = "Abre el lanzador oficial sin ventana y descarga los parches que haya. Si no hay nada que descargar, se cierra solo a los 5 minutos";
 "종료" = "Salir";
-"게임 폴더" = "Carpeta del juego";
+"게임 폴더 열기" = "Abrir carpeta del juego";
 "기록" = "Registro";
 "설정" = "Configuración";
 "설정 (⌘,)" = "Configuración (⌘,)";
