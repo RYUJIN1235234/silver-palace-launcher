@@ -46,6 +46,10 @@
 #   raw HID for the two Sony pads while SDL runs (silver_pad_sdl).
 #   The sticks get a small dead zone, so small stick moves do not make the game switch its prompts
 #   between controller and keyboard (silver_pad_deadzone, since sp11).
+# - kernelbase: GetVolumeInformationW takes the folder where a Mac disk is mounted (Z:\Volumes\<disk>\),
+#   which GetVolumePathNameW gives as the volume root of every path on that disk. Wine refused it
+#   (ERROR_DIR_NOT_ROOT), so Qt's QStorageInfo saw no volume and the official installer showed
+#   "Storage available: -1B" for a folder on an external disk (silver_volume_root, since sp12).
 # Left out: misc/0008 (wintrust reports winex11.drv/winewayland.drv as signed): Linux drivers only.
 #
 # Usage: runtime/build-wine.sh prepare|deps|fetch|patch|configure|build|dxmt|bundle|package|all|package-lite
@@ -75,7 +79,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WORK="${WORK:-$PWD/wine-work}"
-SILVER_REV="${SILVER_REV:-sp11}"   # bump when the patch set or base commit changes
+SILVER_REV="${SILVER_REV:-sp12}"   # bump when the patch set or base commit changes
 export WORK
 
 # Azur Promilia launcher runtime scripts at a fixed commit; each file is checked by sha256.
@@ -110,6 +114,7 @@ silver_launcher_dock dlls/winemac.drv|winemac.drv: the official launcher has a D
 silver_tzpoll dlls/ntdll/unix|ntdll: once the official launcher has started the game, its thread that reads the clock in a busy loop sleeps between reads (WINE_SILVER_TZPOLL=0 turns it off)
 silver_pad_sdl dlls/winebus.sys|winebus: while SDL runs, DualSense and DualShock 4 go through SDL (XInput pads), not raw HID only (WineBus\Devices\054C Hidraw=1 undoes it)
 silver_pad_deadzone dlls/winebus.sys|winebus: SDL game controllers get a small stick and trigger dead zone and send no report when nothing changed (WINE_SILVER_PAD_DEADZONE, 0 = off)
+silver_volume_root dlls/kernelbase/volume.c|kernelbase: GetVolumeInformationW accepts a Mac disk's mount folder (Z:\\Volumes\\<disk>\\) that GetVolumePathNameW gives as a volume root, and GetVolumePathNameW ends that root with a backslash
 "
 # This script's edits of the DXMT source, run by the base's dxmt step after its own patches:
 # "function|line for SOURCES.txt".
@@ -1136,6 +1141,80 @@ if s.count(gate) != 1 or s.count(anchor) != 1:
 s = s.replace(gate, '        ret = silver_tpshell_wanted( name );\n').replace(anchor, helper + '\n' + anchor)
 open(path, 'w', encoding='utf-8').write(s)
 print('applied silver tpshell retarget (v2)')
+PY
+}
+
+# An external Mac disk is mounted under /Volumes, which Wine shows as Z:\Volumes\<disk>. For a path on
+# it, GetVolumePathNameW stops at the mount folder (Wine reports Unix mount points as
+# IO_REPARSE_TAG_MOUNT_POINT), but GetVolumeInformationW takes only drive roots and fails with
+# ERROR_DIR_NOT_ROOT. Qt's QStorageInfo calls the two in that order and leaves the free space at -1 when
+# the second fails: the official installer then shows "Storage available: -1B" for any install folder
+# on an external disk that has no drive letter (Mac 2026-12-15, a 300 GB APFS disk image with
+# runtime/test/sp-volprobe.c; GetDiskFreeSpaceExW on the same folder works). Windows accepts a
+# mounted folder there, so this edit lets GetVolumeInformationW open a folder that GetVolumePathNameW
+# names as its own volume root. GetVolumePathNameW also returned the mount folder itself without the
+# trailing backslash Windows always adds; it adds it now.
+silver_volume_root() { # <dlls/kernelbase/volume.c>
+  python3 -I - "$1" <<'PY'
+import sys
+path = sys.argv[1]
+s = open(path, encoding='utf-8').read()
+mark = 'silver-volume-root v1'
+if mark in s:
+    print('already ' + mark)
+    sys.exit(0)
+fn = 'BOOL WINAPI DECLSPEC_HOTPATCH GetVolumeInformationW( LPCWSTR root, LPWSTR label, DWORD label_len,\n'
+check = ('    if (i != nt_name.Length / sizeof(WCHAR) - 1)\n'
+         '    {\n'
+         '        /* check if root contains an explicit subdir */\n')
+opn = '    InitializeObjectAttributes( &attr, &nt_name, OBJ_CASE_INSENSITIVE, 0, NULL );\n    nt_name.Length -= sizeof(WCHAR);  /* without trailing slash */\n'
+tail = ('    else if (length >= (nt_name.Length / sizeof(WCHAR)) - 4)\n'
+        '    {\n'
+        '        lstrcpynW( volume_path, nt_name.Buffer + 4, length );\n'
+        '        volume_path[0] = towupper(volume_path[0]);\n')
+for name, t in (('GetVolumeInformationW', fn), ('its root check', check), ('its open', opn), ('GetVolumePathNameW copy', tail)):
+    if s.count(t) != 1:
+        sys.exit('ERROR: dlls/kernelbase/volume.c is not as expected (silver-volume-root): ' + name)
+helper = ('/* Silver Palace (runtime/build-wine.sh in silver-palace-launcher), ' + mark + ': a folder where\n'
+          ' * a Unix disk is mounted (Z:\\Volumes\\<disk>\\) is the volume root GetVolumePathNameW gives for the\n'
+          ' * paths on that disk, so GetVolumeInformationW takes it as Windows takes a mounted folder. On success\n'
+          ' * nt_name is the NT name of the folder with one trailing backslash. */\n'
+          'static BOOL silver_mount_root( const WCHAR *root, UNICODE_STRING *nt_name )\n'
+          '{\n'
+          '    WCHAR vol[MAX_PATH], *dos;\n'
+          '    size_t n = wcslen( root ), m;\n'
+          '\n'
+          '    if (!GetVolumePathNameW( root, vol, ARRAY_SIZE(vol) )) return FALSE;\n'
+          '    m = wcslen( vol );\n'
+          "    while (n && root[n - 1] == '\\\\') n--;\n"
+          "    while (m && vol[m - 1] == '\\\\') m--;\n"
+          '    if (n <= 3 || n != m || wcsnicmp( root, vol, n )) return FALSE;\n'
+          '    if (!(dos = HeapAlloc( GetProcessHeap(), 0, (n + 2) * sizeof(WCHAR) ))) return FALSE;\n'
+          '    memcpy( dos, vol, n * sizeof(WCHAR) );\n'
+          "    dos[n] = '\\\\';\n"
+          '    dos[n + 1] = 0;\n'
+          '    RtlFreeUnicodeString( nt_name );\n'
+          '    if (!RtlDosPathNameToNtPathName_U( dos, nt_name, NULL, NULL ))\n'
+          '    {\n'
+          '        nt_name->Buffer = NULL;\n'
+          '        HeapFree( GetProcessHeap(), 0, dos );\n'
+          '        return FALSE;\n'
+          '    }\n'
+          '    HeapFree( GetProcessHeap(), 0, dos );\n'
+          '    return TRUE;\n'
+          '}\n\n')
+s = s.replace('/***********************************************************************\n *           GetVolumeInformationW', helper + '/***********************************************************************\n *           GetVolumeInformationW', 1) if s.count(' *           GetVolumeInformationW') == 1 else sys.exit('ERROR: volume.c: no GetVolumeInformationW header comment')
+s = s.replace(check, '    if (i != nt_name.Length / sizeof(WCHAR) - 1 && silver_mount_root( root, &nt_name ))\n'
+                     '        goto silver_mount_root_ok;  /* ' + mark + ' */\n' + check)
+s = s.replace(opn, 'silver_mount_root_ok:\n' + opn)
+s = s.replace(tail, tail +
+              '        {   /* ' + mark + ": a volume root ends with a backslash, as on Windows */\n"
+              '            size_t len = wcslen( volume_path );\n'
+              "            if (len && volume_path[len - 1] != '\\\\' && len + 1 < length)\n"
+              "            { volume_path[len] = '\\\\'; volume_path[len + 1] = 0; }\n"
+              '        }\n')
+open(path, 'w', encoding='utf-8').write(s)
+print('applied ' + mark)
 PY
 }
 
