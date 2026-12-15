@@ -593,3 +593,5 @@
 "MetalFX 끄기" = "Desligar o MetalFX";
 "MetalFX를 껐어요. 다음에 게임을 켜면 게임 설정에서 안티에일리어싱을 TSR이나 FSR로 골라 주세요." = "O MetalFX está desligado. Na próxima vez que abrir o jogo, escolha TSR ou FSR como anti-aliasing nas configurações do jogo.";
 "게임이 그래픽 멈춤(GPU 응답 없음)으로 꺼졌어요. 게임 안 그래픽 설정(해상도, 볼류메트릭 안개와 조명 품질)을 낮추면 나아질 수 있어요. 문제 보고를 보내 주면 원인을 찾는 데 도움이 돼요." = "O jogo fechou por um travamento gráfico (a GPU parou de responder). Baixar as configurações gráficas do jogo (resolução, qualidade da névoa e da iluminação volumétricas) pode ajudar. Enviar um relatório do problema ajuda a encontrar a causa.";
+"MetalFX(DLSS)를 켜고 하다가 대화 장면에서 게임이 멈추고 꺼져요" = "Com o MetalFX (DLSS) ligado, o jogo trava e fecha em uma cena de diálogo";
+"4K 아주 높음 같은 무거운 설정에서 GPU 시간 초과로 보고됐어요. 설정 > 그래픽에서 MetalFX를 끄고, 게임 안 안티에일리어싱을 TSR이나 FSR로 바꾸고, 볼류메트릭 안개와 조명 품질을 중간으로 낮춰 주세요." = "Isso foi relatado como tempo limite da GPU com configurações pesadas, como 4K Muito alto. Desligue o MetalFX em Ajustes > Gráficos, escolha TSR ou FSR como anti-aliasing no jogo e baixe a qualidade da névoa e da iluminação volumétricas para Médio.";
