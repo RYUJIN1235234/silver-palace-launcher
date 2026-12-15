@@ -33,6 +33,7 @@ codesign --verify --deep --strict "$APP"
 [ -f "$APP/Contents/Resources/Assets.car" ] || fail "Assets.car (macOS 26+ app icon) is missing: see the actool lines above"
 [ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")" = "${TAG#v}" ] || fail "wrong app version"
 ./make-dmg.sh
+hdiutil verify -quiet build/SilverPalaceLauncher.dmg 2>/dev/null || fail "build/SilverPalaceLauncher.dmg fails hdiutil verify: not uploading it"
 check="$(mktemp -d)"; trap 'rm -rf "$check"' EXIT
 ditto -x -k build/SilverPalaceLauncher.zip "$check"
 codesign --verify --deep --strict "$check/Silver Palace Launcher.app"
