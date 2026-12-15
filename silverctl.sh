@@ -219,7 +219,7 @@ wine_env() {
   # sp2부터는 꺼서, 꼭 적어 보내야 어느 판에서나 똑같이 움직여요. 다른 런타임은 이 값을 무시해요.
   if [ "$(setting tpshell)" = 1 ]; then extra+=(WINE_SILVER_TPSHELL=1); else extra+=(WINE_SILVER_TPSHELL=0); fi
   # MetalFX: D3DMetal일 때만 넘기고, 끄면 아무것도 넘기지 않아요
-  if [ "$(setting metalfx)" = 1 ] && [ "$(engine_current)" = d3dmetal ]; then extra+=(D3DM_ENABLE_METALFX=1); fi
+  if metalfx_active; then extra+=(D3DM_ENABLE_METALFX=1); fi
   # ROSETTA_ADVERTISE_AVX=1: Rosetta can run AVX/AVX2 but hides them (and OSXSAVE/XCR0) from CPUID by default.
   # The game's network plugin uses libsodium AES-256-GCM, which needs AVX; without it the client refuses to
   # connect ("AES-256-GCM is unavailable") and Start on the title screen does nothing.
@@ -1901,7 +1901,10 @@ play_session_close() { # 열린 판을 기록으로 옮겨요
 play_close_stale() { # 감시꾼 없이 열려 있는 판: 게임이 돌면 감시꾼을 다시 붙이고, 아니면 닫아요
   [ -f "$PLAY_OPEN" ] || return 0
   watch_alive && return 0
-  if game_up; then watch_start; else play_session_close; rm -f "$HUNG_FLAG"; game_mode_force_end; fi
+  if game_up; then watch_start; else
+    gpu_crash_scan "$(awk '{print $1; exit}' "$PLAY_OPEN" 2>/dev/null)" "$(metalfx_active && echo 1 || echo 0)" || true
+    play_session_close; rm -f "$HUNG_FLAG"; game_mode_force_end
+  fi
   return 0
 }
 game_pid() { # 게임 창을 가진 프로세스 (Shipping exe, 없으면 맨 위 exe)
@@ -1952,19 +1955,42 @@ ue_crash_dirs() {
   done
   return 0
 }
+metalfx_active() { [ "$(setting metalfx)" = 1 ] && [ "$(engine_current)" = d3dmetal ]; }
 # CrashContext.runtime-xml의 칸 하나 (UTF-16으로 쓰였어도 읽히게 NUL을 지워요)
 ue_crash_field() { # <xml> <칸 이름>
   LC_ALL=C tr -d '\000\r' < "$1" 2>/dev/null | LC_ALL=C sed -n "s:.*<$2>\([^<]*\)</$2>.*:\1:p" | head -n 1 | LC_ALL=C cut -c1-300 || true
 }
-gpu_crash_scan() { # <판 시작 시각>
-  local d x t ty best="" bt=0 f l
+# GPU 쪽 멈춤인가요: GPUCrash, 또는 오류 문구나 크래시 로그가 GPU를 말하는 Hang. 게임이 계속 돈 짧은 멈춤 기록
+# (IsStall=true)이나 GPU와 상관없는 게임 스레드 멈춤은 빼요.
+# 오류 문구에서는 GPU 낱말이면 되고, 로그에서는 (어느 로그에나 있는 그래픽 카드 이름 줄 말고) 멈춤을 말하는 줄만 봐요
+GPU_HANG_RE='gpu|d3d12|dxgi|device ?removed|device ?lost|breadcrumb|metal'
+GPU_HANG_LOG_RE='gpu ?(crash|timeout|hang|fault)|device ?(removed|hung|lost|reset)|dxgi_error|breadcrumb|not completed after|submissionsignored|commandbuffercallbackerror'
+ue_gpu_crash() { # <크래시 폴더>
+  local x="$1/CrashContext.runtime-xml" l
+  [ "$(ue_crash_field "$x" IsStall)" = true ] && return 1
+  case "$(ue_crash_field "$x" CrashType)" in
+    GPUCrash) return 0 ;;
+    Hang)
+      ue_crash_field "$x" ErrorMessage | grep -iE "$GPU_HANG_RE" >/dev/null && return 0
+      for l in "$1"/*.log; do
+        [ -f "$l" ] && LC_ALL=C tr -d '\000\r' < "$l" | grep -iE "$GPU_HANG_LOG_RE" >/dev/null && return 0
+      done ;;
+  esac
+  return 1
+}
+gpu_crash_scan() { # <판 시작 시각> <그 판의 MetalFX 0/1> [wait]
+  local d x t best="" bt=0 f l i ty
   [[ "${1:-}" =~ ^[0-9]+$ ]] || return 0
+  # 게임이 꺼진 뒤 UE의 크래시 보고 도구가 폴더를 마저 쓸 시간을 줘요 (도구가 떠 있으면 30초까지)
+  if [ "${3:-}" = wait ]; then
+    sleep 3
+    for i in $(seq 10); do pgrep -f 'CrashReportClient' >/dev/null 2>&1 || break; sleep 3; done
+  fi
   while IFS= read -r d; do
     [ -n "$d" ] || continue
     x="$d/CrashContext.runtime-xml"
     t="$(stat -f%m "$x" 2>/dev/null || echo 0)"; [ "$t" -ge "$1" ] || continue
-    ty="$(ue_crash_field "$x" CrashType)"
-    case "$ty" in GPUCrash|Hang) ;; *) continue ;; esac
+    ue_gpu_crash "$d" || continue
     if [ "$t" -gt "$bt" ]; then bt=$t; best="$d"; fi
   done < <(ue_crash_dirs)
   [ -n "$best" ] || return 0
@@ -1975,7 +2001,8 @@ gpu_crash_scan() { # <판 시작 시각>
     echo "Unreal crash folder: $(basename "$best"), written $(date -r "$bt" '+%Y-%m-%d %H:%M:%S' 2>/dev/null || echo '?')"
     echo "CrashType: $(ue_crash_field "$x" CrashType)"
     echo "ErrorMessage: $(ue_crash_field "$x" ErrorMessage)"
-    echo "Settings: engine=$(engine_current) metalfx=$(setting metalfx) dx=$(setting dx) D3DMetal=$(cat "$ENGINE_DIR/d3dmetal/VERSION" 2>/dev/null || echo none) runtime=$(runtime_active)"
+    echo "MetalFX on for this game: $([ "${2:-0}" = 1 ] && echo yes || echo no)"
+    echo "Settings now: engine=$(engine_current) metalfx=$(setting metalfx) dx=$(setting dx) D3DMetal=$(cat "$ENGINE_DIR/d3dmetal/VERSION" 2>/dev/null || echo none) runtime=$(runtime_active)"
     echo
     echo "--- Crash context fields"
     for t in CrashGUID IsStall SecondsSinceStart EngineVersion BuildVersion GameName UserActivityHint GameStateName \
@@ -1989,7 +2016,7 @@ gpu_crash_scan() { # <판 시작 시각>
       echo "..."; LC_ALL=C tr -d '\000\r' < "$l" | tail -n 40 | LC_ALL=C cut -c1-400 || true
     done
   } 2>/dev/null | redact > "$f"
-  echo "$(date +%s) $(setting metalfx) $f" > "$GPUCRASH_FLAG"
+  echo "$(date +%s) $([ "${2:-0}" = 1 ] && echo 1 || echo 0) $f" > "$GPUCRASH_FLAG"
 }
 # ---------- 메모리 지킴이 (이슈 #5) ----------
 # 게임 창이 뜨기 전에 메모리가 끝없이 늘면 macOS가 앱을 멈추고 강제로 끄기 전에 게임을 꺼요. 감시꾼(play-watch)이 게임 창을
@@ -2215,7 +2242,7 @@ cmd_memory() { # [--short]
   if [ "${1:-}" != --short ]; then wine_mem_table "$pids"; fi
 }
 cmd_play_watch() {
-  local i now start="" seen="" hb=0 pid cpu lg t quiet low=0 hung=0 hung_at=0 fp bg=0 want armed mc=0 wc=0 wp="" w0
+  local i now start="" seen="" hb=0 pid cpu lg t quiet low=0 hung=0 hung_at=0 fp bg=0 want armed mc=0 wc=0 wp="" w0 mfx
   mkdir -p "$PLAY_DIR"
   if watch_alive && [ "$(cat "$WATCH_PID")" != "$$" ]; then return 0; fi
   echo $$ > "$WATCH_PID"
@@ -2227,6 +2254,7 @@ cmd_play_watch() {
   [[ "$start" =~ ^[0-9]+$ ]] || start=$now
   echo "$start $now" > "$PLAY_OPEN"; hb=$now
   rm -f "$HUNG_FLAG"
+  mfx="$(metalfx_active && echo 1 || echo 0)"   # 게임은 켤 때의 환경 값을 써요: 판 중간에 설정을 바꿔도 이 값이에요
   # armed: 1 지켜봐요, 2 적기만 해요 (지킴이를 끈 경우), 0 물러났어요
   armed=1; [ "$(setting mem_guard)" = 1 ] || armed=2
   : > "$MEM_SERIES"; w0="$(date +%s)"
@@ -2276,7 +2304,7 @@ cmd_play_watch() {
   done
   echo "$start $(date +%s)" > "$PLAY_OPEN"; play_session_close
   rm -f "$HUNG_FLAG" "$GAMEWIN_FLAG"
-  gpu_crash_scan "$start" || true
+  gpu_crash_scan "$start" "$mfx" wait || true
   if [ $bg = 1 ]; then launcher_bg 0; fi
   game_mode_force_end
   rm -f "$WATCH_PID"
