@@ -97,6 +97,10 @@ one go, and offers a fix button where there is one. It changes nothing by itself
   a DualSense shows Y A X prompts. Choose PlayStation and the launcher sets the game's own `SP.KeyIcon.ForceDeviceSet`
   value in the user config file `Engine.ini` before play, so the game uses its PS5 button icons (Xbox forces the Xbox
   icons; Game default removes the line). Game files are not touched.
+- **In-game web pages** (User Center, the login window): the game draws them with a built-in Chromium whose GPU process
+  can't start under Wine, and after six failed tries it closes the whole game. Before play the launcher sets the game's
+  own `r.CEFGPUAcceleration=0` in `Engine.ini`, so these pages are drawn without the GPU. To undo it from Terminal:
+  `./silverctl.sh set web_gpu 1` (removes only the line the launcher wrote).
 - **Text input fix**: hands finished characters from the Mac input method to the game, so Korean, Japanese and Chinese
   text does not break apart.
 - **Storage**: move the data folder (Wine, the Windows environment and the game) to an external APFS or Mac OS Extended
