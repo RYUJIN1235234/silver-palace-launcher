@@ -1500,6 +1500,9 @@ cmd_status() {
   local mqt="" mqm=""
   if [ -f "$MEMQUIT_FLAG" ]; then read -r mqt mqm _ < "$MEMQUIT_FLAG" || true; fi
   echo "mem_quit=${mqt:+$mqt $mqm}"   # "<때> <MB>"
+  local gct="" gcm=""
+  if [ -f "$GPUCRASH_FLAG" ]; then read -r gct gcm _ < "$GPUCRASH_FLAG" || true; fi
+  echo "gpu_crash=${gct:+$gct $gcm}"   # "<때> <그때 MetalFX 0/1>"
   echo "game_mode_forced=$([ -f "$GM_FORCED" ] && echo 1 || echo 0)"
   cmd_playtime | grep -E '^playtime_(total|today)='
 }
@@ -1841,6 +1844,7 @@ PLAY_OPEN="$PLAY_DIR/open"
 HUNG_FLAG="$PLAY_DIR/hung"
 AUTOQUIT_FLAG="$PLAY_DIR/auto-quit"
 MEMQUIT_FLAG="$PLAY_DIR/mem-quit"
+GPUCRASH_FLAG="$PLAY_DIR/gpu-crash"   # "<때> <그때 MetalFX 0/1> <보고서>": 게임이 멈춤(GPU 시간 초과 같은)으로 꺼졌어요
 GAMEWIN_FLAG="$PLAY_DIR/gamewin"
 MEM_SERIES="$PLAY_DIR/memory-series"
 WATCH_PID="$PLAY_DIR/watch.pid"
@@ -1935,6 +1939,57 @@ hang_mark() { # <pid> <cpu> <게임 로그>
     if [ -n "$3" ] && [ -f "$3" ]; then echo; echo "--- Game log tail ($(basename "$3"))"; tail -n 80 "$3"; fi
   } 2>/dev/null | redact > "$f"
   echo "$(date +%s) $f" > "$HUNG_FLAG"
+}
+# ---------- 그래픽 멈춤으로 꺼진 게임 ----------
+# 게임(UE5)은 멈추거나 GPU가 응답하지 않으면 크래시 폴더(Saved/Crashes/<이름>)에 CrashContext.runtime-xml을 남기고 꺼져요.
+# CrashType이 GPUCrash(GPU 오류)나 Hang(멈춤, UE의 5초 GPU 시간 초과도 여기로 와요)이면 판이 끝날 때 짧은 보고서를 남기고
+# 앱이 한 번 알려요. MetalFX(DLSS)를 켠 채 4K 아주 높음 설정에서 대화 장면으로 넘어갈 때 GPU 시간 초과로 꺼졌다는 보고가
+# 있어서 (레딧, M5 Max), 그때 MetalFX가 켜져 있었는지도 적어요. 끄는 건 사용자가 고르게 해요.
+ue_crash_dirs() {
+  local d
+  for d in "$(game_dir)"/SilverPalace/Saved/Crashes/* "$DRIVE_C"/users/*/AppData/Local/SilverPalace/Saved/Crashes/*; do
+    [ -f "$d/CrashContext.runtime-xml" ] && echo "$d"
+  done
+  return 0
+}
+# CrashContext.runtime-xml의 칸 하나 (UTF-16으로 쓰였어도 읽히게 NUL을 지워요)
+ue_crash_field() { # <xml> <칸 이름>
+  LC_ALL=C tr -d '\000\r' < "$1" 2>/dev/null | LC_ALL=C sed -n "s:.*<$2>\([^<]*\)</$2>.*:\1:p" | head -n 1 | LC_ALL=C cut -c1-300 || true
+}
+gpu_crash_scan() { # <판 시작 시각>
+  local d x t ty best="" bt=0 f l
+  [[ "${1:-}" =~ ^[0-9]+$ ]] || return 0
+  while IFS= read -r d; do
+    [ -n "$d" ] || continue
+    x="$d/CrashContext.runtime-xml"
+    t="$(stat -f%m "$x" 2>/dev/null || echo 0)"; [ "$t" -ge "$1" ] || continue
+    ty="$(ue_crash_field "$x" CrashType)"
+    case "$ty" in GPUCrash|Hang) ;; *) continue ;; esac
+    if [ "$t" -gt "$bt" ]; then bt=$t; best="$d"; fi
+  done < <(ue_crash_dirs)
+  [ -n "$best" ] || return 0
+  mkdir -p "$LOG_DIR" "$PLAY_DIR"
+  f="$LOG_DIR/gpu-crash-$(date +%Y%m%d-%H%M%S).txt"; x="$best/CrashContext.runtime-xml"
+  {
+    echo "Silver Palace GPU hang report, $(date '+%Y-%m-%d %H:%M:%S %z')"
+    echo "Unreal crash folder: $(basename "$best"), written $(date -r "$bt" '+%Y-%m-%d %H:%M:%S' 2>/dev/null || echo '?')"
+    echo "CrashType: $(ue_crash_field "$x" CrashType)"
+    echo "ErrorMessage: $(ue_crash_field "$x" ErrorMessage)"
+    echo "Settings: engine=$(engine_current) metalfx=$(setting metalfx) dx=$(setting dx) D3DMetal=$(cat "$ENGINE_DIR/d3dmetal/VERSION" 2>/dev/null || echo none) runtime=$(runtime_active)"
+    echo
+    echo "--- Crash context fields"
+    for t in CrashGUID IsStall SecondsSinceStart EngineVersion BuildVersion GameName UserActivityHint GameStateName \
+             Misc.PrimaryGPUBrand Misc.CPUBrand MemoryStats.TotalPhysical MemoryStats.UsedPhysical; do
+      ty="$(ue_crash_field "$x" "$t")"; [ -n "$ty" ] && echo "$t: $ty"
+    done
+    for l in "$best"/*.log; do
+      [ -f "$l" ] || continue
+      echo; echo "--- $(basename "$l"), lines about the GPU, then the last lines"
+      LC_ALL=C tr -d '\000\r' < "$l" | grep -iE 'gpu|d3d12|dxgi|metal|timeout|hang|removed|breadcrumb' | tail -n 40 | LC_ALL=C cut -c1-400 || true
+      echo "..."; LC_ALL=C tr -d '\000\r' < "$l" | tail -n 40 | LC_ALL=C cut -c1-400 || true
+    done
+  } 2>/dev/null | redact > "$f"
+  echo "$(date +%s) $(setting metalfx) $f" > "$GPUCRASH_FLAG"
 }
 # ---------- 메모리 지킴이 (이슈 #5) ----------
 # 게임 창이 뜨기 전에 메모리가 끝없이 늘면 macOS가 앱을 멈추고 강제로 끄기 전에 게임을 꺼요. 감시꾼(play-watch)이 게임 창을
@@ -2221,6 +2276,7 @@ cmd_play_watch() {
   done
   echo "$start $(date +%s)" > "$PLAY_OPEN"; play_session_close
   rm -f "$HUNG_FLAG" "$GAMEWIN_FLAG"
+  gpu_crash_scan "$start" || true
   if [ $bg = 1 ]; then launcher_bg 0; fi
   game_mode_force_end
   rm -f "$WATCH_PID"
@@ -2352,7 +2408,7 @@ report_short() { # <메모리 보고서 파일> <그 시각 epoch> <그래픽 �
   echo '```'
 }
 cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<경로>를 찍어요
-  local app="" f ver gv="" hung="" aq="" mq="" mqt="" mqe=0 sl="" gfx="" ll="" gl="" dl="" dg="" dlog=""
+  local app="" f ver gv="" hung="" aq="" mq="" mqt="" mqe=0 sl="" gfx="" ll="" gl="" dl="" dg="" dlog="" gc="" gct=""
   [ "${1:-}" = --app ] && app="${2:-}"
   mkdir -p "$LOG_DIR"; f="$LOG_DIR/report-$(date +%Y%m%d-%H%M%S).txt"
   ver="?"; [ -n "$app" ] && ver="$(plist_get "$app" CFBundleShortVersionString)"
@@ -2375,6 +2431,7 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
   gl="$(game_log)"; dl="$(newest "$LOG_DIR"/SilverPalaceClient*_d3d11.log)"
   dlog="$(diag_log_pick)"; [ -n "$dlog" ] || dlog="$ll"
   dg="$(wine_log_digest "$dlog" 60 2>/dev/null || true)"
+  if [ -f "$GPUCRASH_FLAG" ]; then read -r gct _ gc < "$GPUCRASH_FLAG" || true; gct="$(date -r "$gct" '+%Y-%m-%d %H:%M' 2>/dev/null || true)"; fi
   [ -f "$AUTOQUIT_FLAG" ] && aq="$(date -r "$(cat "$AUTOQUIT_FLAG")" '+%Y-%m-%d %H:%M' 2>/dev/null || true)"
   {
     # 무슨 일이 있었는지, 다시 생기게 하는 법, 언제는 앱의 문제 보고 창이 GitHub 이슈 양식(.github/ISSUE_TEMPLATE/bug_report.yml)
@@ -2401,11 +2458,13 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
     echo "- Game running: $(game_up && echo yes || echo no), official launcher running: $(launcher_up && echo yes || echo no)"
     echo "- Hang detected: $(if [ -n "$hung" ]; then echo "yes, see $(basename "$hung")"; else echo no; fi)"
     echo "- Last auto quit: ${aq:-never}"
+    echo "- GPU hang crash (Unreal GPUCrash/Hang): $(if [ -n "$gc" ]; then echo "last at ${gct:-?}, see $(basename "$gc")"; else echo never; fi)"
     echo "- Memory guard: $(if [ -n "$mq" ]; then echo "last quit a game with no window at ${mqt:-?}, see $(basename "$mq")"; else echo "never quit a game"; fi)"
     echo "- Memory now: $(cmd_memory --short | grep -E '^(guard|mac_mb|pressure|wine_procs|wine_mb|game_mb)=' | tr '\n' ' ')"
     echo "- Download: $(cmd_download_status 2>/dev/null | awk -F= '$1=="state" || $1=="gb" || $1=="last_result" {printf "%s=%s ", $1, $2}')"
     report_short "$mq" "$mqe" "$gfx" "$dg" "$gl" "$dl"
     report_tail "Hang report" "$hung" 30
+    report_tail "GPU hang report" "$gc" 100
     report_tail "Memory guard report" "$mq" 120
     if [ -s "$MEM_SERIES" ]; then report_tail "Memory before the game window, last game start (time, all Wine MB, game MB, processes, pressure, game CPU time, game threads)" "$MEM_SERIES" 30; fi
     report_tail "Game and official launcher search history" "$EXES_HISTORY" 15
