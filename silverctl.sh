@@ -115,12 +115,15 @@ now_ms() { perl -MTime::HiRes=time -e 'printf "%d\n", time * 1000' 2>/dev/null |
 # 받으면서 진행률을 찍어요: download <url> <저장할 곳> <설명>
 # curl -D로 남긴 응답 머리에서 마지막 2xx 응답의 Content-Length (넘겨받은 302 응답의 값은 치지 않아요). 모르면 0.
 hdr_length() { awk '/^HTTP\// {c = $2; v = 0} tolower($1) == "content-length:" {v = $2} END {gsub("\r", "", v); print (c ~ /^2/) ? v + 0 : 0}' "$1" 2>/dev/null || echo 0; }
+# hdr_length와 같지만 마지막 응답이 206(Range)이면 Content-Range의 전체 크기를 써요.
+hdr_total() { awk '/^HTTP\// {c = $2; v = 0; r = 0} tolower($1) == "content-length:" {v = $2} tolower($1) == "content-range:" {r = $NF; sub(/.*\//, "", r)}
+  END {gsub("\r", "", v); gsub("\r", "", r); print (c + 0 == 206) ? r + 0 : (c ~ /^2/) ? v + 0 : 0}' "$1" 2>/dev/null || echo 0; }
 # 크기는 받는 요청의 응답 머리(-D)에서 읽어요. GitHub 파일 서버는 크기만 묻는 요청(HEAD)에 401로 답해서,
 # 따로 물으면 진행률이 0에서 안 움직였어요.
 download() {
   local url="$1" out="$2" label="$3" hdr total=0 pid sz last=-1 pct rc=0
   hdr="$(mktemp "${TMPDIR:-/tmp}/silver-dl.XXXXXX")"
-  curl -fsL --proto '=https' --proto-redir '=https' --retry 3 -A "Mozilla/5.0" -D "$hdr" -o "$out" "$url" & pid=$!
+  curl -fsL --proto '=https' --proto-redir '=https' --retry 3 --connect-timeout 20 --speed-limit 1024 --speed-time 120 -A "Mozilla/5.0" -D "$hdr" -o "$out" "$url" & pid=$!
   while kill -0 "$pid" 2>/dev/null; do
     sleep 1
     [ "$total" -gt 0 ] || total="$(hdr_length "$hdr")"
@@ -530,6 +533,33 @@ cmd_install_launcher() { # [설치 프로그램 .exe]
     warn "설치된 실행 파일을 찾지 못했어요. 이 .exe가 설치 프로그램이 아니라 게임 자체라면 '실행 파일 직접 고르기'로 정해 주세요."
   fi
 }
+# 공식 설치 파일의 마지막 주소와 크기를 알아내요: PROBE_URL, PROBE_TOTAL (모르면 빈 값과 0).
+# 예전에는 크기만 묻는 요청(HEAD) 하나를 시간 제한 없이 보냈어요. 폴란드 사용자(12/16)는 몇 분 기다린 뒤 실패했어요.
+# 이제 한 번에 45초까지만 기다리고, HEAD가 안 되면 첫 1바이트만 받는 요청(Range)으로, 그래도 안 되면 IPv4로만 다시 물어요.
+# 실패하면 curl의 마지막 오류 줄을 로그에 남겨요 (다음 보고에서 원인을 보려고요).
+PROBE_URL=""; PROBE_TOTAL=0
+installer_probe() {
+  local hdr err try rc url total
+  hdr="$(mktemp "$INSTALLER_DIR/.head.XXXXXX")"; err="$(mktemp "$INSTALLER_DIR/.err.XXXXXX")"
+  PROBE_URL=""; PROBE_TOTAL=0
+  for try in head range "head -4" "range -4"; do
+    rc=0; : > "$hdr"
+    # shellcheck disable=SC2086  # ${try#* }는 비어 있거나 -4 하나예요
+    case "$try" in
+      head*)  url="$(curl -fsSIL ${try#head} --proto '=https' --proto-redir '=https' --max-redirs 5 --connect-timeout 15 --max-time 45 \
+                -A "Mozilla/5.0" -D "$hdr" -o /dev/null -w '%{url_effective}' "$INSTALLER_URL" 2>"$err")" || rc=$? ;;
+      # 서버가 Range를 무시하고 전체를 보내면 --max-filesize가 머리만 받고 끊어요 (curl 63)
+      range*) url="$(curl -fsSL ${try#range} -r 0-0 --max-filesize 1048576 --proto '=https' --proto-redir '=https' --max-redirs 5 \
+                --connect-timeout 15 --max-time 45 -A "Mozilla/5.0" -D "$hdr" -o /dev/null -w '%{url_effective}' "$INSTALLER_URL" 2>"$err")" || rc=$? ;;
+    esac
+    total="$(hdr_total "$hdr")"
+    if { [ $rc = 0 ] || [ $rc = 63 ]; } && [ "${total:-0}" -gt 0 ] && [[ "$url" == https://* ]]; then
+      PROBE_URL="$url"; PROBE_TOTAL="$total"; break
+    fi
+    echo "installer_probe ${try}: curl rc=$rc $(tr -d '\r' < "$err" | tail -1)"
+  done
+  rm -f "$hdr" "$err"
+}
 # 공식 설치 파일을 받아요 (데이터 폴더의 cache/installer). 거기에 같은 이름, 같은 크기의 파일이 있으면 그걸 써요.
 # 받은 경로는 installer= 줄과 INSTALLER_GOT에 남겨요.
 INSTALLER_GOT=""
@@ -537,12 +567,9 @@ cmd_get_installer() {
   local hdr final host name total f part
   mkdir -p "$INSTALLER_DIR"
   say "공식 설치 파일 확인"
-  hdr="$(mktemp "$INSTALLER_DIR/.head.XXXXXX")"
-  final="$(curl -fsSIL --proto '=https' --proto-redir '=https' --max-redirs 5 --retry 2 -A "Mozilla/5.0" \
-    -D "$hdr" -o /dev/null -w '%{url_effective}' "$INSTALLER_URL" 2>/dev/null)" || final=""
-  total="$(hdr_length "$hdr")"
-  rm -f "$hdr"
-  [ -n "$final" ] || die "공식 설치 파일 주소에 연결하지 못했어요. 인터넷 연결을 확인해 주세요."
+  installer_probe
+  final="$PROBE_URL"; total="$PROBE_TOTAL"
+  [ -n "$final" ] || die "공식 설치 파일 주소에 연결하지 못했어요. 인터넷 연결을 확인하거나, 공식 사이트에서 PC 설치 파일을 직접 받아 ‘설치 파일로 설치…’로 골라 주세요."
   host="${final#https://}"; host="${host%%/*}"
   [[ "$final" == https://* && "$host" =~ ^([a-z0-9-]+\.)*elementagames\.com$ ]] \
     || die "공식 설치 파일 주소가 예상과 달라서 받지 않았어요: %s" "$host"
