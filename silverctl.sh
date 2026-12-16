@@ -984,7 +984,11 @@ cmd_download_status() {
     # 그대로인 채로 실행기가 꺼져 있으면 30초, 떠 있으면 90초(푸는 중이나 잠깐 쉬는 틈일 수 있어요) 넘으면 멈춘 거예요
     elif ! launcher_up && [ $(( now - ${changed:-0} )) -gt 30 ]; then state=paused
     elif [ $(( now - ${changed:-0} )) -gt 90 ]; then
-      if launcher_up; then state=stalled; else state=paused; fi
+      if ! launcher_up; then state=paused
+      # 다 받고 나면 공식 실행기는 ‘설치 중’에 받은 조각을 먼저 읽어 확인하고 풀어요. 그동안 받는 폴더 크기는 그대로라
+      # 멈춘 것처럼 보여요(2026-12-16 보고: 44.1 GB에서 ‘멈춤’, 공식 실행기는 Installing). 그때는 푸는 중이에요.
+      elif dl_busy "$dir" "$dl"; then state=installing
+      else state=stalled; fi
     else state=downloading; fi
     [ "${changed:-0}" -gt 0 ] || changed=$now
   else
@@ -1011,6 +1015,14 @@ cmd_download_status() {
 # 4초 동안 받는 폴더가 그대로인지 보고(커지거나 줄면 이미 받거나 푸는 중이라 누르지 않아요), 딱 한 번만 누른 뒤
 # 폴더가 다시 커지는지 10초 동안 확인해요.
 dl_kb() { du -sk "$1" 2>/dev/null | awk '{print $1 + 0}'; }
+# <게임 폴더> <받는 폴더>: 받는 폴더 크기가 그대로여도 공식 실행기가 받은 걸 다루고 있나요? 받은 조각을 읽기 전용으로 열어
+# 두었거나(확인하거나 푸는 중), 받는 폴더 밖 게임 폴더에 2분 안에 바뀐 파일이 있으면(풀어 놓는 중) 그래요. ctime을 봐요:
+# 푼 파일에 원래 날짜를 붙여도 ctime은 바뀌어요.
+dl_busy() {
+  [ -d "$2" ] || return 1
+  timed 5 lsof -Fa +D "$2" 2>/dev/null | grep -qx 'ar' && return 0
+  [ -n "$(find "$1" -path "$2" -prune -o -type f -cmin -2 -print 2>/dev/null | head -1)" ]
+}
 cmd_download_resume() {
   local e dl b0 b1 i
   need_prefix
@@ -1029,6 +1041,8 @@ cmd_download_resume() {
   fi
   b0="$(dl_kb "$dl")"; sleep 4; b1="$(dl_kb "$dl")"
   if [ "$b1" != "$b0" ]; then echo "download_resume=already"; return 0; fi
+  # 다 받고 푸는(설치 중인) 실행기에는 누를 단추가 없어요. 누르지 않고 기다리게 해요
+  if dl_busy "$(game_dir)" "$dl"; then say "공식 실행기가 받은 파일을 풀고 있어요. 끝날 때까지 기다려 주세요."; echo "download_resume=installing"; return 0; fi
   # 한 번만 눌러요: 창이 있으면 곧바로 누르고, 다음 누름(10초 뒤) 전에 끝나게 8초만 줘요
   SPWIN_SHOW_FLAG="$(winpath "$SHOW_FLAG")" w "$e" /start "${START_AT[@]}" "${DIALOG_OK_AT[@]}" 8 "$(winpath "$dl")" >/dev/null 2>&1 || true
   for i in 1 2 3 4 5 6 7 8 9 10; do
