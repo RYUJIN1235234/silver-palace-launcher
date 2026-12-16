@@ -348,6 +348,9 @@ final class Runner: ObservableObject {
     var dlResumable: Bool { dlState == "stalled" || dlState == "paused" }
     /// 새 버전 패치를 받는 중이면 그 버전 (Downloading/<지금>_<새 버전>)
     var dlTarget: String { dl["target"] ?? "" }
+    /// 처음 받은 게임을 공식 실행기가 푸는 중이면 게임 폴더에서 센 진행률(0...99). 공식 실행기 화면의 %는 Wine에서 0%에
+    /// 머물 수 있어요. 새 버전 패치를 푸는 중이거나 아직 못 셌으면 nil
+    var installPercent: Int? { dlState == "installing" ? dl["install_pct"].flatMap { Int($0) } : nil }
     func resumeDownload() { warmBlocked = false; run(["download-resume"]) { _, _ in self.poll() } }
     var canPlay: Bool { loaded && wineReady && !game.isEmpty && !gameRunning && !downloading && !busy }
     var playedToday: Int { Int(status["playtime_today"] ?? "") ?? 0 }
@@ -574,7 +577,16 @@ final class Runner: ObservableObject {
         let gb = dl["gb"] ?? "0", rate = dl["rate_mb"] ?? "0", parts = dl["parts"] ?? "0"
         switch dlState {
         case "stalled", "paused": return String(localized: "\(gb)GB에서 멈춰 있어요. 이어 받기를 누르면 공식 실행기에서 계속 받아요.")
-        case "installing": return String(localized: "받은 \(parts)개 조각을 게임 폴더로 옮기고 있어요 · 남은 조각 \(gb)GB")
+        case "installing":
+            guard let pct = installPercent else {
+                return String(localized: "받은 \(parts)개 조각을 게임 폴더로 옮기고 있어요 · 남은 조각 \(gb)GB")
+            }
+            let done = Fmt.bytes(dl["install_done"]), total = Fmt.bytes(dl["install_total"])
+            if let eta = dl["install_eta"].flatMap({ Int($0) }) {
+                // 1분 아래도 ‘1분’으로 보여요 (Fmt.duration은 분 아래를 버려요)
+                return String(localized: "\(String(pct))% · 약 \(total) 중 \(done) 풀었어요 · 약 \(Fmt.duration(eta + 59)) 남음")
+            }
+            return String(localized: "\(String(pct))% · 약 \(total) 중 \(done) 풀었어요")
         default:
             // 전체 크기는 공식 실행기만 알아요 (암호화된 목록). 받은 양과 다 받은 1GB 조각 수를 보여요
             if !dlTarget.isEmpty { return String(localized: "새 버전 \(dlTarget) · \(gb)GB 받음 (1GB 조각 \(parts)개 완료) · \(rate)MB/s") }
@@ -589,7 +601,7 @@ final class Runner: ObservableObject {
             dlLogged.state = st; return
         }
         // 상태가 바뀔 때마다, 받는 중에는 30초마다 한 줄
-        guard st != dlLogged.state || (st == "downloading" && dlLogged.at.timeIntervalSinceNow < -30) else { return }
+        guard st != dlLogged.state || (["downloading", "installing"].contains(st) && dlLogged.at.timeIntervalSinceNow < -30) else { return }
         logLine(st == "done" ? String(localized: "게임을 다 받았어요") : downloadDetail)
         dlLogged = (st, Date())
     }
@@ -1704,9 +1716,13 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 4) {
             if !r.busy && (r.downloading || r.dlResumable) {
                 HStack { Text(verbatim: downloadTitle).font(.system(size: 13, weight: .bold)).lineLimit(1); Spacer(); showLogLink }
-                ProgressView().progressViewStyle(.linear).tint(.white)
+                Group {
+                    if let p = r.installPercent { ProgressView(value: Double(p), total: 100) } else { ProgressView() }
+                }
+                .progressViewStyle(.linear).tint(.white)
                 Text(verbatim: downloadDetail)
                     .font(.system(size: 11)).foregroundStyle(.white.opacity(0.65)).lineLimit(2)
+                    .help(r.installPercent == nil ? "" : String(localized: "공식 실행기 화면의 진행률은 푸는 동안 멈춰 보일 수 있어요. 여기 숫자는 게임 폴더에 풀린 파일을 직접 세요."))
                 Spacer(minLength: 0)
             } else if r.busy {
                 HStack {
@@ -1827,7 +1843,8 @@ struct ContentView: View {
         case .setup: String(localized: "준비 시작")
         case .install: r.installer.isEmpty ? String(localized: "다운로드") : String(localized: "게임 설치")
         case .download: String(localized: "게임 받기")
-        case .downloading: r.dlState == "installing" ? String(localized: "설치 중…") : String(localized: "받는 중 \(r.dl["gb"] ?? "0")GB")
+        case .downloading: r.dlState != "installing" ? String(localized: "받는 중 \(r.dl["gb"] ?? "0")GB")
+            : r.installPercent.map { String(localized: "설치 중 \(String($0))%") } ?? String(localized: "설치 중…")
         case .resume: String(localized: "이어 받기")
         case .play: String(localized: "게임시작")
         case .running: String(localized: "게임 실행 중")

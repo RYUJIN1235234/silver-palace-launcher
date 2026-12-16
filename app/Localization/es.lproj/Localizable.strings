@@ -598,3 +598,7 @@
 "4K 아주 높음 같은 무거운 설정에서 GPU 시간 초과로 보고됐어요. 설정 > 그래픽에서 MetalFX를 끄고, 게임 안 안티에일리어싱을 TSR이나 FSR로 바꾸고, 볼류메트릭 안개와 조명 품질을 중간으로 낮춰 주세요." = "Se informó como un tiempo de espera de la GPU con ajustes exigentes como 4K Muy alto. Desactiva MetalFX en Configuración > Gráficos, elige TSR o FSR como antialiasing en el juego y baja la calidad de la niebla y la iluminación volumétricas a Media.";
 "게임 화면이 하얗게 뜬 것처럼 뿌옇게 보여요" = "El juego se ve deslavado, demasiado claro y gris";
 "게임의 HDR 출력이 켜져 있으면 생길 수 있어요. 0.3.31부터는 게임시작 때 런처가 HDR을 저절로 꺼요. 게임을 껐다가 런처에서 다시 켜 주세요. 그래도 뿌옇다면 설정 > 그래픽에서 엔진을 D3DMetal로 바꿔 보세요." = "Puede pasar cuando la salida HDR del juego está activada. Desde la 0.3.31 el lanzador desactiva el HDR cada vez que inicia el juego. Cierra el juego y vuelve a iniciarlo desde el lanzador. Si aún se ve deslavado, cambia el motor a D3DMetal en Ajustes > Gráficos.";
+"%@%% · 약 %@ 중 %@ 풀었어요 · 약 %@ 남음" = "%1$@ %% · %3$@ de unos %2$@ descomprimidos · quedan unos %4$@";
+"%@%% · 약 %@ 중 %@ 풀었어요" = "%1$@ %% · %3$@ de unos %2$@ descomprimidos";
+"설치 중 %@%%" = "Instalando %@ %%";
+"공식 실행기 화면의 진행률은 푸는 동안 멈춰 보일 수 있어요. 여기 숫자는 게임 폴더에 풀린 파일을 직접 세요." = "Mientras descomprime, el progreso del lanzador oficial puede parecer detenido. Estas cifras cuentan directamente los archivos descomprimidos en la carpeta del juego.";

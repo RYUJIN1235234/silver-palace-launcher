@@ -598,3 +598,7 @@
 "4K 아주 높음 같은 무거운 설정에서 GPU 시간 초과로 보고됐어요. 설정 > 그래픽에서 MetalFX를 끄고, 게임 안 안티에일리어싱을 TSR이나 FSR로 바꾸고, 볼류메트릭 안개와 조명 품질을 중간으로 낮춰 주세요." = "This was reported as a GPU timeout with heavy settings such as 4K Very High. Turn off MetalFX in Settings > Graphics, set the in-game anti-aliasing to TSR or FSR, and lower volumetric fog and lighting quality to Medium.";
 "게임 화면이 하얗게 뜬 것처럼 뿌옇게 보여요" = "The game looks washed out, too bright and grey";
 "게임의 HDR 출력이 켜져 있으면 생길 수 있어요. 0.3.31부터는 게임시작 때 런처가 HDR을 저절로 꺼요. 게임을 껐다가 런처에서 다시 켜 주세요. 그래도 뿌옇다면 설정 > 그래픽에서 엔진을 D3DMetal로 바꿔 보세요." = "This can happen when the game's HDR output is on. From 0.3.31 the launcher turns HDR off every time it starts the game. Quit the game and start it again from the launcher. If it still looks washed out, set Settings > Graphics > Engine to D3DMetal.";
+"%@%% · 약 %@ 중 %@ 풀었어요 · 약 %@ 남음" = "%1$@%% · %3$@ of about %2$@ unpacked · about %4$@ left";
+"%@%% · 약 %@ 중 %@ 풀었어요" = "%1$@%% · %3$@ of about %2$@ unpacked";
+"설치 중 %@%%" = "Installing %@%%";
+"공식 실행기 화면의 진행률은 푸는 동안 멈춰 보일 수 있어요. 여기 숫자는 게임 폴더에 풀린 파일을 직접 세요." = "The official launcher's progress can look stuck while it unpacks. These numbers count the unpacked files in the game folder directly.";

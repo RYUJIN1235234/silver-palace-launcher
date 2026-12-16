@@ -598,3 +598,7 @@
 "4K 아주 높음 같은 무거운 설정에서 GPU 시간 초과로 보고됐어요. 설정 > 그래픽에서 MetalFX를 끄고, 게임 안 안티에일리어싱을 TSR이나 FSR로 바꾸고, 볼류메트릭 안개와 조명 품질을 중간으로 낮춰 주세요." = "Cela a été signalé comme un délai GPU dépassé avec des réglages lourds comme 4K Très élevé. Désactivez MetalFX dans Réglages > Graphismes, choisissez TSR ou FSR comme anticrénelage dans le jeu et baissez la qualité du brouillard et de l'éclairage volumétriques sur Moyen.";
 "게임 화면이 하얗게 뜬 것처럼 뿌옇게 보여요" = "L'image du jeu est délavée, trop claire et grise";
 "게임의 HDR 출력이 켜져 있으면 생길 수 있어요. 0.3.31부터는 게임시작 때 런처가 HDR을 저절로 꺼요. 게임을 껐다가 런처에서 다시 켜 주세요. 그래도 뿌옇다면 설정 > 그래픽에서 엔진을 D3DMetal로 바꿔 보세요." = "Cela peut arriver quand la sortie HDR du jeu est activée. Depuis la 0.3.31, le lanceur désactive le HDR à chaque lancement du jeu. Quittez le jeu et relancez-le depuis le lanceur. Si l'image reste délavée, choisissez D3DMetal dans Réglages > Graphismes > Moteur.";
+"%@%% · 약 %@ 중 %@ 풀었어요 · 약 %@ 남음" = "%1$@ %% · %3$@ décompressés sur environ %2$@ · encore environ %4$@";
+"%@%% · 약 %@ 중 %@ 풀었어요" = "%1$@ %% · %3$@ décompressés sur environ %2$@";
+"설치 중 %@%%" = "Installation %@ %%";
+"공식 실행기 화면의 진행률은 푸는 동안 멈춰 보일 수 있어요. 여기 숫자는 게임 폴더에 풀린 파일을 직접 세요." = "Pendant la décompression, la progression du lanceur officiel peut sembler bloquée. Ces chiffres comptent directement les fichiers décompressés dans le dossier du jeu.";

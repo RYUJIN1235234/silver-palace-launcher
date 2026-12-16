@@ -894,6 +894,8 @@ LAUNCHER_CLOSE_DELAY=5  # 게임 창이 뜨고 이만큼(초) 뒤에 숨긴 공�
 # 실행기를 꺼도 게임이 30초쯤 뒤에 스스로 꺼졌어요 (맥 2026-12-12, 2번).
 LAUNCHER_CLOSE_MIN_UP=120
 DL_SAMPLE="$CACHE_DIR/download-sample"
+DL_MARK="$CACHE_DIR/download-start"        # 이번 받기의 시작 시각 (mtime)
+DL_INSTALL="$CACHE_DIR/download-install"   # 푸는 걸 처음 본 시각과 그때 푼 크기
 DL_RESULT="$CACHE_DIR/game-update.result"
 LAUNCHER_PAT='SilverPalace(Launcher|Monitor)Global\.exe|SilverPalaceLauncherGlobal.Launcher\.exe'
 res_exe() { # <이름>  앱에 함께 든 Windows 도우미 (앱 안에서는 이 스크립트 옆, 저장소에서는 build/ 아래)
@@ -970,9 +972,11 @@ space_check() {
   exit 3
 }
 cmd_download_status() {
-  local dir dl now bytes=0 parts=0 last=0 lastb=0 changed=0 state rate=0
+  local dir dl now bytes=0 parts=0 last=0 lastb=0 changed=0 prev="" peak=0 state rate=0
   dir="$(game_dir)"; dl="$dir/Downloading"; now="$(date +%s)"
-  [ -f "$DL_SAMPLE" ] && read -r last lastb changed < "$DL_SAMPLE" || true
+  # 표본: 시각, 받는 폴더 크기, 마지막으로 크기가 바뀐 시각, 그때 상태, 이번 받기에서 받는 폴더가 가장 컸던 크기
+  [ -f "$DL_SAMPLE" ] && read -r last lastb changed prev peak < "$DL_SAMPLE" || true
+  [[ "$peak" =~ ^[0-9]+$ ]] || peak=0
   if [ -d "$dl" ]; then
     bytes=$(( $(du -sk "$dl" 2>/dev/null | awk '{print $1}') * 1024 ))
     parts="$(find "$dl" -type f -name '*.zip.[0-9]*' 2>/dev/null | wc -l | tr -d ' ')"
@@ -983,6 +987,8 @@ cmd_download_status() {
     elif [ "$last" -eq 0 ]; then state=downloading   # 첫 표본: 아직 비교할 게 없어요
     # 그대로인 채로 실행기가 꺼져 있으면 30초, 떠 있으면 90초(푸는 중이나 잠깐 쉬는 틈일 수 있어요) 넘으면 멈춘 거예요
     elif ! launcher_up && [ $(( now - ${changed:-0} )) -gt 30 ]; then state=paused
+    # 푸는 중이던 받기는 크기가 그대로인 90초 동안 ‘받는 중’으로 돌아가지 않아요 (조각을 지운 다음 잠깐 그대로일 때)
+    elif [ "$prev" = installing ] && [ $(( now - ${changed:-0} )) -le 90 ]; then state=installing
     elif [ $(( now - ${changed:-0} )) -gt 90 ]; then
       if ! launcher_up; then state=paused
       # 다 받고 나면 공식 실행기는 ‘설치 중’에 받은 조각을 먼저 읽어 확인하고 풀어요. 그동안 받는 폴더 크기는 그대로라
@@ -991,11 +997,14 @@ cmd_download_status() {
       else state=stalled; fi
     else state=downloading; fi
     [ "${changed:-0}" -gt 0 ] || changed=$now
+    [ "$bytes" -gt "$peak" ] && peak=$bytes
+    dl_mark "$dl"
   else
     if [ -f "$dir/SilverPalaceClient.exe" ]; then state='done'; else state=none; fi
-    changed=$now
+    changed=$now; peak=0
+    rm -f "$DL_MARK" "$DL_INSTALL"
   fi
-  mkdir -p "$CACHE_DIR"; echo "$now $bytes $changed" > "$DL_SAMPLE"
+  mkdir -p "$CACHE_DIR"; echo "$now $bytes $changed $state $peak" > "$DL_SAMPLE"
   echo "state=$state"
   echo "bytes=$bytes"
   echo "gb=$(awk -v b="$bytes" 'BEGIN {printf "%.1f", b / 1073741824}')"
@@ -1007,6 +1016,8 @@ cmd_download_status() {
   # 새 버전 패치(사전 다운로드 포함)는 Downloading/<지금 버전>_<새 버전>/ 에 큰 임시 파일로 받아요
   local t; t="$(ls -1d "$dl"/*_*/ 2>/dev/null | head -1 || true)"; t="${t%/}"; t="${t##*/}"
   echo "target=${t:+${t#*_}}"
+  # 처음 받은 게임을 푸는 중이면 얼마나 풀었는지도 알려요 (새 버전 패치는 제자리에서 고쳐서 셀 수 없어요)
+  if [ "$state" = installing ] && [ -z "$t" ]; then install_progress "$dir" "$dl" "$peak" "$now"; else rm -f "$DL_INSTALL"; fi
   [ -f "$DL_RESULT" ] && echo "last_result=$(cat "$DL_RESULT")"
   return 0
 }
@@ -1015,12 +1026,48 @@ cmd_download_status() {
 # 4초 동안 받는 폴더가 그대로인지 보고(커지거나 줄면 이미 받거나 푸는 중이라 누르지 않아요), 딱 한 번만 누른 뒤
 # 폴더가 다시 커지는지 10초 동안 확인해요.
 dl_kb() { du -sk "$1" 2>/dev/null | awk '{print $1 + 0}'; }
+# 풀기 진행률. 공식 실행기는 ‘설치 중’에 받은 조각(합쳐서 게임 하나 크기)을 게임 폴더에 풀어요. 그 화면의 %는 Wine에서
+# 0%에 머물 수 있어서(2026-12-16 디스코드 보고), 게임 폴더에서 직접 재요.
+# <받는 폴더>: 이번 받기가 언제 시작됐는지 표시 파일을 남겨요. 시각은 가장 오래된 조각의 것이라, 받기 중간에 런처를
+# 새로 켜도 같아요. 그 뒤에 바뀐(ctime) 게임 파일이 이번에 푼 것이에요. 예전에 받다 만 파일은 세지 않아요.
+dl_mark() {
+  [ -f "$DL_MARK" ] && return 0
+  local f
+  f="$(ls -1tr "$1"/*.zip.[0-9]* 2>/dev/null | head -1 || true)"
+  mkdir -p "$CACHE_DIR"
+  if [ -n "$f" ]; then touch -r "$f" "$DL_MARK" 2>/dev/null || touch "$DL_MARK"; else touch "$DL_MARK"; fi
+}
+# <게임 폴더> <받는 폴더>: 표시 파일 뒤에 바뀐, 받는 폴더 밖 파일의 크기 합 (바이트, du 기준)
+unpacked_bytes() {
+  [ -f "$DL_MARK" ] || { echo 0; return 0; }
+  { find "$1" -path "$2" -prune -o -type f -cnewer "$DL_MARK" -exec du -k {} + 2>/dev/null || true; } \
+    | awk '{s += $1} END {printf "%d\n", s * 1024}'
+}
+# <게임 폴더> <받는 폴더> <받은 크기의 최대> <지금>: install_done/install_total/install_pct/install_eta 줄을 찍어요.
+# 전체는 받은 조각 크기로 어림해요(게임 파일은 이미 압축되어 있어 푼 크기가 거의 같아요). 끝나기 전에는 99%를 넘기지
+# 않아요. 남은 시간은 푸는 걸 처음 본 뒤의 평균 속도로 셈하고, 30초가 지나야 알려요.
+install_progress() {
+  local done_b total=$3 now=$4 t0=0 u0=0 pct eta=""
+  done_b="$(unpacked_bytes "$1" "$2")"; [[ "$done_b" =~ ^[0-9]+$ ]] || done_b=0
+  [ -f "$DL_INSTALL" ] && read -r t0 u0 < "$DL_INSTALL" || true
+  if ! [[ "$t0" =~ ^[0-9]+$ && "$u0" =~ ^[0-9]+$ ]] || [ "$t0" -eq 0 ]; then t0=$now; u0=$done_b; echo "$t0 $u0" > "$DL_INSTALL"; fi
+  [ "$total" -gt 0 ] || total=$done_b
+  pct=0; [ "$total" -gt 0 ] && pct=$(( done_b * 100 / total )); [ "$pct" -le 99 ] || pct=99
+  if [ $(( now - t0 )) -ge 30 ] && [ "$done_b" -gt "$u0" ] && [ "$total" -gt "$done_b" ]; then
+    eta=$(( (total - done_b) * (now - t0) / (done_b - u0) ))
+  fi
+  echo "install_done=$done_b"
+  echo "install_total=$total"
+  echo "install_pct=$pct"
+  echo "install_eta=$eta"
+}
 # <게임 폴더> <받는 폴더>: 받는 폴더 크기가 그대로여도 공식 실행기가 받은 걸 다루고 있나요? 받은 조각을 읽기 전용으로 열어
 # 두었거나(확인하거나 푸는 중), 받는 폴더 밖 게임 폴더에 2분 안에 바뀐 파일이 있으면(풀어 놓는 중) 그래요. ctime을 봐요:
 # 푼 파일에 원래 날짜를 붙여도 ctime은 바뀌어요.
 dl_busy() {
   [ -d "$2" ] || return 1
-  timed 5 lsof -Fa +D "$2" 2>/dev/null | grep -qx 'ar' && return 0
+  # grep -q로 일찍 멈추면 lsof가 SIGPIPE로 끝나 pipefail 때문에 거짓이 될 수 있어요. 끝까지 읽고 세요
+  [ "$(timed 5 lsof -Fa +D "$2" 2>/dev/null | grep -cx 'ar' || true)" -gt 0 ] && return 0
   [ -n "$(find "$1" -path "$2" -prune -o -type f -cmin -2 -print 2>/dev/null | head -1)" ]
 }
 cmd_download_resume() {
