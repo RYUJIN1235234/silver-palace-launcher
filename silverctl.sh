@@ -987,7 +987,7 @@ cmd_download_status() {
       if ! launcher_up; then state=paused
       # 다 받고 나면 공식 실행기는 ‘설치 중’에 받은 조각을 먼저 읽어 확인하고 풀어요. 그동안 받는 폴더 크기는 그대로라
       # 멈춘 것처럼 보여요(2026-12-16 보고: 44.1 GB에서 ‘멈춤’, 공식 실행기는 Installing). 그때는 푸는 중이에요.
-      elif dl_busy "$dir" "$dl"; then state=installing; changed=$now
+      elif dl_busy "$dir" "$dl"; then state=installing
       else state=stalled; fi
     else state=downloading; fi
     [ "${changed:-0}" -gt 0 ] || changed=$now
