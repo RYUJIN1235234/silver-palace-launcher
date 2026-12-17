@@ -181,7 +181,9 @@ distribution of the whole D3DMetal.framework and the redist files (sections 2A(i
 release of this repo has the GPTK 4.0 beta 4 `redist` folder, unmodified, with Apple's License.rtf. On macOS 27 the
 launcher shows that license in Settings > Graphics > Get D3DMetal 4 and downloads it only after you agree
 (`./silverctl.sh d3dmetal-license`, `./silverctl.sh get-d3dmetal --accept`); it checks the SHA-256 and Apple's
-signature before installing. This launcher is free, which that license requires. You can still download
+signature before installing. The `d3dmetal-3.0` release holds GPTK 3.0 the same way: Settings > Graphics > D3DMetal
+version switches between 4.0 beta (default) and 3.0 (`get-d3dmetal --accept 3`; 3.0 also runs below macOS 27).
+This launcher is free, which that license requires. You can still download
 "Evaluation environment for Windows games" from developer.apple.com and import it yourself (Settings > Graphics >
 Import…); on older macOS, use GPTK 3.0 that way. If a Mac on macOS 27 still has D3DMetal 3, the status card and
 Settings > Graphics suggest getting D3DMetal 4.
