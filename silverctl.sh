@@ -223,6 +223,9 @@ cmd_settings() {
 # ---------- Wine ----------
 wine_env() {
   local hud=0 extra=(); [ "$(setting metal_hud)" = 1 ] && hud=1
+  # Metal HUD를 켜면 1초에 한 줄씩 프레임 기록(metal-HUD: …)도 남겨요. 게임은 공식 실행기의 자식이라 실행기 로그에
+  # 찍히고, 감시꾼이 그걸 읽어 판마다 FPS를 적어요 (perf_sample). HUD를 끄면 기록도 없어요 (Apple: 기록은 HUD가 있어야 해요).
+  if [ $hud = 1 ]; then extra+=(MTL_HUD_LOG_ENABLED=1); fi
   # 실버 와인의 tpshell 우회(텐센트 보호 모듈): 설정 값을 늘 그대로 넘겨요 (1 켬, 0 끔). 값이 없을 때 sp1은 켜고
   # sp2부터는 꺼서, 꼭 적어 보내야 어느 판에서나 똑같이 움직여요. 다른 런타임은 이 값을 무시해요.
   if [ "$(setting tpshell)" = 1 ]; then extra+=(WINE_SILVER_TPSHELL=1); else extra+=(WINE_SILVER_TPSHELL=0); fi
@@ -1921,6 +1924,7 @@ power_preset() {
 #   playtime/mem-quit      창 없이 메모리가 너무 커진 게임을 끈 마지막 때 "<때> <MB> <보고서 파일>"
 #   playtime/gamewin       이번 판에서 게임 창을 봤어요 (게임시작이나 감시꾼이 남기고, 판이 끝나면 지워요)
 #   playtime/memory-series 창이 뜨기 전에 잰 메모리 "<시각> <Wine 전체 MB> <게임 MB> <프로세스 수> <압박 단계>"
+#   playtime/perf-series   이번 판의 1분마다 성능 기록 (perf_sample). 앞 판 것은 perf-series.prev로 남겨요
 PLAY_DIR="$APP_HOME/playtime"
 PLAY_LOG="$PLAY_DIR/sessions.log"
 PLAY_OPEN="$PLAY_DIR/open"
@@ -1930,6 +1934,7 @@ MEMQUIT_FLAG="$PLAY_DIR/mem-quit"
 GPUCRASH_FLAG="$PLAY_DIR/gpu-crash"   # "<때> <그때 MetalFX 0/1> <보고서>": 게임이 멈춤(GPU 시간 초과 같은)으로 꺼졌어요
 GAMEWIN_FLAG="$PLAY_DIR/gamewin"
 MEM_SERIES="$PLAY_DIR/memory-series"
+PERF_SERIES="$PLAY_DIR/perf-series"
 WATCH_PID="$PLAY_DIR/watch.pid"
 GM_FORCED="$PLAY_DIR/game-mode-forced"
 HANG_CPU=2          # 게임 프로세스 CPU가 이보다 낮고 (코어 하나 기준 %)
@@ -1940,6 +1945,8 @@ MEM_GUARD_PCT=70    # 게임 창이 한 번도 안 뜬 채 Wine 프로세스 모
 MEM_GUARD_CRIT=40   # macOS 메모리 압박이 '위험'(4)이면 이만큼(%)에서 꺼요
 MEM_GUARD_EVERY=5   # 창이 뜨기 전에는 이만큼(초)마다 재요
 MEM_RECORD_SECS=600 # 설정 mem_guard=0이면 아무것도 멈추지 않고 이만큼(초) 동안 적기만 해요 (문제 보고에 실려요)
+PERF_EVERY=60       # 게임하는 동안 이만큼(초)마다 성능(게임 메모리, CPU, FPS)을 한 줄 적어요
+PERF_EARLY=5        # 게임 창이 뜬 뒤 이만큼(분)은 '타이틀과 로그인'으로, 그 뒤는 '플레이 중'으로 묶어요 (어디에 있는지는 몰라요)
 
 # macOS 게임 모드: 전체 화면 게임이면 macOS가 알아서 켜지만, Wine 게임은 못 알아볼 때가 많아요.
 # Xcode에 든 gamepolicyctl로 게임하는 동안만 강제로 켜고, 끝나면 자동으로 돌려놔요.
@@ -2320,8 +2327,80 @@ cmd_memory() { # [--short]
   echo "over=$(mem_guard_over "$mb" "$lvl" && echo 1 || echo 0)"
   if [ "${1:-}" != --short ]; then wine_mem_table "$pids"; fi
 }
+# ---------- 판마다 성능 기록 (호환성 표용) ----------
+# 게임하는 동안 1분마다 한 줄: 게임 메모리, CPU, Metal HUD를 켰으면 FPS와 GPU 시간. 문제 보고에 요약과 함께 실려서,
+# 보고가 쌓이면 README의 맥 호환성 표를 실제 숫자로 채워요. 게임이 지금 어느 화면(필드, 전투)에 있는지는 알 수 없어서,
+# 게임 창이 뜬 뒤 처음 PERF_EARLY분은 '타이틀과 로그인', 그 뒤는 '플레이 중'으로 묶어요.
+# 줄: "<게임 켠 뒤 분> <시각> <단계 0 창 전 / 1 처음 몇 분 / 2 그 뒤> <게임이 맨 앞 y/n> <게임 MB> <CPU %> <FPS 평균> <가장 낮은 1초 FPS> <GPU ms>"
+cpu_secs() { # <pid>  지금까지 쓴 CPU 시간(초, 정수). ps의 time은 [[일-]시:]분:초.백분초예요
+  ps -o time= -p "$1" 2>/dev/null | awk -F'[-:]' '{ n = NF; s = $n + 60 * $(n-1); if (n > 2) s += 3600 * $(n-2); if (n > 3) s += 86400 * $(n-3); printf "%d\n", s; f = 1 }
+    END { if (!f) print "" }' || true
+}
+game_gfx_summary() { # 게임 안 그래픽 설정 (GameUserSettings.ini): 해상도, 프레임 제한, 수직 동기, 품질 단계
+  local f q="" g v
+  f="$(gus_file)"; [ -f "$f" ] || { echo "game settings file not found"; return 0; }
+  for g in $PRESET_SG Texture AntiAliasing Resolution; do
+    v="$(ini_get "$f" ScalabilityGroups "sg.${g}Quality")"; q="$q${q:+ }$g=${v:-?}"
+  done
+  echo "resolution $(ini_get "$f" /Script/Engine.GameUserSettings ResolutionSizeX)x$(ini_get "$f" /Script/Engine.GameUserSettings ResolutionSizeY), frame limit $(ini_get "$f" /Script/Engine.GameUserSettings FrameRateLimit | cut -d. -f1), VSync $(ini_get "$f" /Script/Engine.GameUserSettings bUseVSync), quality levels: $q"
+}
+# 실행기 로그에서 Metal HUD 기록 줄을 읽어요: "metal-HUD: <첫 프레임 번호>,<값>,<값>,<간격 ms>,<GPU ms>,<간격>,<GPU>,…" (1초에 한 줄).
+# <시작 바이트>부터 끝까지 보고, 이미 센 프레임(번호가 <마지막 프레임> 이하)은 건너뛰어요.
+# 찍는 값: "<FPS 평균> <가장 낮은 1초 FPS> <GPU ms 평균> <마지막 프레임>" (줄이 없으면 FPS 자리에 -)
+hud_fps() { # <로그> <시작 바이트> <마지막 프레임>
+  { tail -c +"$(( $2 + 1 ))" "$1" 2>/dev/null || true; } | tr -d '\r' | LC_ALL=C awk -v last="$3" '
+    { i = index($0, "metal-HUD: "); if (!i) next
+      n = split(substr($0, i + 11), a, ","); if (n < 5) next
+      fr = a[1] + 0; if (fr <= last) next
+      k = 0; ms = 0; g = 0
+      for (j = 4; j + 1 <= n; j += 2) { v = a[j] + 0; if (v <= 0) continue; ms += v; g += a[j + 1] + 0; k++ }
+      if (k == 0) next
+      if (ms / k < 1) { ms *= 1000; g *= 1000 }   # 초로 적힌 판이면 ms로
+      f1 = k * 1000 / ms; if (low == "" || f1 < low) low = f1
+      frames += k; tms += ms; tg += g; mx = fr + k - 1 }
+    END { if (frames) printf "%.0f %.0f %.1f %d\n", frames * 1000 / tms, low, tg / frames, mx; else printf "- - - %d\n", last }' || true
+}
+hud_log_now() { local l; l="$(newest "$LOG_DIR"/launcher-*.log)"; if [ -n "$l" ]; then wine_log_parts "$l" | tail -n 1; fi; }   # 실행기 로그에서 지금 쓰이는 조각
+perf_lines() { local n; n="$(grep -vc '^#' "$1" 2>/dev/null || true)"; echo "${n:-0}"; }   # 기록 파일의 성능 줄 수
+file_size() { local n; n="$(wc -c < "$1" 2>/dev/null | tr -d ' ')"; echo "${n:-0}"; }
+perf_begin() { # 새 판: 앞 판 기록(3분 넘게 적힌 것)은 .prev로 남기고, 맨 위에 이번 판의 설정을 적어요
+  if [ "$(perf_lines "$PERF_SERIES")" -ge 3 ]; then mv -f "$PERF_SERIES" "$PERF_SERIES.prev"; fi
+  {
+    echo "# $(date '+%Y-%m-%d %H:%M %z') engine=$(engine_current) dx=$(setting dx) metalfx=$(setting metalfx) metal_hud=$(setting metal_hud) retina=$(setting retina) runtime=$(runtime_active) game=$(game_version) display=${SILVER_DISPLAY:-unknown}"
+    echo "# in game: $(game_gfx_summary)"
+  } 2>/dev/null > "$PERF_SERIES" || true
+}
+# 판 하나의 요약 (보고서용): 단계마다 몇 분, 게임 메모리 평균과 최고, CPU 평균, 그리고 게임이 맨 앞이고 Metal HUD가 켜져
+# 있던 분의 FPS 평균, 가장 낮은 1초 FPS, GPU 시간
+perf_summary() { # <기록 파일> <EARLY 분>
+  LC_ALL=C awk -v early="$2" '
+    /^#/ { next }
+    NF >= 9 { p = $3; seen[p] = 1; n[p]++; m[p] += $5; if ($5 + 0 > mx[p]) mx[p] = $5 + 0; c[p] += $6
+      if ($4 == "y" && $7 != "-") { fn[p]++; fs[p] += $7; gs[p] += $9; if (!(p in lo) || ($8 + 0 < lo[p])) lo[p] = $8 + 0 } }
+    END {
+      name[0] = "Before the game window"; name[1] = "First " early " min with the window (title and login, usually)"; name[2] = "After that (playing: field, combat)"
+      for (p = 0; p <= 2; p++) {
+        if (!seen[p]) continue
+        printf "%s: %d min, game memory avg %.1f GB, peak %.1f GB, CPU avg %d%% (100%% = one core)", name[p], n[p], m[p] / n[p] / 1024, mx[p] / 1024, c[p] / n[p]
+        if (fn[p]) printf ", FPS avg %d, lowest second %d, GPU %.1f ms a frame (%d min in front with Metal HUD)\n", fs[p] / fn[p], lo[p], gs[p] / fn[p], fn[p]
+        else if (p) printf ", FPS not recorded (turn on Metal HUD in Settings > Graphics and keep the game in front)\n"
+        else printf "\n"
+      }
+    }' "$1" 2>/dev/null || true
+}
+perf_report() { # 보고서의 State 아래에 넣는 줄들: 마지막 판, 그게 3분이 안 되면 그 앞 판도
+  local f
+  for f in "$PERF_SERIES" "$PERF_SERIES.prev"; do
+    [ "$(perf_lines "$f")" -gt 0 ] || continue
+    echo "- Performance, $( [ "$f" = "$PERF_SERIES" ] && echo 'last game' || echo 'the game before' ) ($(head -n 1 "$f" | cut -c3- | cut -d' ' -f1-3)):"
+    sed -n 's/^# in game: /  - In-game settings: /p' "$f"
+    perf_summary "$f" "$PERF_EARLY" | sed 's/^/  - /'
+    [ "$(perf_lines "$f")" -lt 3 ] || break
+  done
+}
 cmd_play_watch() {
   local i now start="" seen="" hb=0 pid cpu lg t quiet low=0 hung=0 hung_at=0 fp bg=0 want armed mc=0 wc=0 wp="" w0 mfx
+  local pt=0 pcs="" wt="" hl="" hoff=0 hfr=-1 ph cs mb hud sz fa fl gm
   mkdir -p "$PLAY_DIR"
   if watch_alive && [ "$(cat "$WATCH_PID")" != "$$" ]; then return 0; fi
   echo $$ > "$WATCH_PID"
@@ -2337,6 +2416,7 @@ cmd_play_watch() {
   # armed: 1 지켜봐요, 2 적기만 해요 (지킴이를 끈 경우), 0 물러났어요
   armed=1; [ "$(setting mem_guard)" = 1 ] || armed=2
   : > "$MEM_SERIES"; w0="$(date +%s)"
+  perf_begin
   if [ "$(setting game_mode_force)" = 1 ]; then game_mode_force_begin; fi
   while game_up; do
     sleep 3
@@ -2375,6 +2455,28 @@ cmd_play_watch() {
       low=0; if [ $hung = 1 ]; then hung=0; rm -f "$HUNG_FLAG"; fi
     fi
     if [ $hung = 0 ] && [ $low -ge $HANG_CHECKS ]; then hung=1; hung_at=$now; hang_mark "$pid" "$cpu" "$lg"; fi
+    # 1분마다 성능 한 줄 (perf-series). 처음에는 기준값만 잡아요: CPU 시간, 실행기 로그의 지금 끝
+    if [ -z "$pcs" ]; then
+      pcs="$(cpu_secs "$pid")"; pt=$now; hl="$(hud_log_now)"; [ -z "$hl" ] || hoff="$(file_size "$hl")"
+    elif [ $((now - pt)) -ge $PERF_EVERY ]; then
+      # 지킴이가 물러난 뒤에도 창을 못 봤으면 여기서 한 번씩 찾아봐요 (단계를 나누려고)
+      if [ "$armed" = 0 ] && [ ! -f "$GAMEWIN_FLAG" ] && gamewin_now; then : > "$GAMEWIN_FLAG"; fi
+      if [ -z "$wt" ] && [ -f "$GAMEWIN_FLAG" ]; then wt=$now; fi
+      if [ -z "$wt" ]; then ph=0; elif [ $((now - wt)) -lt $((PERF_EARLY * 60)) ]; then ph=1; else ph=2; fi
+      cs="$(cpu_secs "$pid")"; [[ "$cs" =~ ^[0-9]+$ ]] || cs="$pcs"
+      read -r mb _ _ _ <<< "$(wine_mem_sample "$pid")"
+      hud="- - - $hfr"
+      if [ "$(setting metal_hud)" = 1 ]; then
+        t="$(hud_log_now)"; if [ "$t" != "$hl" ]; then hl="$t"; hoff=0; fi
+        if [ -n "$hl" ]; then
+          sz="$(file_size "$hl")"; [ "$sz" -ge "$hoff" ] || hoff=0
+          hud="$(hud_fps "$hl" $(( hoff > 8192 ? hoff - 8192 : 0 )) "$hfr")"; hoff=$sz
+        fi
+      fi
+      read -r fa fl gm t <<< "$hud"; if [[ "$t" =~ ^-?[0-9]+$ ]]; then hfr=$t; fi
+      echo "$(( (now - w0) / 60 )) $(date +%H:%M) $ph $([ "$fp" = "$pid" ] && echo y || echo n) ${mb:-0} $(( (cs - pcs) * 100 / (now - pt) )) $fa $fl $gm" >> "$PERF_SERIES"
+      pcs="$cs"; pt=$now
+    fi
     if [ $hung = 1 ] && [ "$(setting auto_quit)" = 1 ] && [ $((now - hung_at)) -ge $HANG_QUIT_AFTER ]; then
       echo "$now" > "$AUTOQUIT_FLAG"
       wserver -k 2>/dev/null || true
@@ -2547,6 +2649,7 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
     echo "- Launcher: v${ver:-?}"
     echo "- macOS: $(sw_vers -productVersion 2>/dev/null || echo '?') ($(sw_vers -buildVersion 2>/dev/null || echo '?'))"
     echo "- Mac: $(sysctl -n hw.model 2>/dev/null || echo '?'), $(sysctl -n machdep.cpu.brand_string 2>/dev/null || echo '?'), $(( $(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1073741824 )) GB"
+    echo "- GPU: $(ioreg -rc AGXAccelerator -d 1 2>/dev/null | awk -F'= ' '/"gpu-core-count"/ { print $2 " cores"; f = 1; exit } END { if (!f) print "?" }')"
     echo "- Rosetta: $(/usr/bin/pgrep -q oahd 2>/dev/null && echo running || echo 'not running')"
     echo "- Wine runtime: $(runtime_active | grep . || echo none) ($([ -x "$WINE_DIR/bin/wine" ] && w --version 2>/dev/null || echo 'not installed'))"
     echo "- Runtime info: $(tr '\n' ' ' < "$WINE_DIR/.silver-wine" 2>/dev/null || echo none)"
@@ -2569,11 +2672,13 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
     echo "- Memory guard: $(if [ -n "$mq" ]; then echo "last quit a game with no window at ${mqt:-?}, see $(basename "$mq")"; else echo "never quit a game"; fi)"
     echo "- Memory now: $(cmd_memory --short | grep -E '^(guard|mac_mb|pressure|wine_procs|wine_mb|game_mb)=' | tr '\n' ' ')"
     echo "- Download: $(cmd_download_status 2>/dev/null | awk -F= '$1=="state" || $1=="gb" || $1=="last_result" {printf "%s=%s ", $1, $2}')"
+    perf_report
     report_short "$mq" "$mqe" "$gfx" "$dg" "$gl" "$dl"
     report_tail "Hang report" "$hung" 30
     report_tail "GPU hang report" "$gc" 100
     report_tail "Memory guard report" "$mq" 120
     if [ -s "$MEM_SERIES" ]; then report_tail "Memory before the game window, last game start (time, all Wine MB, game MB, processes, pressure, game CPU time, game threads)" "$MEM_SERIES" 30; fi
+    report_tail "Performance per minute, last game (minutes since start, time, phase 0 no window yet / 1 first $PERF_EARLY min / 2 after, game in front, game MB, CPU %, FPS avg, lowest second, GPU ms)" "$PERF_SERIES" 70
     report_tail "Game and official launcher search history" "$EXES_HISTORY" 15
     report_tail "Launcher play log" "$(newest "$LOG_DIR"/play-*.log)" 30
     if [ -z "$dg" ] || [ "$dlog" != "$ll" ]; then report_tail "Official launcher log" "$ll" 20; fi   # 진단 기록이면 아래 요약이 대신해요
