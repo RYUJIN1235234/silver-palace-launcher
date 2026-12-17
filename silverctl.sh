@@ -4,8 +4,9 @@
 #
 #   ./silverctl.sh setup                 Wine 런타임 + Windows 환경을 준비해요 (처음 한 번)
 #   ./silverctl.sh gptk-import [dmg]     Apple GPTK(Evaluation environment for Windows games)에서 D3DMetal을 가져와요
-#   ./silverctl.sh d3dmetal-license      이 저장소 릴리스에 올린 D3DMetal의 Apple 사용권을 글로 보여 줘요
-#   ./silverctl.sh get-d3dmetal --accept 사용권에 동의하고 그 D3DMetal(GPTK redist)을 받아서 가져와요 (macOS 27부터)
+#   ./silverctl.sh d3dmetal-license [4|3]   이 저장소 릴리스에 올린 D3DMetal의 Apple 사용권을 글로 보여 줘요
+#   ./silverctl.sh get-d3dmetal --accept [4|3]   사용권에 동의하고 그 판의 D3DMetal(GPTK redist)을 받아서 가져와요
+#                                        (4는 macOS 27부터. 판을 안 주면 이 맥에서 받을 수 있는 가장 새 판)
 #   ./silverctl.sh engine [d3dmetal|dxmt]  그래픽 엔진 보기 / 바꾸기 (UE5 DX12 게임은 d3dmetal)
 #   ./silverctl.sh install-runtime [--from <tar.xz>]   Wine을 실버 와인 최신판으로 그 자리에서 바꿔요 (Wine은 하나만 둬요,
 #                                        --from: 직접 빌드한 꾸러미. 그런 Wine은 런처가 알아서 바꾸지 않아요)
@@ -81,15 +82,13 @@ LITE_TAG="wine-sp13-lite"
 LITE_NAME="silver-wine-cx26.3.0-dxmt0.80-sp13-lite"
 LITE_SHA256="1254e0219a08b8ef90428d5389ab3ea7acc345b00e0ad50ad57bc604b98a8b48"
 LITE_MB=56
-# D3DMetal 4 (GPTK 4.0 베타 4의 redist 폴더를 고치지 않고 묶은 것 + Apple 사용권). Apple 사용권 2A(iii)/2C가 돈을 받지 않는
-# 배포를 허락해서 이 저장소 릴리스에 올려 두고, 사용자가 사용권에 동의하면 받아요. 체크섬이 비어 있으면 아직 올리지 않은 거예요.
-D3DMETAL_TAG="d3dmetal-4.0b4"
-D3DMETAL_ARCHIVE="gptk-4.0b4-redist.tar.xz"
-D3DMETAL_URL="https://github.com/SELCORE/silver-palace-launcher/releases/download/$D3DMETAL_TAG/$D3DMETAL_ARCHIVE"
-D3DMETAL_LICENSE_URL="https://github.com/SELCORE/silver-palace-launcher/releases/download/$D3DMETAL_TAG/License.rtf"
-D3DMETAL_SHA256="d1584a694ef4b4d77b254f5154af0a71d123597a56562fd02e9598b8c272d713"
-D3DMETAL_LICENSE_SHA256="5abb2d059be217663b00e8fd37e14411d374e11d17e3b744eebd49b8d17118c8"
-D3DMETAL_MB=29   # 받는 크기 (안내 글용)
+# D3DMetal (Apple GPTK의 redist 폴더를 고치지 않고 묶은 것 + Apple 사용권). Apple 사용권 2A(iii)/2C가 돈을 받지 않는 배포를
+# 허락해서 이 저장소 릴리스에 올려 두고, 사용자가 사용권에 동의하면 받아요. 판마다 한 줄: 버전 태그 압축파일 체크섬 사용권체크섬 MB 최소macOS.
+# 체크섬이 비어 있으면 아직 올리지 않은 판이에요. 4(4.0 베타)가 기본이고, 3(3.0)은 고를 수 있어요.
+D3DMETAL_RELEASES="
+4 d3dmetal-4.0b4 gptk-4.0b4-redist.tar.xz d1584a694ef4b4d77b254f5154af0a71d123597a56562fd02e9598b8c272d713 5abb2d059be217663b00e8fd37e14411d374e11d17e3b744eebd49b8d17118c8 29 27
+3 - - - - 0 15
+"
 # MetalFX: D3DMetal이 게임에 DLSS를 내놓고 Apple의 MetalFX 업스케일러로 돌려요 (D3DM_ENABLE_METALFX=1). 기본값은 여기 하나예요.
 METALFX_DEFAULT=1
 # 공식 PC 설치 파일: 공식 사이트(silverpalace.elementagames.com)의 PC 다운로드 단추와 같은 공개 주소예요. 늘 최신 설치
@@ -486,14 +485,27 @@ cmd_gptk_import() { # [dmg | 볼륨 | 폴더]
 # D3DMetal 4(GPTK 4.0 베타)가 기본이에요. macOS 27부터 돌아서, 그 맥에서 3을 가져오면 알려요.
 D3DMETAL_MIN_MACOS=27
 macos_major() { local M; M="$(macos_version)"; M="${M%%.*}"; [[ "$M" =~ ^[0-9]+$ ]] && echo "$M" || echo 0; }
-# 런처가 D3DMetal을 받아 줄 수 있나요: 릴리스 체크섬이 있고 macOS 27 이상
-d3dmetal_dl_ready() {
-  [[ "$D3DMETAL_SHA256" =~ ^[0-9a-f]{64}$ ]] && [[ "$D3DMETAL_LICENSE_SHA256" =~ ^[0-9a-f]{64}$ ]] &&
-    [ "$(macos_major)" -ge $D3DMETAL_MIN_MACOS ]
+# d3dmetal_pick <4|3>: 그 판의 D3DMETAL_* 값을 정해요. 이 맥에서 받을 수 없으면(체크섬 없음, macOS가 낮음) 거짓
+d3dmetal_pick() {
+  local v t a s l m o
+  while read -r v t a s l m o; do
+    [ "$v" = "$1" ] || continue
+    D3DMETAL_TAG="$t"; D3DMETAL_ARCHIVE="$a"; D3DMETAL_SHA256="$s"; D3DMETAL_LICENSE_SHA256="$l"; D3DMETAL_MB="$m"
+    D3DMETAL_URL="https://github.com/SELCORE/silver-palace-launcher/releases/download/$t/$a"
+    D3DMETAL_LICENSE_URL="https://github.com/SELCORE/silver-palace-launcher/releases/download/$t/License.rtf"
+    [[ "$s" =~ ^[0-9a-f]{64}$ ]] && [[ "$l" =~ ^[0-9a-f]{64}$ ]] && [ "$(macos_major)" -ge "$o" ]
+    return
+  done <<< "$D3DMETAL_RELEASES"
+  return 1
 }
-d3dmetal_license_file() { # 받은 사용권 파일 경로를 찍어요 (체크섬 확인)
-  local f="$CACHE_DIR/d3dmetal-License.rtf"
-  d3dmetal_dl_ready || die "이 맥에서는 D3DMetal을 받을 수 없어요. Apple에서 직접 받아 가져와 주세요."
+# 이 맥에서 받을 수 있는 판 (쉼표로)
+d3dmetal_dl_list() { local v out=""; for v in 4 3; do d3dmetal_pick "$v" && out="${out:+$out,}$v"; done; echo "$out"; }
+d3dmetal_dl_ready() { [ -n "$(d3dmetal_dl_list)" ]; }
+d3dmetal_default_ver() { if d3dmetal_pick 4; then echo 4; else echo 3; fi; }
+d3dmetal_license_file() { # <판>  받은 사용권 파일 경로를 찍어요 (체크섬 확인)
+  local f
+  d3dmetal_pick "$1" || die "이 맥에서는 D3DMetal을 받을 수 없어요. Apple에서 직접 받아 가져와 주세요."
+  f="$CACHE_DIR/d3dmetal-$D3DMETAL_LICENSE_SHA256.rtf"
   mkdir -p "$CACHE_DIR"
   if ! { [ -f "$f" ] && [ "$(sha_of "$f")" = "$D3DMETAL_LICENSE_SHA256" ]; }; then
     curl -fsL --proto '=https' --proto-redir '=https' --retry 3 --connect-timeout 20 -o "$f.part" "$D3DMETAL_LICENSE_URL" ||
@@ -503,11 +515,15 @@ d3dmetal_license_file() { # 받은 사용권 파일 경로를 찍어요 (체크�
   fi
   echo "$f"
 }
-cmd_d3dmetal_license() { local f; f="$(d3dmetal_license_file)"; textutil -convert txt -stdout "$f"; }
-cmd_get_d3dmetal() { # --accept
-  local tmp cached="$CACHE_DIR/$D3DMETAL_ARCHIVE" lic
+d3dmetal_ver_arg() { case "${1:-}" in 3|4) echo "$1" ;; "") d3dmetal_default_ver ;; *) die "D3DMetal 판은 4 또는 3" ;; esac; }
+cmd_d3dmetal_license() { local f; f="$(d3dmetal_license_file "$(d3dmetal_ver_arg "${1:-}")")"; textutil -convert txt -stdout "$f"; }
+cmd_get_d3dmetal() { # --accept [4|3]   그 판을 받아서 가져와요 (이미 받아 둔 압축이 있으면 그걸 써요)
+  local tmp cached lic ver
   [ "${1:-}" = --accept ] || die "Apple 사용권에 동의해야 D3DMetal을 받을 수 있어요."
-  lic="$(d3dmetal_license_file)"
+  ver="$(d3dmetal_ver_arg "${2:-}")"
+  lic="$(d3dmetal_license_file "$ver")"
+  d3dmetal_pick "$ver" || true
+  cached="$CACHE_DIR/$D3DMETAL_ARCHIVE"
   mkdir -p "$APP_HOME" "$CACHE_DIR"; rm -rf "$APP_HOME"/.d3dmetal-new.*
   tmp="$(mktemp -d "$APP_HOME/.d3dmetal-new.XXXXXX")"
   if [ -f "$cached" ] && [ "$(sha_of "$cached")" = "$D3DMETAL_SHA256" ]; then
@@ -1637,7 +1653,7 @@ cmd_status() {
   echo "engine=$(engine_current) (설정 $(setting engine))"
   echo "d3dmetal=$(cat "$ENGINE_DIR/d3dmetal/VERSION" 2>/dev/null || echo 없음)"
   echo "vram_cap_mb=$(vram_cap_mb)"
-  echo "d3dmetal_dl=$(d3dmetal_dl_ready && echo 1 || echo 0)"
+  echo "d3dmetal_dl=$(d3dmetal_dl_list)"
   echo "ace=$(ace_builtin && echo 내장 || echo 없음)"
   echo "runtime_latest=$RUNTIME_NAME"
   echo "runtime_flavor=$(setting runtime_flavor)"
@@ -3169,7 +3185,7 @@ main() {
   runtime_migrate
   case "$c" in
     setup) cmd_setup ;; install-runtime) cmd_install_runtime "$@" ;; init-prefix) cmd_init_prefix ;;
-    gptk-import) cmd_gptk_import "$@" ;; d3dmetal-license) cmd_d3dmetal_license ;; get-d3dmetal) cmd_get_d3dmetal "$@" ;; engine) cmd_engine "$@" ;;
+    gptk-import) cmd_gptk_import "$@" ;; d3dmetal-license) cmd_d3dmetal_license "$@" ;; get-d3dmetal) cmd_get_d3dmetal "$@" ;; engine) cmd_engine "$@" ;;
     install|install-launcher) cmd_install_launcher "$@" ;; get-game) cmd_get_game "$@" ;; get-installer) cmd_get_installer ;; set-exe) cmd_set_exe "$@" ;;
     open-c) cmd_open_c ;; open-game) cmd_open_game ;;
     check-update) cmd_check_update "$@" ;; self-update) cmd_self_update "$@" ;; update-result) cmd_update_result ;;

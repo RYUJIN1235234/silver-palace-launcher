@@ -321,7 +321,8 @@ final class Runner: ObservableObject {
     /// 기본 D3DMetal은 4 (GPTK 4.0 베타, macOS 27부터). 그보다 낮은 판을 가져왔으면 올리기를 권해요
     static let d3dmetal4MinMacOS = 27
     /// 이 저장소 릴리스에서 D3DMetal을 받을 수 있어요 (체크섬이 있고 macOS 27 이상)
-    var d3dmetalDL: Bool { status["d3dmetal_dl"] == "1" }
+    var d3dmetalDLVersions: [String] { (status["d3dmetal_dl"] ?? "").split(separator: ",").map(String.init) }
+    var d3dmetalDL: Bool { !d3dmetalDLVersions.isEmpty }
     var d3dmetalOld: Bool {
         gptkOK && d3dmetalMajor < 4 && ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= Runner.d3dmetal4MinMacOS
     }
@@ -1982,13 +1983,14 @@ struct LogSheet: View {
 /// D3DMetal을 받기 전에 Apple 사용권을 보여 주고 동의를 받아요 (Apple 사용권 2A(iii): 돈을 받지 않는 배포만 허락돼요)
 struct D3DMetalLicenseSheet: View {
     @ObservedObject var r: Runner
+    let ver: String
     @Environment(\.dismiss) var dismiss
     @State var text = ""
     @State var failed = false
     @State var agreed = false
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Apple 사용권 (D3DMetal)").font(.system(size: 15, weight: .semibold))
+            Text(verbatim: String(localized: "Apple 사용권 (D3DMetal)") + (ver == "4" ? " 4.0 beta" : " 3.0")).font(.system(size: 15, weight: .semibold))
             Text("D3DMetal은 Apple의 Game Porting Toolkit에 든 파일이에요. 이 런처는 Apple 사용권에 따라 고치지 않은 파일을 돈을 받지 않고 나눠 줘요. 받기 전에 아래 사용권을 읽어 주세요.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             ScrollView {
@@ -2001,7 +2003,7 @@ struct D3DMetalLicenseSheet: View {
             HStack {
                 Spacer()
                 Button("취소") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("동의하고 받기") { r.run(["get-d3dmetal", "--accept"]); dismiss() }
+                Button("동의하고 받기") { r.run(["get-d3dmetal", "--accept", ver]); dismiss() }
                     .keyboardShortcut(.defaultAction).disabled(!agreed || text.isEmpty || r.busy)
             }
         }
@@ -2010,7 +2012,7 @@ struct D3DMetalLicenseSheet: View {
         .foregroundStyle(Ink.silver)
         .background(Ink.ground)
         .onAppear {
-            r.run(["d3dmetal-license"], quiet: true) { out, ok in
+            r.run(["d3dmetal-license", ver], quiet: true) { out, ok in
                 if ok, !out.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { text = out } else { failed = true }
             }
         }
@@ -2028,6 +2030,7 @@ struct SettingsPanel: View {
     @State var extraArgs = ""
     @State var askRollback = false
     @State var showD3DMetalLicense = false
+    @State var d3dVer = "4"
 
     /// 공식 실행기의 게임 설정 창 모양: 위에 톱니와 제목, 왼쪽에 항목 목록, 오른쪽에 둥근 카드들(그룹 폼)
     var body: some View {
@@ -2060,7 +2063,7 @@ struct SettingsPanel: View {
                     switch tab {
                     case 0: gameTab
                     case 1: wineTab
-                    case 2: graphicsTab.sheet(isPresented: $showD3DMetalLicense) { D3DMetalLicenseSheet(r: r) }
+                    case 2: graphicsTab.sheet(isPresented: $showD3DMetalLicense) { D3DMetalLicenseSheet(r: r, ver: d3dVer) }
                     case 3: launcherTab
                     default: advancedTab
                     }
@@ -2243,12 +2246,26 @@ struct SettingsPanel: View {
                         Text(verbatim: r.gptkOK ? String(localized: "버전 \(r.status["d3dmetal"] ?? "")") : String(localized: "없음"))
                             .foregroundStyle(.secondary)
                         if r.d3dmetalDL && (!r.gptkOK || r.d3dmetalOld) {
-                            Button("D3DMetal 4 받기…") { showD3DMetalLicense = true }.disabled(r.busy)
+                            Button("D3DMetal 받기…") { d3dVer = r.d3dmetalDLVersions[0]; showD3DMetalLicense = true }.disabled(r.busy)
                         }
                         Button("Apple에서 받기") { NSWorkspace.shared.open(Runner.gptkPage) }
                             .help("Apple 개발자 사이트의 내려받기 목록을 열어요 (Apple 계정으로 로그인)")
                         Button(r.gptkOK ? "다시 가져오기…" : "가져오기…") { r.importGPTK() }.disabled(r.busy)
                     }
+                }
+                if r.d3dmetalDLVersions.count > 1 && r.gptkOK {
+                    Picker("D3DMetal 판", selection: Binding(get: { String(r.d3dmetalMajor) },
+                                                            set: { v in if v != String(r.d3dmetalMajor) { d3dVer = v; showD3DMetalLicense = true } })) {
+                        ForEach(r.d3dmetalDLVersions, id: \.self) { v in
+                            Text(v == "4" ? String(localized: "4.0 베타 (기본)") : String(localized: "3.0")).tag(v)
+                        }
+                        if !r.d3dmetalDLVersions.contains(String(r.d3dmetalMajor)) {
+                            Text(verbatim: r.status["d3dmetal"] ?? "").tag(String(r.d3dmetalMajor))
+                        }
+                    }
+                    .disabled(r.busy)
+                    Text("바꾸면 그 판을 받아서 바로 바꿔 끼워요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요. 4.0 베타에서 화면이 굳거나 게임이 안 켜지면 3.0으로 바꿔 보세요.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Text("1. ‘Apple에서 받기’로 ‘Evaluation environment for Windows games’ 디스크 이미지를 받아요. 2. ‘가져오기…’를 누르고 받은 파일을 골라요 (디스크 이미지를 열어 두었으면 바로 가져와요).")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

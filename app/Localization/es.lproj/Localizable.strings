@@ -614,10 +614,14 @@
 "불러오는 중…" = "Cargando…";
 "Apple 사용권을 읽었고 동의해요" = "He leído y acepto la licencia de Apple";
 "동의하고 받기" = "Aceptar y descargar";
-"D3DMetal 4 받기…" = "Obtener D3DMetal 4…";
 "이 맥에서는 D3DMetal을 받을 수 없어요. Apple에서 직접 받아 가져와 주세요." = "No se puede descargar D3DMetal en este Mac. Descárgalo tú mismo de Apple e impórtalo.";
 "Apple 사용권 파일이 올린 것과 달라요." = "El archivo de licencia de Apple es distinto del que se subió.";
 "Apple 사용권에 동의해야 D3DMetal을 받을 수 있어요." = "Tienes que aceptar la licencia de Apple para descargar D3DMetal.";
 "D3DMetal 받기 (약 %@MB)" = "Descargando D3DMetal (unos %@ MB)";
 "D3DMetal을 받지 못했어요." = "No se pudo descargar D3DMetal.";
 "D3DMetal 체크섬이 맞지 않아요." = "La suma de comprobación de D3DMetal no coincide.";
+"D3DMetal 받기…" = "Obtener D3DMetal…";
+"D3DMetal 판" = "Versión de D3DMetal";
+"4.0 베타 (기본)" = "4.0 beta (predeterminada)";
+"바꾸면 그 판을 받아서 바로 바꿔 끼워요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요. 4.0 베타에서 화면이 굳거나 게임이 안 켜지면 3.0으로 바꿔 보세요." = "Al cambiarla se descarga esa versión y se pone en uso al momento. Un cambio hecho durante la partida se aplica desde el siguiente inicio del juego. Si la imagen se congela o el juego no arranca con la 4.0 beta, prueba la 3.0.";
+"D3DMetal 판은 4 또는 3" = "La versión de D3DMetal debe ser 4 o 3";
