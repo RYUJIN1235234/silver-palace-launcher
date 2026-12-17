@@ -1364,6 +1364,7 @@ struct ContentView: View {
     @State var askExe = false
     @StateObject var official = OfficialArt()
     @StateObject var news = OfficialNews()
+    @AppStorage("newsHidden") var newsHidden = false   // 오른쪽 공지 판을 닫아 뒀는지
     /// 배경으로 공식 사이트 영상을 틀지 (기본은 공식 실행기 그림)
     @AppStorage("backgroundVideo") var motionBackground = false
     @Environment(\.openWindow) private var openWindow
@@ -1514,6 +1515,14 @@ struct ContentView: View {
                         .foregroundStyle(.white.opacity(0.85))
                 }
                 Spacer()
+                if newsHidden {
+                    Button("공지") { newsHidden = false }
+                        .buttonStyle(.plain).focusable(false)
+                        .font(.system(size: 12, weight: .medium))
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(.black.opacity(0.45), in: Capsule())
+                        .help("공식 공지와 패치 노트를 다시 열어요")
+                }
                 Text("비공식").font(.system(size: 10, weight: .semibold))
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(.white.opacity(0.14), in: Capsule())
@@ -1541,8 +1550,10 @@ struct ContentView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                 // 오른쪽: 공식 공지와 패치 노트 (불러오기 전에도 자리를 지켜서 화면이 흔들리지 않아요)
-                NewsPanel(news: news)
-                    .padding(.top, 10).padding(.trailing, 16)
+                if !newsHidden {
+                    NewsPanel(news: news)
+                        .padding(.top, 10).padding(.trailing, 16)
+                }
             }
         }
         .frame(width: Self.width, height: Self.heroHeight)
@@ -1761,7 +1772,7 @@ struct ContentView: View {
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
         .frame(width: 330, height: 106, alignment: .topLeading)
-        .background(Ink.panel.opacity(0.94), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(Ink.panel.opacity(0.55), in: RoundedRectangle(cornerRadius: 10, style: .continuous))   // 그림이 비쳐 보이게
     }
 
     /// 왼쪽 카드의 평소 모습 ‘내 플레이’: 오늘, 모두(판 수), 이번 주, 평균 FPS(최근 5판). 준비 상태는 오른쪽 위 한 줄로만:

@@ -648,3 +648,5 @@
 "최소 기록 중이에요" = "Minimale Aufzeichnung";
 "게임 창이 맨 앞에 있던 때만 재요. 타이틀과 로그인 화면(창이 뜨고 처음 몇 분)은 빼요. 기록 수준은 설정 > 그래픽에서 바꿔요." = "Nur gemessen, solange das Spielfenster vorne ist. Titel- und Anmeldebildschirm (die ersten Minuten nach dem Öffnen des Fensters) zählen nicht. Die Aufzeichnungsstufe änderst du unter Einstellungen > Grafik.";
 "record는 full 또는 light" = "record muss full oder light sein";
+"공식 공지와 패치 노트를 다시 열어요" = "Offizielle Ankündigungen und Patchnotes wieder zeigen";
+"닫기 (위쪽 ‘공지’로 다시 열어요)" = "Schließen (oben mit „Ankündigungen“ wieder öffnen)";
