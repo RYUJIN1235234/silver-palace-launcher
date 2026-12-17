@@ -87,7 +87,7 @@ LITE_MB=56
 # 체크섬이 비어 있으면 아직 올리지 않은 판이에요. 4(4.0 베타)가 기본이고, 3(3.0)은 고를 수 있어요.
 D3DMETAL_RELEASES="
 4 d3dmetal-4.0b4 gptk-4.0b4-redist.tar.xz d1584a694ef4b4d77b254f5154af0a71d123597a56562fd02e9598b8c272d713 5abb2d059be217663b00e8fd37e14411d374e11d17e3b744eebd49b8d17118c8 29 27
-3 - - - - 0 15
+3 d3dmetal-3.0 gptk-3.0-redist.tar.xz 5a734e119e9f4190ecff42e9af5e7ae9ca3f5e0f151df869d2ced3f940abf130 5abb2d059be217663b00e8fd37e14411d374e11d17e3b744eebd49b8d17118c8 15 15
 "
 # MetalFX: D3DMetal이 게임에 DLSS를 내놓고 Apple의 MetalFX 업스케일러로 돌려요 (D3DM_ENABLE_METALFX=1). 기본값은 여기 하나예요.
 METALFX_DEFAULT=1
