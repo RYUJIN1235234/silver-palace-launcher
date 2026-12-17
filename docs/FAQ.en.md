@@ -56,7 +56,7 @@ It happens with DX11. Set Settings > Game > DirectX to Auto or DX12.
 
 ### 12. Login fails with error -21001, or the login page keeps loading
 
-The game couldn't reach its settings or login servers. Windows players see this too, so it is a network problem, not the launcher or Wine. Check that `login.elementagames.com` opens in your browser, and try another network (a phone hotspot) or a VPN to Singapore or Japan.
+The game couldn't reach its settings or login servers. Windows players see this too, so it is a network problem, not the launcher or Wine. Check that `login.elementagames.com` opens in your browser, and try another network (a phone hotspot) or a VPN to Singapore or Japan. A player whose Wi-Fi failed logged in fine on a phone hotspot.
 
 ## Picture and graphics
 

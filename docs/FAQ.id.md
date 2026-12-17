@@ -56,7 +56,7 @@ Terjadi dengan DX11. Ubah Pengaturan > Game > DirectX ke Otomatis atau DX12.
 
 ### 12. Login gagal dengan error -21001, atau halaman login terus memuat
 
-Game tidak bisa terhubung ke server konfigurasi atau server login-nya. Pemain Windows juga mengalaminya, jadi ini masalah jaringan, bukan launcher atau Wine. Cek apakah `login.elementagames.com` terbuka di browser, lalu coba jaringan lain (hotspot ponsel) atau VPN ke Singapura atau Jepang.
+Game tidak bisa terhubung ke server konfigurasi atau server login-nya. Pemain Windows juga mengalaminya, jadi ini masalah jaringan, bukan launcher atau Wine. Cek apakah `login.elementagames.com` terbuka di browser, lalu coba jaringan lain (hotspot ponsel) atau VPN ke Singapura atau Jepang. Pemain yang gagal lewat Wi-Fi berhasil login memakai hotspot ponsel.
 
 ## Gambar dan grafis
 

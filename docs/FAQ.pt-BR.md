@@ -56,7 +56,7 @@ Acontece com DX11. Mude Ajustes > Jogo > DirectX para Automático ou DX12.
 
 ### 12. O login falha com o erro -21001, ou a página de login fica carregando
 
-O jogo não conseguiu acessar seus servidores de configuração ou de login. Jogadores de Windows também veem isso, então é um problema de rede, não do launcher nem do Wine. Veja se `login.elementagames.com` abre no seu navegador e tente outra rede (roteador do celular) ou uma VPN para Singapura ou Japão.
+O jogo não conseguiu acessar seus servidores de configuração ou de login. Jogadores de Windows também veem isso, então é um problema de rede, não do launcher nem do Wine. Veja se `login.elementagames.com` abre no seu navegador e tente outra rede (roteador do celular) ou uma VPN para Singapura ou Japão. Um jogador cujo Wi-Fi falhava conseguiu entrar pelo roteador do celular.
 
 ## Imagem e gráficos
 

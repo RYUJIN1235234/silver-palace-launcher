@@ -56,7 +56,7 @@ Pasa con DX11. Pon Configuración > Juego > DirectX en Automático o DX12.
 
 ### 12. El inicio de sesión falla con el error -21001, o la página de inicio de sesión no termina de cargar
 
-El juego no pudo conectar con sus servidores de configuración o de inicio de sesión. A los jugadores de Windows también les pasa, así que es un problema de red, no del lanzador ni de Wine. Comprueba que `login.elementagames.com` se abre en tu navegador y prueba otra red (el punto de acceso del móvil) o una VPN a Singapur o Japón.
+El juego no pudo conectar con sus servidores de configuración o de inicio de sesión. A los jugadores de Windows también les pasa, así que es un problema de red, no del lanzador ni de Wine. Comprueba que `login.elementagames.com` se abre en tu navegador y prueba otra red (el punto de acceso del móvil) o una VPN a Singapur o Japón. Un jugador al que le fallaba el Wi-Fi pudo iniciar sesión con el punto de acceso del móvil.
 
 ## Imagen y gráficos
 

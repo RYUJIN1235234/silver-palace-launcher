@@ -56,7 +56,7 @@ Das passiert mit DX11. Stelle Einstellungen > Spiel > DirectX auf Automatisch od
 
 ### 12. Die Anmeldung scheitert mit Fehler -21001, oder die Anmeldeseite lädt endlos
 
-Das Spiel erreicht seine Konfigurations- oder Anmeldeserver nicht. Windows-Spieler sehen das auch, es ist also ein Netzwerkproblem, nicht der Launcher oder Wine. Prüfe, ob `login.elementagames.com` in deinem Browser öffnet, und versuch ein anderes Netz (Handy-Hotspot) oder ein VPN nach Singapur oder Japan.
+Das Spiel erreicht seine Konfigurations- oder Anmeldeserver nicht. Windows-Spieler sehen das auch, es ist also ein Netzwerkproblem, nicht der Launcher oder Wine. Prüfe, ob `login.elementagames.com` in deinem Browser öffnet, und versuch ein anderes Netz (Handy-Hotspot) oder ein VPN nach Singapur oder Japan. Ein Spieler, bei dem es im WLAN scheiterte, konnte sich über den Handy-Hotspot anmelden.
 
 ## Bild und Grafik
 

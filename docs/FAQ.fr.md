@@ -56,7 +56,7 @@ Cela arrive avec DX11. Réglez Réglages > Jeu > DirectX sur Auto ou DX12.
 
 ### 12. La connexion échoue avec l'erreur -21001, ou la page de connexion charge sans fin
 
-Le jeu n'arrive pas à joindre ses serveurs de configuration ou de connexion. Les joueurs Windows l'ont aussi : c'est un problème de réseau, pas du lanceur ni de Wine. Vérifie que `login.elementagames.com` s'ouvre dans ton navigateur, et essaie un autre réseau (partage de connexion du téléphone) ou un VPN vers Singapour ou le Japon.
+Le jeu n'arrive pas à joindre ses serveurs de configuration ou de connexion. Les joueurs Windows l'ont aussi : c'est un problème de réseau, pas du lanceur ni de Wine. Vérifie que `login.elementagames.com` s'ouvre dans ton navigateur, et essaie un autre réseau (partage de connexion du téléphone) ou un VPN vers Singapour ou le Japon. Un joueur dont le Wi-Fi échouait a pu se connecter via le partage de connexion de son téléphone.
 
 ## Image et graphismes
 
