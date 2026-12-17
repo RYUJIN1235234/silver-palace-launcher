@@ -217,15 +217,16 @@ Play restarts it.)
 
 ## Wine runtime
 
-The launcher uses one Wine: Silver Wine (`silver-wine-cx26.3.0-dxmt0.80-sp12`), built only for this game from CrossOver
+The launcher uses one Wine: Silver Wine (`silver-wine-cx26.3.0-dxmt0.80-sp13`), built only for this game from CrossOver
 26.3 sources with DXMT 0.80 and the ACE patches below. It is built on a Mac with `runtime/release-wine-mac.sh` and
-published as the `wine-sp12` release (and `wine-sp12-lite` for slower Macs); the launcher checks its SHA-256 before installing it. Since sp3 a game window
+published as the `wine-sp13` release (and `wine-sp13-lite` for slower Macs); the launcher checks its SHA-256 before installing it. Since sp3 a game window
 that cannot be seen (behind other windows, or with the screen locked) draws at most 60 frames a second, as a visible
 one does on a 60 Hz display: on the title screen behind another window that saved about 0.8 CPU core. Since sp10 Wine
 is built with SDL2, so a DualSense, DualShock 4, Switch Pro or other known controller reaches the game as an XInput
 controller (the only way the game reads controllers; before, only Xbox controllers worked). Since sp11 small stick moves near
 the centre are ignored, so they do not make the game switch its button prompts between controller and keyboard. Since sp12 a folder on an external disk
 (`Z:\Volumes\<disk>\...`) reports its free space, so the official installer no longer shows "Storage available: -1B" there.
+Since sp13 the Dock and menu bar stay hidden while the game is full screen and in front, so the pointer at the bottom edge no longer brings up the Dock and the Mac cursor.
 
 - `install-runtime` replaces the Wine in `wine/` in place. It refuses while the game, the official launcher or any other
   Wine program runs, and puts the old Wine back if the swap fails.

@@ -335,6 +335,8 @@
 "Wine은 실버 팰리스용으로 빌드한 실버 와인 하나만 써요 (CrossOver 26.3 소스 + DXMT, ACE 패치 포함). 새 판이 나오면 게임과 공식 실행기가 꺼져 있을 때 런처가 그 자리에서 바꿔요." = "The launcher uses one Wine: Silver Wine, built for Silver Palace (CrossOver 26.3 sources plus DXMT, with the ACE patches). When a new version comes out, the launcher replaces it in place while the game and the official launcher are closed.";
 "MetalFX 업스케일러 (DLSS)" = "MetalFX upscaler (DLSS)";
 "켜면 게임의 안티에일리어싱 목록에 DLSS가 생기고, DLSS가 Apple의 MetalFX 업스케일러로 돌아가요. ACE가 이를 어떻게 보는지는 아직 몰라요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요." = "When on, DLSS appears in the game's anti-aliasing list and runs on Apple's MetalFX upscaler. How ACE treats this is not known yet. A change made while the game runs applies from the next Play.";
+"Metal 4로 그리기" = "Render with Metal 4";
+"게임을 하다가 화면이 굳으면 꺼 보세요. 끄면 D3DMetal 4가 DX12를 예전 Metal 3 방식으로 그려요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요." = "If the picture freezes while you play, try turning this off. D3DMetal 4 then renders DX12 the older way, with Metal 3. A change made while the game runs applies from the next Start Game.";
 "지금 Wine에는 ACE 패치가 없어요. 설정 > Wine에서 실버 와인으로 바꿔 주세요." = "The current Wine has no ACE patches. Switch to Silver Wine in Settings > Wine.";
 "게임과 공식 실행기를 끈 뒤에 Wine을 바꿔 주세요." = "Close the game and the official launcher before replacing Wine.";
 "이 런처 판에는 Wine 런타임 체크섬이 아직 없어서 받을 수 없어요." = "This launcher version doesn't have the Wine runtime checksum yet, so it can't download the runtime.";
