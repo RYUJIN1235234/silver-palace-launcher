@@ -144,7 +144,7 @@ download() {
 # ---------- 설정 ----------
 setting_default() {
   case "$1" in
-    engine) echo d3dmetal ;; dx) echo auto ;; runtime_flavor) echo standard ;; pad_icons) echo game ;; metal_hud|retina|game_mode_force|auto_quit|power_preset|wine_log|web_gpu) echo 0 ;;
+    engine) echo d3dmetal ;; dx) echo auto ;; runtime_flavor) echo standard ;; pad_icons) echo game ;; metal_hud|retina|game_mode_force|auto_quit|power_preset|wine_log|web_gpu|fsr_metalfx) echo 0 ;;
     left_cmd_ctrl|game_hangul|tpshell|launcher_bg|launcher_close|launcher_warm|mem_guard|metal4) echo 1 ;; metalfx) echo "$METALFX_DEFAULT" ;; log_keep_days|log_max_gb) echo 0 ;; *) echo "" ;;
   esac
 }
@@ -158,7 +158,7 @@ cmd_set() { # <이름> <값>
   case "$k" in
     engine) case "$v" in d3dmetal|dxmt) ;; *) die "engine은 d3dmetal 또는 dxmt" ;; esac ;;
     dx) case "$v" in auto|11|12) ;; *) die "dx는 auto, 11, 12" ;; esac ;;
-    metal_hud|retina|left_cmd_ctrl|metalfx|game_hangul|game_mode_force|auto_quit|tpshell|launcher_bg|launcher_close|launcher_warm|power_preset|mem_guard|web_gpu|metal4)
+    metal_hud|retina|left_cmd_ctrl|metalfx|game_hangul|game_mode_force|auto_quit|tpshell|launcher_bg|launcher_close|launcher_warm|power_preset|mem_guard|web_gpu|metal4|fsr_metalfx)
       case "$v" in 0|1) ;; *) die "%s는 0 또는 1" "$k" ;; esac ;;
     extra_args) ;;
     wine_log) case "$v" in 0|1|2) ;; *) die "wine_log는 0, 1, 2" ;; esac ;;
@@ -204,7 +204,7 @@ cmd_set() { # <이름> <값>
         ( preset_restore "$(cat "$POWER_MARK")" ) >/dev/null 2>&1 || true
         rm -f "$POWER_MARK"
       fi ;;
-    metalfx|metal4|tpshell|metal_hud|engine|wine_log|retina)
+    metalfx|metal4|tpshell|metal_hud|engine|wine_log|retina|fsr_metalfx)
       rm -f "$LAUNCHER_STALE"
       if launcher_up; then
         if launcher_in_use; then touch "$LAUNCHER_STALE"; else cmd_launcher_quit >/dev/null 2>&1 || true; fi
@@ -214,7 +214,7 @@ cmd_set() { # <이름> <값>
 }
 cmd_settings() {
   local k
-  for k in engine metalfx metal4 dx metal_hud retina left_cmd_ctrl extra_args game_hangul game_mode_force auto_quit tpshell launcher_bg launcher_close launcher_warm power_preset runtime_flavor game_lang log_keep_days log_max_gb mem_guard wine_log pad_icons web_gpu start_preset; do
+  for k in engine metalfx metal4 fsr_metalfx dx metal_hud retina left_cmd_ctrl extra_args game_hangul game_mode_force auto_quit tpshell launcher_bg launcher_close launcher_warm power_preset runtime_flavor game_lang log_keep_days log_max_gb mem_guard wine_log pad_icons web_gpu start_preset; do
     echo "$k=$(setting "$k")"
   done
   # 설정이 아니라 알림: 게임 모드를 강제로 켜는 도구(Xcode의 gamepolicyctl)가 있는지
@@ -235,6 +235,11 @@ wine_env() {
   # Metal 4: D3DMetal 4는 macOS 27부터 DX12를 Metal 4로 그려요. 4.0b4로 하다가 GPU가 멈춰(AGX Channel error, MTL4 시간 초과)
   # macOS가 게임의 그래픽 작업을 막은 적이 있어서, 끄면 Metal 3 방식으로 돌려요. D3DMetal 3은 이 값을 몰라서 그대로예요.
   if [ "$(setting metal4)" = 0 ]; then extra+=(D3DM_MTL4=0); fi
+  # FSR 프레임 생성 -> MetalFX (fsr_metalfx, 기본 꺼짐): 게임의 amd_fidelityfx_framegeneration_dx12.dll 대신 앱에 든 다리(app/fsrmfx)를
+  # Wine 내장 DLL로 올려요. 디스크의 게임 파일은 그대로지만 게임 프로세스 안에서는 AMD 서명 DLL이 바뀌어서 안티치트가 볼 수 있어요.
+  local fg; if fg="$(fsr_metalfx_dir)"; then
+    extra+=("WINEDLLPATH=$fg${WINEDLLPATH:+:$WINEDLLPATH}" "WINEDLLOVERRIDES=${WINEDLLOVERRIDES:+$WINEDLLOVERRIDES;}amd_fidelityfx_framegeneration_dx12=b")
+  fi
   # ROSETTA_ADVERTISE_AVX=1: Rosetta can run AVX/AVX2 but hides them (and OSXSAVE/XCR0) from CPUID by default.
   # The game's network plugin uses libsodium AES-256-GCM, which needs AVX; without it the client refuses to
   # connect ("AES-256-GCM is unavailable") and Start on the title screen does nothing.
@@ -2066,6 +2071,15 @@ ue_crash_globs() { # UE 크래시 폴더들 (정리의 crashes 항목도 써요)
   ls -d "$(game_dir)"/SilverPalace/Saved/Crashes/* "$DRIVE_C"/users/*/AppData/Local/SilverPalace/Saved/Crashes/* 2>/dev/null || true
 }
 metalfx_active() { [ "$(setting metalfx)" = 1 ] && [ "$(engine_current)" = d3dmetal ]; }
+# FSR 프레임 생성 다리를 쓸 수 있으면 그 폴더(안에 x86_64-windows/)를 찍어요: 설정이 켜져 있고, MetalFX가 켜진 D3DMetal이고,
+# D3DMetal이 4 이상(MetalFX 프레임 보간은 GPTK 4부터)이고, 앱에 DLL이 들어 있을 때만
+fsr_metalfx_dir() {
+  [ "$(setting fsr_metalfx)" = 1 ] && metalfx_active || return 1
+  local v; v="$(cat "$ENGINE_DIR/d3dmetal/VERSION" 2>/dev/null || true)"
+  [ "${v%%.*}" -ge 4 ] 2>/dev/null || return 1
+  local dll; dll="$(res_exe fsrmfx/x86_64-windows/amd_fidelityfx_framegeneration_dx12.dll)" || return 1
+  dirname "$(dirname "$dll")"
+}
 # UE 파일을 글자로 읽어요 (UTF-16으로 쓰였어도 읽히게 NUL을 지워요)
 ue_text() { LC_ALL=C tr -d '\000\r' < "$1" 2>/dev/null || true; }
 # CrashContext.runtime-xml 글(ue_text로 한 번 읽은 것)의 칸 하나
@@ -2112,7 +2126,7 @@ gpu_crash_scan() { # <판 시작 시각> <그 판의 MetalFX 0/1> [wait]
     echo "CrashType: $(ue_field "$x" CrashType)"
     echo "ErrorMessage: $(ue_field "$x" ErrorMessage)"
     echo "MetalFX on for this game: $([ "${2:-0}" = 1 ] && echo yes || echo no)"
-    echo "Settings now: engine=$(engine_current) metalfx=$(setting metalfx) metal4=$(setting metal4) dx=$(setting dx) D3DMetal=$(cat "$ENGINE_DIR/d3dmetal/VERSION" 2>/dev/null || echo none) runtime=$(runtime_active)"
+    echo "Settings now: engine=$(engine_current) metalfx=$(setting metalfx) metal4=$(setting metal4) fsr_metalfx=$(setting fsr_metalfx) dx=$(setting dx) D3DMetal=$(cat "$ENGINE_DIR/d3dmetal/VERSION" 2>/dev/null || echo none) runtime=$(runtime_active)"
     echo
     echo "--- Crash context fields"
     for k in CrashGUID IsStall SecondsSinceStart EngineVersion BuildVersion GameName UserActivityHint GameStateName \

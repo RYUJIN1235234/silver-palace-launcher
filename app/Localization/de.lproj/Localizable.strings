@@ -603,3 +603,5 @@
 "잘 돼요: 내 맥 결과 공유" = "Läuft: Ergebnisse meines Macs teilen";
 "어디까지 얼마나 해 봤고, 어땠나요? (예: 필드 30분, 전투 중 끊김 없음)" = "Wie weit und wie lange hast du gespielt, und wie lief es? (z. B. 30 Min. im Feld, keine Ruckler im Kampf)";
 "안 되거나 이상한 건 있었나요? (없으면 비워 두세요)" = "Hat etwas nicht funktioniert oder sah falsch aus? (sonst leer lassen)";
+"FSR 프레임 생성을 MetalFX로 (실험)" = "FSR-Frame-Generierung über MetalFX (experimentell)";
+"켜면 게임에서 FSR 프레임 생성을 골랐을 때 끼워 넣는 프레임을 Apple의 MetalFX가 만들어요. MetalFX 업스케일러가 켜져 있어야 해요. 게임 파일은 그대로지만 게임 안에서 AMD의 서명된 파일 대신 런처의 파일이 쓰여서, 안티치트(ACE)가 이를 문제 삼으면 계정이 정지될 수 있어요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요." = "Wenn aktiv und im Spiel FSR-Frame-Generierung gewählt ist, erzeugt Apples MetalFX die eingefügten Frames. MetalFX-Upscaler muss an sein. Die Spieldateien bleiben unverändert, aber im Spiel wird die Datei des Launchers statt der von AMD signierten verwendet. Erkennt der Anti-Cheat (ACE) das, könnte dein Konto gesperrt werden. Änderungen während des Spiels gelten ab dem nächsten Spielstart.";

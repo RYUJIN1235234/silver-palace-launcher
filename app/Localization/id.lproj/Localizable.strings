@@ -603,3 +603,5 @@
 "잘 돼요: 내 맥 결과 공유" = "Berjalan: bagikan hasil Mac saya";
 "어디까지 얼마나 해 봤고, 어땠나요? (예: 필드 30분, 전투 중 끊김 없음)" = "Sejauh dan selama apa kamu bermain, dan bagaimana jalannya? (mis. 30 menit di lapangan, tidak patah-patah saat bertarung)";
 "안 되거나 이상한 건 있었나요? (없으면 비워 두세요)" = "Ada yang tidak berfungsi atau terlihat aneh? (kosongkan jika tidak ada)";
+"FSR 프레임 생성을 MetalFX로 (실험)" = "Pembuatan frame FSR lewat MetalFX (eksperimental)";
+"켜면 게임에서 FSR 프레임 생성을 골랐을 때 끼워 넣는 프레임을 Apple의 MetalFX가 만들어요. MetalFX 업스케일러가 켜져 있어야 해요. 게임 파일은 그대로지만 게임 안에서 AMD의 서명된 파일 대신 런처의 파일이 쓰여서, 안티치트(ACE)가 이를 문제 삼으면 계정이 정지될 수 있어요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요." = "Jika aktif dan pembuatan frame FSR dipilih di game, MetalFX dari Apple membuat frame yang disisipkan. Perlu upscaler MetalFX aktif. File game tidak diubah, tetapi di dalam game file launcher dipakai menggantikan file bertanda tangan AMD, jadi jika anti-cheat (ACE) mendeteksinya akunmu bisa diblokir. Perubahan saat bermain berlaku mulai Mulai Game berikutnya.";

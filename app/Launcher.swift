@@ -2189,6 +2189,10 @@ struct SettingsPanel: View {
                         .disabled((r.settings["engine"] ?? "d3dmetal") != "d3dmetal")
                     Text("게임을 하다가 화면이 굳으면 꺼 보세요. 끄면 D3DMetal 4가 DX12를 예전 Metal 3 방식으로 그려요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Toggle("FSR 프레임 생성을 MetalFX로 (실험)", isOn: r.toggle("fsr_metalfx"))
+                        .disabled((r.settings["engine"] ?? "d3dmetal") != "d3dmetal" || r.settings["metalfx"] != "1")
+                    Text("켜면 게임에서 FSR 프레임 생성을 골랐을 때 끼워 넣는 프레임을 Apple의 MetalFX가 만들어요. MetalFX 업스케일러가 켜져 있어야 해요. 게임 파일은 그대로지만 게임 안에서 AMD의 서명된 파일 대신 런처의 파일이 쓰여서, 안티치트(ACE)가 이를 문제 삼으면 계정이 정지될 수 있어요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 LabeledContent("D3DMetal") {
                     HStack {
