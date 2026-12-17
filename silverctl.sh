@@ -47,6 +47,7 @@
 #       mem_guard(0/1, 게임 창이 뜨기 전에 Wine 메모리가 맥 메모리의 70%를 넘으면 게임을 꺼요. 지금 값은 ./silverctl.sh memory)
 #       pad_icons(game/ps/xbox, 게임 안 컨트롤러 버튼 그림. game은 게임 기본으로 두고, ps와 xbox는 그 그림으로 고정해요)
 #       web_gpu(0/1, 게임 안 웹 화면(User Center, 로그인 창)을 GPU로 그려요. 0이면 Engine.ini에 r.CEFGPUAcceleration=0을 적어요)
+#       metal4(0/1, D3DMetal 4부터 있는 Metal 4 방식. 0이면 D3DM_MTL4=0을 넘겨 Metal 3 방식으로 그려요)
 #       wine_log(0/1/2, 진단 기록: 게임을 켤 때 Wine과 DXMT가 하는 일을 실행기 로그에 적어요. 2는 1과 같아요. 느려져요)
 set -euo pipefail
 
@@ -144,7 +145,7 @@ download() {
 setting_default() {
   case "$1" in
     engine) echo d3dmetal ;; dx) echo auto ;; runtime_flavor) echo standard ;; pad_icons) echo game ;; metal_hud|retina|game_mode_force|auto_quit|power_preset|wine_log|web_gpu) echo 0 ;;
-    left_cmd_ctrl|game_hangul|tpshell|launcher_bg|launcher_close|launcher_warm|mem_guard) echo 1 ;; metalfx) echo "$METALFX_DEFAULT" ;; log_keep_days|log_max_gb) echo 0 ;; *) echo "" ;;
+    left_cmd_ctrl|game_hangul|tpshell|launcher_bg|launcher_close|launcher_warm|mem_guard|metal4) echo 1 ;; metalfx) echo "$METALFX_DEFAULT" ;; log_keep_days|log_max_gb) echo 0 ;; *) echo "" ;;
   esac
 }
 setting() { # <이름>
@@ -157,7 +158,7 @@ cmd_set() { # <이름> <값>
   case "$k" in
     engine) case "$v" in d3dmetal|dxmt) ;; *) die "engine은 d3dmetal 또는 dxmt" ;; esac ;;
     dx) case "$v" in auto|11|12) ;; *) die "dx는 auto, 11, 12" ;; esac ;;
-    metal_hud|retina|left_cmd_ctrl|metalfx|game_hangul|game_mode_force|auto_quit|tpshell|launcher_bg|launcher_close|launcher_warm|power_preset|mem_guard|web_gpu)
+    metal_hud|retina|left_cmd_ctrl|metalfx|game_hangul|game_mode_force|auto_quit|tpshell|launcher_bg|launcher_close|launcher_warm|power_preset|mem_guard|web_gpu|metal4)
       case "$v" in 0|1) ;; *) die "%s는 0 또는 1" "$k" ;; esac ;;
     extra_args) ;;
     wine_log) case "$v" in 0|1|2) ;; *) die "wine_log는 0, 1, 2" ;; esac ;;
@@ -188,7 +189,7 @@ cmd_set() { # <이름> <값>
   if [ "$k" = game_mode_force ]; then
     if [ "$v" = 0 ]; then game_mode_force_end; elif game_up; then game_mode_force_begin; fi
   fi
-  # MetalFX, tpshell, Metal HUD, 진단 기록과 엔진(MetalFX 값이 엔진에 따라요)은 게임이 공식 실행기에게서 물려받는 환경 값이고
+  # MetalFX, Metal 4, tpshell, Metal HUD, 진단 기록과 엔진(MetalFX 값이 엔진에 따라요)은 게임이 공식 실행기에게서 물려받는 환경 값이고
   # Retina는 Wine 프로세스가 켜질 때만 읽는 값이라,
   # 실행기가 새로 켜져야 바뀌어요. 숨어서 쉬거나 미리 켜 둔 실행기는 바로 꺼요 (앱이 다시 미리 켜요). 게임 중, 게임을 켜는 중,
   # 받는 중이거나 창을 열어 둔 실행기는 표시만 해 두고 다음 게임시작 때 새로 켜요.
@@ -203,7 +204,7 @@ cmd_set() { # <이름> <값>
         ( preset_restore "$(cat "$POWER_MARK")" ) >/dev/null 2>&1 || true
         rm -f "$POWER_MARK"
       fi ;;
-    metalfx|tpshell|metal_hud|engine|wine_log|retina)
+    metalfx|metal4|tpshell|metal_hud|engine|wine_log|retina)
       rm -f "$LAUNCHER_STALE"
       if launcher_up; then
         if launcher_in_use; then touch "$LAUNCHER_STALE"; else cmd_launcher_quit >/dev/null 2>&1 || true; fi
@@ -213,7 +214,7 @@ cmd_set() { # <이름> <값>
 }
 cmd_settings() {
   local k
-  for k in engine metalfx dx metal_hud retina left_cmd_ctrl extra_args game_hangul game_mode_force auto_quit tpshell launcher_bg launcher_close launcher_warm power_preset runtime_flavor game_lang log_keep_days log_max_gb mem_guard wine_log pad_icons web_gpu start_preset; do
+  for k in engine metalfx metal4 dx metal_hud retina left_cmd_ctrl extra_args game_hangul game_mode_force auto_quit tpshell launcher_bg launcher_close launcher_warm power_preset runtime_flavor game_lang log_keep_days log_max_gb mem_guard wine_log pad_icons web_gpu start_preset; do
     echo "$k=$(setting "$k")"
   done
   # 설정이 아니라 알림: 게임 모드를 강제로 켜는 도구(Xcode의 gamepolicyctl)가 있는지
@@ -231,6 +232,9 @@ wine_env() {
   if [ "$(setting tpshell)" = 1 ]; then extra+=(WINE_SILVER_TPSHELL=1); else extra+=(WINE_SILVER_TPSHELL=0); fi
   # MetalFX: D3DMetal일 때만 넘기고, 끄면 아무것도 넘기지 않아요
   if metalfx_active; then extra+=(D3DM_ENABLE_METALFX=1); fi
+  # Metal 4: D3DMetal 4는 macOS 27부터 DX12를 Metal 4로 그려요. 4.0b4로 하다가 GPU가 멈춰(AGX Channel error, MTL4 시간 초과)
+  # macOS가 게임의 그래픽 작업을 막은 적이 있어서, 끄면 Metal 3 방식으로 돌려요. D3DMetal 3은 이 값을 몰라서 그대로예요.
+  if [ "$(setting metal4)" = 0 ]; then extra+=(D3DM_MTL4=0); fi
   # ROSETTA_ADVERTISE_AVX=1: Rosetta can run AVX/AVX2 but hides them (and OSXSAVE/XCR0) from CPUID by default.
   # The game's network plugin uses libsodium AES-256-GCM, which needs AVX; without it the client refuses to
   # connect ("AES-256-GCM is unavailable") and Start on the title screen does nothing.
@@ -431,9 +435,28 @@ cmd_gptk_import() { # [dmg | 볼륨 | 폴더]
   done
   echo "$ver" > "$out/VERSION"
   [ -n "$mnt" ] && hdiutil detach "$mnt" >/dev/null
+  # 이미 D3DMetal로 쓰던 중이면 새 판을 바로 넣어요. 게임이나 공식 실행기가 떠 있으면 다음 게임시작 때 넣어요 (engine_apply).
+  if [ "$(engine_current)" = d3dmetal ] && d3dmetal_stale; then
+    if game_up; then touch "$LAUNCHER_STALE"
+    else
+      if launcher_up; then
+        if launcher_in_use; then touch "$LAUNCHER_STALE"; else cmd_launcher_quit >/dev/null 2>&1 || true; fi
+      fi
+      launcher_up || engine_apply d3dmetal
+    fi
+    echo "D3DMetal $ver 를 가져왔어요."
+    return 0
+  fi
   echo "D3DMetal $ver 를 가져왔어요. 지금 엔진: $(engine_current) → ./silverctl.sh engine d3dmetal"
 }
 engine_current() { cat "$WINE_DIR/.silver-engine" 2>/dev/null || echo none; }
+# 가져와 둔 D3DMetal(engines/)과 Wine에 넣은 것이 다른가요: 새 판을 다시 가져오면 엔진 이름은 같아도 파일을 다시 넣어야 해요
+d3dmetal_stale() {
+  local a="$ENGINE_DIR/d3dmetal/external" b="$WINE_DIR/lib/external" f
+  [ -d "$a/D3DMetal.framework" ] && [ -s "$ENGINE_DIR/d3dmetal/VERSION" ] || return 1   # 가져오다 만 것(VERSION을 맨 끝에 써요)은 넣지 않아요
+  for f in D3DMetal.framework/Versions/A/Resources/Info.plist libd3dshared.dylib; do cmp -s "$a/$f" "$b/$f" || return 0; done
+  return 1
+}
 gfx_files() { # <wine lib/wine 폴더> 안의 바꿀 파일 목록 (상대 경로)
   local base="$1" n d
   for d in x86_64-windows x86_64-unix; do
@@ -459,7 +482,7 @@ gfx_keep_wine() {
 engine_apply() { # <d3dmetal|dxmt> [force]  force: 같은 엔진이어도 파일을 다시 넣어요 (고치기)
   local want="$1" cur lw="$WINE_DIR/lib/wine" bk="$GFX_BK" f
   cur="$(engine_current)"
-  if [ "$cur" = "$want" ] && [ "${2:-}" != force ]; then
+  if [ "$cur" = "$want" ] && [ "${2:-}" != force ] && ! { [ "$want" = d3dmetal ] && d3dmetal_stale; }; then
     # 예전 판이 d3d9까지 지운 D3DMetal 설치를 여기서 고쳐요 (게임 시작·실행기 열기 때마다 지나가요)
     # mscoree,mshtml=: Mono/Gecko 설치 창을 띄우지 않아요 (cmd_init_prefix와 같아요). 띄우면 창을 닫을 때까지 멈춰요.
     if [ "$cur" = d3dmetal ] && gfx_keep_wine && [ -d "$DRIVE_C" ]; then WINEDLLOVERRIDES="mscoree,mshtml=" w wineboot -u >/dev/null 2>&1 || true; fi
@@ -2088,7 +2111,7 @@ gpu_crash_scan() { # <판 시작 시각> <그 판의 MetalFX 0/1> [wait]
     echo "CrashType: $(ue_field "$x" CrashType)"
     echo "ErrorMessage: $(ue_field "$x" ErrorMessage)"
     echo "MetalFX on for this game: $([ "${2:-0}" = 1 ] && echo yes || echo no)"
-    echo "Settings now: engine=$(engine_current) metalfx=$(setting metalfx) dx=$(setting dx) D3DMetal=$(cat "$ENGINE_DIR/d3dmetal/VERSION" 2>/dev/null || echo none) runtime=$(runtime_active)"
+    echo "Settings now: engine=$(engine_current) metalfx=$(setting metalfx) metal4=$(setting metal4) dx=$(setting dx) D3DMetal=$(cat "$ENGINE_DIR/d3dmetal/VERSION" 2>/dev/null || echo none) runtime=$(runtime_active)"
     echo
     echo "--- Crash context fields"
     for k in CrashGUID IsStall SecondsSinceStart EngineVersion BuildVersion GameName UserActivityHint GameStateName \
@@ -2252,7 +2275,7 @@ mem_mark() { # <Wine 전체 MB> <게임 MB> <압박 단계> <Wine pid들>
     echo "Mac memory: $(mac_memory_mb) MB; limit ${MEM_GUARD_PCT}%, or ${MEM_GUARD_CRIT}% under critical memory pressure"
     echo "Memory pressure level: $3 (1 normal, 2 warning, 4 critical)"
     sysctl vm.swapusage 2>/dev/null || true
-    echo "Settings: engine=$(setting engine) tpshell=$(setting tpshell) metalfx=$(setting metalfx) dx=$(setting dx) runtime=$(runtime_active) game=$(game_version)"
+    echo "Settings: engine=$(setting engine) tpshell=$(setting tpshell) metalfx=$(setting metalfx) metal4=$(setting metal4) dx=$(setting dx) runtime=$(runtime_active) game=$(game_version)"
     if [ -n "$gp" ]; then   # 이름이 아니라 숫자만 적어요 (명령줄은 읽지 않아요)
       echo "Game process: pid $gp, $(ps -o %cpu=,time=,rss=,etime= -p "$gp" 2>/dev/null | awk '{ printf "%s%% CPU now, %s CPU time, RSS %d MB, up %s", $1, $2, $3 / 1024, $4 }' || true)"
     fi

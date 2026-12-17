@@ -335,6 +335,8 @@
 "Wine은 실버 팰리스용으로 빌드한 실버 와인 하나만 써요 (CrossOver 26.3 소스 + DXMT, ACE 패치 포함). 새 판이 나오면 게임과 공식 실행기가 꺼져 있을 때 런처가 그 자리에서 바꿔요." = "Der Launcher nutzt nur ein Wine: Silver Wine, gebaut für Silver Palace (Quellen von CrossOver 26.3 plus DXMT, mit den ACE-Patches). Erscheint eine neue Version, ersetzt der Launcher es an Ort und Stelle, während Spiel und offizieller Launcher geschlossen sind.";
 "MetalFX 업스케일러 (DLSS)" = "MetalFX-Upscaler (DLSS)";
 "켜면 게임의 안티에일리어싱 목록에 DLSS가 생기고, DLSS가 Apple의 MetalFX 업스케일러로 돌아가요. ACE가 이를 어떻게 보는지는 아직 몰라요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요." = "Wenn aktiv, erscheint DLSS in der Kantenglättungsliste des Spiels und läuft über Apples MetalFX-Upscaler. Wie ACE das bewertet, ist noch unbekannt. Eine Änderung während des Spiels gilt ab dem nächsten Spielstart.";
+"Metal 4로 그리기" = "Mit Metal 4 rendern";
+"게임을 하다가 화면이 굳으면 꺼 보세요. 끄면 D3DMetal 4가 DX12를 예전 Metal 3 방식으로 그려요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요." = "Wenn das Bild beim Spielen einfriert, schalte dies aus. D3DMetal 4 rendert DX12 dann wie früher mit Metal 3. Eine Änderung während des Spiels gilt ab dem nächsten Spielstart.";
 "지금 Wine에는 ACE 패치가 없어요. 설정 > Wine에서 실버 와인으로 바꿔 주세요." = "Das aktuelle Wine hat keine ACE-Patches. Wechsle unter Einstellungen > Wine zu Silver Wine.";
 "게임과 공식 실행기를 끈 뒤에 Wine을 바꿔 주세요." = "Schließe Spiel und offiziellen Launcher, bevor du Wine ersetzt.";
 "이 런처 판에는 Wine 런타임 체크섬이 아직 없어서 받을 수 없어요." = "Diese Launcher-Version hat noch keine Prüfsumme für die Wine-Laufzeit und kann sie daher nicht laden.";

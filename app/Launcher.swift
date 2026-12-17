@@ -315,6 +315,8 @@ final class Runner: ObservableObject {
     var runtimeOK: Bool { let v = status["runtime"] ?? "없음"; return !v.isEmpty && v != "없음" }
     var prefixOK: Bool { (status["prefix"] ?? "") == "있음" }
     var wineReady: Bool { runtimeOK && prefixOK }
+    /// 가져온 D3DMetal의 큰 버전 ("4.0b4" → 4). 없으면 0
+    var d3dmetalMajor: Int { Int((status["d3dmetal"] ?? "").prefix { $0.isNumber }) ?? 0 }
     var gptkOK: Bool { let v = status["d3dmetal"] ?? "없음"; return !v.isEmpty && v != "없음" }
     var game: String { status["game"] ?? "" }
     var launcher: String { status["launcher"] ?? "" }
@@ -2182,6 +2184,12 @@ struct SettingsPanel: View {
                     .disabled((r.settings["engine"] ?? "d3dmetal") != "d3dmetal")
                 Text("켜면 게임의 안티에일리어싱 목록에 DLSS가 생기고, DLSS가 Apple의 MetalFX 업스케일러로 돌아가요. ACE가 이를 어떻게 보는지는 아직 몰라요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if r.d3dmetalMajor >= 4 {   // D3DMetal 3에는 Metal 4 방식이 없어요
+                    Toggle("Metal 4로 그리기", isOn: r.toggle("metal4"))
+                        .disabled((r.settings["engine"] ?? "d3dmetal") != "d3dmetal")
+                    Text("게임을 하다가 화면이 굳으면 꺼 보세요. 끄면 D3DMetal 4가 DX12를 예전 Metal 3 방식으로 그려요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
                 LabeledContent("D3DMetal") {
                     HStack {
                         Text(verbatim: r.gptkOK ? String(localized: "버전 \(r.status["d3dmetal"] ?? "")") : String(localized: "없음"))
