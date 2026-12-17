@@ -145,7 +145,7 @@ download() {
 setting_default() {
   case "$1" in
     engine) echo d3dmetal ;; dx) echo auto ;; runtime_flavor) echo standard ;; pad_icons) echo game ;; metal_hud|retina|game_mode_force|auto_quit|power_preset|wine_log|web_gpu) echo 0 ;;
-    left_cmd_ctrl|game_hangul|tpshell|launcher_bg|launcher_close|launcher_warm|mem_guard|metal4) echo 1 ;; metalfx) echo "$METALFX_DEFAULT" ;; log_keep_days|log_max_gb) echo 0 ;; *) echo "" ;;
+    left_cmd_ctrl|game_hangul|tpshell|launcher_bg|launcher_close|launcher_warm|mem_guard|metal4|fps_record) echo 1 ;; metalfx) echo "$METALFX_DEFAULT" ;; log_keep_days|log_max_gb) echo 0 ;; *) echo "" ;;
   esac
 }
 setting() { # <이름>
@@ -158,7 +158,7 @@ cmd_set() { # <이름> <값>
   case "$k" in
     engine) case "$v" in d3dmetal|dxmt) ;; *) die "engine은 d3dmetal 또는 dxmt" ;; esac ;;
     dx) case "$v" in auto|11|12) ;; *) die "dx는 auto, 11, 12" ;; esac ;;
-    metal_hud|retina|left_cmd_ctrl|metalfx|game_hangul|game_mode_force|auto_quit|tpshell|launcher_bg|launcher_close|launcher_warm|power_preset|mem_guard|web_gpu|metal4)
+    metal_hud|retina|left_cmd_ctrl|metalfx|game_hangul|game_mode_force|auto_quit|tpshell|launcher_bg|launcher_close|launcher_warm|power_preset|mem_guard|web_gpu|metal4|fps_record)
       case "$v" in 0|1) ;; *) die "%s는 0 또는 1" "$k" ;; esac ;;
     extra_args) ;;
     wine_log) case "$v" in 0|1|2) ;; *) die "wine_log는 0, 1, 2" ;; esac ;;
@@ -204,7 +204,7 @@ cmd_set() { # <이름> <값>
         ( preset_restore "$(cat "$POWER_MARK")" ) >/dev/null 2>&1 || true
         rm -f "$POWER_MARK"
       fi ;;
-    metalfx|metal4|tpshell|metal_hud|engine|wine_log|retina)
+    metalfx|metal4|tpshell|metal_hud|fps_record|engine|wine_log|retina)
       rm -f "$LAUNCHER_STALE"
       if launcher_up; then
         if launcher_in_use; then touch "$LAUNCHER_STALE"; else cmd_launcher_quit >/dev/null 2>&1 || true; fi
@@ -214,7 +214,7 @@ cmd_set() { # <이름> <값>
 }
 cmd_settings() {
   local k
-  for k in engine metalfx metal4 dx metal_hud retina left_cmd_ctrl extra_args game_hangul game_mode_force auto_quit tpshell launcher_bg launcher_close launcher_warm power_preset runtime_flavor game_lang log_keep_days log_max_gb mem_guard wine_log pad_icons web_gpu start_preset; do
+  for k in engine metalfx metal4 dx metal_hud fps_record retina left_cmd_ctrl extra_args game_hangul game_mode_force auto_quit tpshell launcher_bg launcher_close launcher_warm power_preset runtime_flavor game_lang log_keep_days log_max_gb mem_guard wine_log pad_icons web_gpu start_preset; do
     echo "$k=$(setting "$k")"
   done
   # 설정이 아니라 알림: 게임 모드를 강제로 켜는 도구(Xcode의 gamepolicyctl)가 있는지
@@ -225,8 +225,11 @@ cmd_settings() {
 wine_env() {
   local hud=0 extra=(); [ "$(setting metal_hud)" = 1 ] && hud=1
   # Metal HUD를 켜면 1초에 한 줄씩 프레임 기록(metal-HUD: …)도 남겨요. 게임은 공식 실행기의 자식이라 실행기 로그에
-  # 찍히고, 감시꾼이 그걸 읽어 판마다 FPS를 적어요 (perf_sample). HUD를 끄면 기록도 없어요 (Apple: 기록은 HUD가 있어야 해요).
-  if [ $hud = 1 ]; then extra+=(MTL_HUD_LOG_ENABLED=1); fi
+  # 찍히고, 감시꾼이 그걸 읽어 판마다 FPS를 적어요 (perf_sample). 기록은 HUD가 있어야 해서 (Apple), HUD를 끈 채
+  # FPS 기록(fps_record)이 켜져 있으면 HUD를 투명하게(MTL_HUD_OPACITY=0) 띄우고 메뉴 막대의 Metal HUD 메뉴도 빼요.
+  # 메인 화면의 평균 FPS가 이 기록에서 나와요.
+  if [ $hud = 1 ]; then extra+=(MTL_HUD_LOG_ENABLED=1)
+  elif [ "$(setting fps_record)" = 1 ]; then hud=1; extra+=(MTL_HUD_LOG_ENABLED=1 MTL_HUD_OPACITY=0 MTL_HUD_DISABLE_MENU_BAR=1); fi
   # 실버 와인의 tpshell 우회(텐센트 보호 모듈): 설정 값을 늘 그대로 넘겨요 (1 켬, 0 끔). 값이 없을 때 sp1은 켜고
   # sp2부터는 꺼서, 꼭 적어 보내야 어느 판에서나 똑같이 움직여요. 다른 런타임은 이 값을 무시해요.
   if [ "$(setting tpshell)" = 1 ]; then extra+=(WINE_SILVER_TPSHELL=1); else extra+=(WINE_SILVER_TPSHELL=0); fi
@@ -1949,6 +1952,7 @@ power_preset() {
 #   playtime/gamewin       이번 판에서 게임 창을 봤어요 (게임시작이나 감시꾼이 남기고, 판이 끝나면 지워요)
 #   playtime/memory-series 창이 뜨기 전에 잰 메모리 "<시각> <Wine 전체 MB> <게임 MB> <프로세스 수> <압박 단계>"
 #   playtime/perf-series   이번 판의 1분마다 성능 기록 (perf_sample). 앞 판 것은 perf-series.prev로 남겨요
+#   playtime/fps-history   끝난 판마다 FPS 요약 한 줄 (fps_history_add)
 PLAY_DIR="$APP_HOME/playtime"
 PLAY_LOG="$PLAY_DIR/sessions.log"
 PLAY_OPEN="$PLAY_DIR/open"
@@ -1959,6 +1963,7 @@ GPUCRASH_FLAG="$PLAY_DIR/gpu-crash"   # "<때> <그때 MetalFX 0/1> <보고서>"
 GAMEWIN_FLAG="$PLAY_DIR/gamewin"
 MEM_SERIES="$PLAY_DIR/memory-series"
 PERF_SERIES="$PLAY_DIR/perf-series"
+FPS_HISTORY="$PLAY_DIR/fps-history"
 WATCH_PID="$PLAY_DIR/watch.pid"
 GM_FORCED="$PLAY_DIR/game-mode-forced"
 HANG_CPU=2          # 게임 프로세스 CPU가 이보다 낮고 (코어 하나 기준 %)
@@ -2422,6 +2427,16 @@ perf_report() { # 보고서의 State 아래에 넣는 줄들: 마지막 판, 그
     [ "$(perf_lines "$f")" -lt 3 ] || break
   done
 }
+# 판마다 FPS 한 줄 (메인 화면의 평균 FPS): "<끝난 때> <FPS 평균> <가장 낮은 1초> <잰 분>". 창이 뜨고 PERF_EARLY분이
+# 지난 뒤(타이틀·로그인 말고 실제로 노는 때), 게임이 맨 앞이던 분만 세요. 잰 분이 없으면 적지 않아요. 최근 50판만 남겨요.
+fps_history_add() {
+  local line
+  line="$(LC_ALL=C awk '!/^#/ && NF >= 9 && $3 == 2 && $4 == "y" && $7 ~ /^[0-9]+$/ { n++; s += $7; if (lo == "" || $8 + 0 < lo) lo = $8 + 0 }
+    END { if (n) printf "%.0f %d %d\n", s / n, lo, n }' "$PERF_SERIES" 2>/dev/null || true)"
+  [ -n "$line" ] || return 0
+  echo "$(date +%s) $line" >> "$FPS_HISTORY"
+  tail -n 50 "$FPS_HISTORY" > "$FPS_HISTORY.tmp" 2>/dev/null && mv -f "$FPS_HISTORY.tmp" "$FPS_HISTORY" || rm -f "$FPS_HISTORY.tmp"
+}
 cmd_play_watch() {
   local i now start="" seen="" hb=0 pid cpu lg t quiet low=0 hung=0 hung_at=0 fp bg=0 want armed mc=0 wc=0 wp="" w0 mfx
   local pt=0 pcs="" wt="" hl="" hoff=0 hfr=-1 ph cs mb hud sz fa fl gm
@@ -2490,7 +2505,7 @@ cmd_play_watch() {
       cs="$(cpu_secs "$pid")"; [[ "$cs" =~ ^[0-9]+$ ]] || cs="$pcs"
       read -r mb _ _ _ <<< "$(wine_mem_sample "$pid")"
       hud="- - - $hfr"
-      if [ "$(setting metal_hud)" = 1 ]; then
+      if [ "$(setting metal_hud)" = 1 ] || [ "$(setting fps_record)" = 1 ]; then
         t="$(hud_log_now)"; if [ "$t" != "$hl" ]; then hl="$t"; hoff=0; fi
         if [ -n "$hl" ]; then
           sz="$(file_size "$hl")"; [ "$sz" -ge "$hoff" ] || hoff=0
@@ -2508,6 +2523,7 @@ cmd_play_watch() {
     fi
   done
   echo "$start $(date +%s)" > "$PLAY_OPEN"; play_session_close
+  fps_history_add
   rm -f "$HUNG_FLAG" "$GAMEWIN_FLAG"
   if [ $bg = 1 ]; then launcher_bg 0; fi
   game_mode_force_end
@@ -2539,6 +2555,9 @@ cmd_playtime() { # 모두, 오늘, 최근 7일, 판 수, 마지막 판 (초)
         if ($2 > le) { le = $2; ld = $2 - $1 }
       }
       END { printf "playtime_total=%d\nplaytime_today=%d\nplaytime_week=%d\nplaytime_sessions=%d\nplaytime_last=%d %d\n", tot, today, week, n, le, ld }'
+  # 최근 5판의 FPS: 잰 분만큼 무게를 둔 평균, 판마다 가장 낮은 1초의 평균, 판 수
+  tail -n 5 "$FPS_HISTORY" 2>/dev/null | LC_ALL=C awk '$2 ~ /^[0-9]+$/ && $4 ~ /^[0-9]+$/ && $4 > 0 { g++; m += $4; s += $2 * $4; l += $3 }
+    END { if (g) printf "fps_avg=%.0f\nfps_low=%.0f\nfps_games=%d\n", s / m, l / g, g; else print "fps_games=0" }' || true
 }
 
 # ---------- 문제 보고서 ----------
