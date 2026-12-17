@@ -27,7 +27,7 @@ ditto "$MNT/redist" "$WORK/pkg/redist"          # keeps symlinks, signatures and
 cp "$LIC" "$WORK/pkg/License.rtf"
 ACK="$(find "$MNT" -maxdepth 2 -name 'Acknowledgements.rtf' | head -n 1)"; [ -n "$ACK" ] && cp "$ACK" "$WORK/pkg/"
 codesign -v -R="anchor apple" "$WORK/pkg/redist/lib/external/D3DMetal.framework" || fail "copy changed the framework"
-tar -C "$WORK/pkg" -cJf "$WORK/$NAME" .
+COPYFILE_DISABLE=1 tar --no-xattrs -C "$WORK/pkg" -cJf "$WORK/$NAME" .
 cp "$LIC" "$WORK/License.rtf"
 A="$(shasum -a 256 "$WORK/$NAME" | cut -d' ' -f1)"; L="$(shasum -a 256 "$WORK/License.rtf" | cut -d' ' -f1)"
 MB=$(( ($(stat -f%z "$WORK/$NAME") + 1048575) / 1048576 ))

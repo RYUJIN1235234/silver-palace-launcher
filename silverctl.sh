@@ -87,9 +87,9 @@ D3DMETAL_TAG="d3dmetal-4.0b4"
 D3DMETAL_ARCHIVE="gptk-4.0b4-redist.tar.xz"
 D3DMETAL_URL="https://github.com/SELCORE/silver-palace-launcher/releases/download/$D3DMETAL_TAG/$D3DMETAL_ARCHIVE"
 D3DMETAL_LICENSE_URL="https://github.com/SELCORE/silver-palace-launcher/releases/download/$D3DMETAL_TAG/License.rtf"
-D3DMETAL_SHA256=""
-D3DMETAL_LICENSE_SHA256=""
-D3DMETAL_MB=0   # 받는 크기 (안내 글용)
+D3DMETAL_SHA256="d1584a694ef4b4d77b254f5154af0a71d123597a56562fd02e9598b8c272d713"
+D3DMETAL_LICENSE_SHA256="5abb2d059be217663b00e8fd37e14411d374e11d17e3b744eebd49b8d17118c8"
+D3DMETAL_MB=29   # 받는 크기 (안내 글용)
 # MetalFX: D3DMetal이 게임에 DLSS를 내놓고 Apple의 MetalFX 업스케일러로 돌려요 (D3DM_ENABLE_METALFX=1). 기본값은 여기 하나예요.
 METALFX_DEFAULT=1
 # 공식 PC 설치 파일: 공식 사이트(silverpalace.elementagames.com)의 PC 다운로드 단추와 같은 공개 주소예요. 늘 최신 설치
