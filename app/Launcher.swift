@@ -362,6 +362,12 @@ final class Runner: ObservableObject {
     var canPlay: Bool { loaded && wineReady && !game.isEmpty && !gameRunning && !downloading && !busy }
     var playedToday: Int { Int(status["playtime_today"] ?? "") ?? 0 }
     var playedTotal: Int { Int(status["playtime_total"] ?? "") ?? 0 }
+    var playedWeek: Int { Int(status["playtime_week"] ?? "") ?? 0 }
+    var playedGames: Int { Int(status["playtime_sessions"] ?? "") ?? 0 }
+    /// 최근 5판의 평균 FPS와 판마다 가장 낮은 1초의 평균 (기록이 없으면 nil)
+    var fpsGames: Int { Int(status["fps_games"] ?? "") ?? 0 }
+    var fpsAvg: Int? { fpsGames > 0 ? Int(status["fps_avg"] ?? "") : nil }
+    var fpsLow: Int? { fpsGames > 0 ? Int(status["fps_low"] ?? "") : nil }
 
     /// 메뉴 막대 맨 위 한 줄
     var menuStatusLine: String {
@@ -1357,6 +1363,7 @@ struct ContentView: View {
     @AppStorage("countdownExact") var countdownExact = false   // 남은 시간을 시·분·초로 (글자를 눌러 바꿔요)
     @State var askExe = false
     @StateObject var official = OfficialArt()
+    @StateObject var news = OfficialNews()
     /// 배경으로 공식 사이트 영상을 틀지 (기본은 공식 실행기 그림)
     @AppStorage("backgroundVideo") var motionBackground = false
     @Environment(\.openWindow) private var openWindow
@@ -1413,6 +1420,12 @@ struct ContentView: View {
         }
         .onDisappear { r.windowClosed() }
         .task { await official.load() }
+        .task {   // 공식 소식: 창을 여는 동안 30분마다 새로
+            while !Task.isCancelled {
+                await news.load()
+                try? await Task.sleep(for: .seconds(1800))
+            }
+        }
         .task { await ServerOpen.reschedule() }
         .task(id: motionBackground) { if motionBackground { await art.load() } }
         .alert("알림", isPresented: Binding(get: { r.notice != nil }, set: { if !$0 { r.notice = nil; r.noticeActions = [] } })) {
@@ -1521,7 +1534,22 @@ struct ContentView: View {
                 }
             }
             .padding(.leading, 84).padding(.trailing, 16).padding(.top, 8)
-            Spacer()
+            HStack(alignment: .top, spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Spacer(minLength: 0)
+                    heroBanners
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                // 오른쪽: 공식 공지와 패치 노트 (불러오기 전에도 자리를 지켜서 화면이 흔들리지 않아요)
+                NewsPanel(news: news)
+                    .padding(.top, 10).padding(.trailing, 16)
+            }
+        }
+        .frame(width: Self.width, height: Self.heroHeight)
+    }
+
+    /// 그림 왼쪽 아래에 쌓이는 띠들: 멈춤, 서버 오픈, 실시간 로그, 다시 시도, 런처 업데이트, 오류
+    @ViewBuilder var heroBanners: some View {
             if r.hung {
                 banner {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Ink.waiting)
@@ -1595,8 +1623,6 @@ struct ContentView: View {
                 .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 8))
                 .padding(.horizontal, 16).padding(.bottom, 8)
             }
-        }
-        .frame(width: Self.width, height: Self.heroHeight)
     }
 
     func toggleServerAlert() {
@@ -1649,10 +1675,6 @@ struct ContentView: View {
                 Text(verbatim: subtitle)
                     .font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.72))
                     .lineLimit(1).truncationMode(.middle)
-                if !r.game.isEmpty {
-                    Label { Text("오늘 \(Fmt.duration(r.playedToday)) · 모두 \(Fmt.duration(r.playedTotal))") } icon: { Image(systemName: "clock") }
-                        .font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.72))
-                }
                 // 영어·독일어처럼 글자가 길면 한 줄에 다 안 들어가요: 그때는 두 줄로 나눠서 막대가 창보다 넓어지지 않게 해요
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 12) { launcherLinks; otherLinks }.fixedSize()
@@ -1734,28 +1756,88 @@ struct ContentView: View {
             } else if r.game.isEmpty {
                 firstRunSteps
             } else {
-                // 메인 화면에는 쉬운 말만: 자세한 이름(Wine 판, D3DMetal 판, 게임 경로)은 마우스를 올리면 보여요
-                HStack {
-                    Text("준비 상태").font(.system(size: 14, weight: .bold))
-                    Spacer()
-                    showLogLink   // 게임을 켠 뒤 창을 지켜보는 동안에도 숨긴 로그를 다시 열 수 있게
-                }
-                .padding(.bottom, 1)
-                row(r.wineReady ? .ready : .next, "실행 환경", r.wineReady ? String(localized: "준비됨") : String(localized: "준비 전"),
-                    help: r.status["runtime"])
-                row(r.gptkOK && !r.d3dmetalOld ? .ready : .warn, "그래픽",
-                    !r.gptkOK ? String(localized: "기본 모드 · 설정 > 그래픽")
-                        : r.d3dmetalOld ? String(localized: "D3DMetal 4 권장 · 설정 > 그래픽") : String(localized: "준비됨"),
-                    help: r.gptkOK ? "D3DMetal \(r.status["d3dmetal"] ?? "")" : "DXMT (DX11)")
-                row(.ready, "게임", String(localized: "설치됨"), help: r.game)
-                row(r.gameRunning ? .ready : .later, "플레이",
-                    String(localized: "오늘 \(Fmt.duration(r.playedToday)) · 모두 \(Fmt.duration(r.playedTotal))"))
+                playCard
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
         .frame(width: 330, height: 106, alignment: .topLeading)
-        .background(.black.opacity(0.3), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.06)))
+        .background(Ink.panel.opacity(0.94), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    /// 왼쪽 카드의 평소 모습 ‘내 플레이’: 오늘, 모두(판 수), 이번 주, 평균 FPS(최근 5판). 준비 상태는 오른쪽 위 한 줄로만:
+    /// 모두 되면 ‘모두 준비됨’, 아니면 안 된 것 하나. 자세한 이름(Wine 판, D3DMetal 판, 게임 경로)은 마우스를 올리면 보여요.
+    @ViewBuilder var playCard: some View {
+        HStack {
+            Text("내 플레이").font(.system(size: 14, weight: .bold))
+            Spacer()
+            showLogLink   // 게임을 켠 뒤 창을 지켜보는 동안에도 숨긴 로그를 다시 열 수 있게
+            readiness
+        }
+        .padding(.bottom, 2)
+        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
+            GridRow {
+                stat("오늘", Fmt.duration(r.playedToday))
+                stat("모두", Fmt.duration(r.playedTotal),
+                     note: r.playedGames > 0 ? String(localized: "\(String(r.playedGames))판") : nil)
+            }
+            GridRow {
+                stat("이번 주", Fmt.duration(r.playedWeek))
+                fpsStat
+            }
+        }
+    }
+    var readinessState: (lamp: LampState, text: String, help: String) {
+            !r.wineReady ? (.next, String(localized: "실행 환경 준비 전"), r.status["runtime"] ?? "")
+            : !r.gptkOK ? (.warn, String(localized: "그래픽: 기본 모드"), "DXMT (DX11)")
+            : (.ready, String(localized: "모두 준비됨"), "Wine \(r.status["runtime"] ?? "") · D3DMetal \(r.status["d3dmetal"] ?? "")\n\(r.game)")
+    }
+    var readiness: some View {
+        let st = readinessState
+        return HStack(spacing: 5) {
+            Circle().fill(st.lamp.color).frame(width: 7, height: 7)
+            Text(verbatim: st.text).font(.system(size: 11, weight: .medium)).foregroundStyle(Ink.dim).lineLimit(1)
+        }
+        .help(st.help)
+    }
+    func stat(_ label: LocalizedStringKey, _ value: String, note: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 3) {
+                Text(label)
+                if let note { Text(verbatim: "· " + note).foregroundStyle(Ink.faint) }
+            }
+            .font(.system(size: 11)).foregroundStyle(Ink.dim).lineLimit(1)
+            Text(verbatim: value).font(.system(size: 16, weight: .semibold)).monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .frame(width: 147, alignment: .leading)
+    }
+    /// 평균 FPS: 게임이 맨 앞이던 분만, 창이 뜨고 몇 분 지난 뒤부터 잰 값 (silverctl fps_history_add)
+    var fpsStat: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 3) {
+                Text("평균 FPS")
+                if r.fpsGames > 0 { Text(verbatim: "· " + String(localized: "최근 \(String(r.fpsGames))판")).foregroundStyle(Ink.faint) }
+            }
+            .font(.system(size: 11)).foregroundStyle(Ink.dim).lineLimit(1)
+            if let avg = r.fpsAvg {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(verbatim: String(avg)).font(.system(size: 16, weight: .semibold)).monospacedDigit()
+                    if let low = r.fpsLow {
+                        Text("가장 낮을 때 \(String(low))").font(.system(size: 11)).foregroundStyle(Ink.dim)
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(verbatim: "—").font(.system(size: 16, weight: .semibold))
+                    Text(r.settings["record"] == "light" ? "최소 기록 중이에요" : "한 판 하면 보여요")
+                        .font(.system(size: 11)).foregroundStyle(Ink.faint)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                }
+            }
+        }
+        .frame(width: 147, alignment: .leading)
+        .help("게임 창이 맨 앞에 있던 때만 재요. 타이틀과 로그인 화면(창이 뜨고 처음 몇 분)은 빼요. 기록 수준은 설정 > 그래픽에서 바꿔요.")
     }
     /// 실시간 로그를 숨겨 두었으면 다시 켜는 작은 단추
     /// 받기, 준비, 게임시작, 게임 창 지켜보기 가운데 하나가 돌고 있어요 (실시간 로그를 보여 줄 때)
@@ -1773,16 +1855,6 @@ struct ContentView: View {
         }
     }
     var downloadDetail: String { r.downloadDetail }
-    func row(_ s: LampState, _ t: LocalizedStringKey, _ d: String, help: String? = nil) -> some View {
-        HStack(spacing: 8) {
-            Circle().fill(s.color.opacity(s == .later ? 0.4 : 1)).frame(width: 7, height: 7)
-            Text(t).font(.system(size: 12, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
-                .frame(width: 70, alignment: .leading)
-            Text(verbatim: d).font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.65)).lineLimit(1).truncationMode(.middle)
-        }
-        .help(help ?? "")
-    }
-
     /// 게임이 아직 없을 때: 준비 → 공식 실행기 설치 → 게임 받기 세 단계와 지금 할 차례
     @ViewBuilder var firstRunSteps: some View {
         let done = [r.wineReady, !r.launcher.isEmpty, false]
@@ -2308,6 +2380,14 @@ struct SettingsPanel: View {
                 Text("macOS 화면 배율이 1배면(4K 모니터를 3840x2160으로 쓸 때 등) 게임이 8K로 커지지 않게 저절로 꺼져요.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Toggle("Metal HUD (FPS와 GPU 시간 표시)", isOn: r.toggle("metal_hud"))
+                Picker("게임 기록", selection: r.binding("record")) {
+                    Text("전체 (플레이 시간, FPS, 성능)").tag("full")
+                    Text("최소 (플레이 시간만)").tag("light")
+                }
+                Text(r.settings["record"] == "light"
+                     ? "게임하는 동안 플레이 시간만 적어요. 메인 화면의 평균 FPS와 문제 보고의 성능 기록이 비어요."
+                     : "1분마다 FPS(화면에 보이지 않는 Metal HUD로), CPU, 메모리를 적어요. 성능에는 거의 영향이 없지만, 신경 쓰이면 최소로 바꿔 주세요.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Section {
                 Toggle("게임하는 동안 macOS 게임 모드 켜기", isOn: r.toggle("game_mode_force"))

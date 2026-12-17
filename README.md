@@ -185,8 +185,8 @@ signature before installing. The `d3dmetal-3.0` release holds GPTK 3.0 the same 
 version switches between 4.0 beta (default) and 3.0 (`get-d3dmetal --accept 3`; 3.0 also runs below macOS 27).
 This launcher is free, which that license requires. You can still download
 "Evaluation environment for Windows games" from developer.apple.com and import it yourself (Settings > Graphics >
-Import…); on older macOS, use GPTK 3.0 that way. If a Mac on macOS 27 still has D3DMetal 3, the status card and
-Settings > Graphics suggest getting D3DMetal 4.
+Import…); on older macOS, use GPTK 3.0 that way. If a Mac on macOS 27 still has an imported D3DMetal 3,
+Settings > Graphics suggests getting D3DMetal 4.
 
 On Macs with 16 GB of memory or less, D3DMetal would tell the game it can use about two thirds of the Mac's memory as
 graphics memory (Metal's recommended working set, about 10.7 GB on a 16 GB Mac). The launcher lowers that to half of the
