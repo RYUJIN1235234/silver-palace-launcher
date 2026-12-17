@@ -1,2 +1,3 @@
-// AMD's sources include <Windows.h>; mingw ships it as windows.h (case matters off macOS).
-#include <windows.h>
+// AMD's sources include <Windows.h>; mingw ships windows.h. include_next also works on case-insensitive macOS,
+// where this file is found for <windows.h> too.
+#include_next <windows.h>
