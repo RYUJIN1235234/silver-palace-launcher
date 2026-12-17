@@ -344,7 +344,7 @@
 "다운로드" = "Baixar";
 "공식 설치 파일" = "Instalador oficial";
 "공식 설치 파일 확인" = "Verificando o instalador oficial";
-"공식 설치 파일 주소에 연결하지 못했어요. 인터넷 연결을 확인해 주세요." = "Não foi possível acessar o endereço do instalador oficial. Verifique sua conexão com a internet.";
+"공식 설치 파일 주소에 연결하지 못했어요. 인터넷 연결을 확인하거나, 공식 사이트에서 PC 설치 파일을 직접 받아 ‘설치 파일로 설치…’로 골라 주세요." = "Não foi possível acessar o endereço do instalador oficial. Verifique sua conexão com a internet ou baixe você mesmo o instalador para PC no site oficial e escolha-o em “Instalar pelo instalador…”.";
 "공식 설치 파일 주소가 예상과 달라서 받지 않았어요: %@" = "O endereço do instalador oficial não é o esperado, então nada foi baixado: %@";
 "공식 설치 파일의 크기를 알 수 없어서 받지 않았어요." = "O tamanho do instalador oficial é desconhecido, então nada foi baixado.";
 "공식 설치 파일 받기 (%@MB)" = "Baixando o instalador oficial (%@ MB)";
@@ -527,6 +527,7 @@
 "공식 실행기에서 이어 받는 중" = "Retomando no launcher oficial";
 "실행기 도우미(spwin.exe)가 없어요." = "O auxiliar do launcher (spwin.exe) não foi encontrado.";
 "이어 받지 못했어요. ‘실행기 보기’로 공식 실행기에서 계속 다운로드를 눌러 주세요." = "Não foi possível retomar. Abra o launcher oficial com Mostrar launcher e clique em Continuar download.";
+"공식 실행기가 받은 파일을 풀고 있어요. 끝날 때까지 기다려 주세요." = "O launcher oficial está descompactando os arquivos baixados. Aguarde até terminar.";
 "새 버전 %@ · %@GB 받음 (1GB 조각 %@개 완료) · %@MB/s" = "Nova versão %@ · %@ GB baixados (%@ partes de 1 GB prontas) · %@ MB/s";
 "공식 실행기가 게임 파일을 검증하는 중이에요" = "O launcher oficial está verificando os arquivos do jogo";
 "공식 실행기가 검증을 마쳤어요. 게임 시작을 누르는 중이에요" = "O launcher oficial terminou a verificação. Clicando em Jogar";

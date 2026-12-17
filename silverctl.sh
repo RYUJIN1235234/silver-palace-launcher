@@ -82,6 +82,9 @@ METALFX_DEFAULT=1
 # 공식 PC 설치 파일: 공식 사이트(silverpalace.elementagames.com)의 PC 다운로드 단추와 같은 공개 주소예요. 늘 최신 설치
 # 파일로 넘겨줘요. 체크섬을 따로 내지 않아서, 받을 때 https, elementagames.com 주소, 크기, Windows 실행 파일 머리를 확인해요.
 INSTALLER_URL="https://hestore.elementagames.com/api/he/download?appId=sdk_launchen_prod&source=KHNpZ21vYnx8KQ&platform=global_prod"
+# 위 주소(hestore, 아시아에 있는 서버 하나)가 답하지 않을 때 쓰는 공식 CDN(EdgeOne)의 설치 파일 주소. 12/16에 위 주소가 넘겨준 곳이에요.
+# 공식 실행기는 깔린 뒤 스스로 업데이트해서, 이 파일이 조금 오래돼도 괜찮아요.
+INSTALLER_FALLBACK_URL="https://p7m2vn8h.elementagames.com/lch/9fd4/43bb7281f969496b/cJSm2O2c/SilverPalace_1.2.8_2345.exe"
 INSTALLER_DIR="$CACHE_DIR/installer"
 # 공식 PC 요구 사양의 저장 공간: 115GB (Windows식 표기라 115GiB로 봐요). 받은 조각 압축과 푼 게임 파일이 잠시 함께
 # 놓여서 게임 크기보다 커요. 게임을 처음 받기 전에만 남은 공간을 이것과 견줘요 (앱의 알림 글에도 115GiB가 적혀 있어요).
@@ -115,12 +118,15 @@ now_ms() { perl -MTime::HiRes=time -e 'printf "%d\n", time * 1000' 2>/dev/null |
 # 받으면서 진행률을 찍어요: download <url> <저장할 곳> <설명>
 # curl -D로 남긴 응답 머리에서 마지막 2xx 응답의 Content-Length (넘겨받은 302 응답의 값은 치지 않아요). 모르면 0.
 hdr_length() { awk '/^HTTP\// {c = $2; v = 0} tolower($1) == "content-length:" {v = $2} END {gsub("\r", "", v); print (c ~ /^2/) ? v + 0 : 0}' "$1" 2>/dev/null || echo 0; }
+# hdr_length와 같지만 마지막 응답이 206(Range)이면 Content-Range의 전체 크기를 써요.
+hdr_total() { awk '/^HTTP\// {c = $2; v = 0; r = 0} tolower($1) == "content-length:" {v = $2} tolower($1) == "content-range:" {r = $NF; sub(/.*\//, "", r)}
+  END {gsub("\r", "", v); gsub("\r", "", r); print (c + 0 == 206) ? r + 0 : (c ~ /^2/) ? v + 0 : 0}' "$1" 2>/dev/null || echo 0; }
 # 크기는 받는 요청의 응답 머리(-D)에서 읽어요. GitHub 파일 서버는 크기만 묻는 요청(HEAD)에 401로 답해서,
 # 따로 물으면 진행률이 0에서 안 움직였어요.
 download() {
   local url="$1" out="$2" label="$3" hdr total=0 pid sz last=-1 pct rc=0
   hdr="$(mktemp "${TMPDIR:-/tmp}/silver-dl.XXXXXX")"
-  curl -fsL --proto '=https' --proto-redir '=https' --retry 3 -A "Mozilla/5.0" -D "$hdr" -o "$out" "$url" & pid=$!
+  curl -fsL --proto '=https' --proto-redir '=https' --retry 3 --connect-timeout 20 --speed-limit 1024 --speed-time 120 -A "Mozilla/5.0" -D "$hdr" -o "$out" "$url" & pid=$!
   while kill -0 "$pid" 2>/dev/null; do
     sleep 1
     [ "$total" -gt 0 ] || total="$(hdr_length "$hdr")"
@@ -533,6 +539,34 @@ cmd_install_launcher() { # [설치 프로그램 .exe]
     warn "설치된 실행 파일을 찾지 못했어요. 이 .exe가 설치 프로그램이 아니라 게임 자체라면 '실행 파일 직접 고르기'로 정해 주세요."
   fi
 }
+# 공식 설치 파일의 마지막 주소와 크기를 알아내요: PROBE_URL, PROBE_TOTAL (모르면 빈 값과 0).
+# 예전에는 크기만 묻는 요청(HEAD) 하나를 시간 제한 없이 보냈어요. 폴란드 사용자(12/16)는 몇 분 기다린 뒤 실패했어요.
+# 이제 한 번에 45초까지만 기다리고, HEAD가 안 되면 첫 1바이트만 받는 요청(Range)으로 다시 물어요.
+# 그래도 안 되면 공식 CDN의 설치 파일 주소(INSTALLER_FALLBACK_URL)로 바로 물어요.
+# 실패하면 curl의 마지막 오류 줄을 로그에 남겨요 (다음 보고에서 원인을 보려고요).
+PROBE_URL=""; PROBE_TOTAL=0
+installer_probe() {
+  local hdr err try rc url total src
+  hdr="$(mktemp "$INSTALLER_DIR/.head.XXXXXX")"; err="$(mktemp "$INSTALLER_DIR/.err.XXXXXX")"
+  PROBE_URL=""; PROBE_TOTAL=0
+  for try in head range "head cdn" "range cdn"; do
+    rc=0; : > "$hdr"; src="$INSTALLER_URL"
+    case "$try" in *cdn) src="$INSTALLER_FALLBACK_URL" ;; esac
+    case "$try" in
+      head*)  url="$(curl -fsSIL --proto '=https' --proto-redir '=https' --max-redirs 5 --connect-timeout 15 --max-time 45 \
+                -A "Mozilla/5.0" -D "$hdr" -o /dev/null -w '%{url_effective}' "$src" 2>"$err")" || rc=$? ;;
+      # 서버가 Range를 무시하고 전체를 보내면 --max-filesize가 머리만 받고 끊어요 (curl 63)
+      range*) url="$(curl -fsSL -r 0-0 --max-filesize 1048576 --proto '=https' --proto-redir '=https' --max-redirs 5 \
+                --connect-timeout 15 --max-time 45 -A "Mozilla/5.0" -D "$hdr" -o /dev/null -w '%{url_effective}' "$src" 2>"$err")" || rc=$? ;;
+    esac
+    total="$(hdr_total "$hdr")"
+    if { [ $rc = 0 ] || [ $rc = 63 ]; } && [ "${total:-0}" -gt 0 ] && [[ "$url" == https://* ]]; then
+      PROBE_URL="$url"; PROBE_TOTAL="$total"; break
+    fi
+    echo "installer_probe ${try}: curl rc=$rc $(tr -d '\r' < "$err" | head -1)"
+  done
+  rm -f "$hdr" "$err"
+}
 # 공식 설치 파일을 받아요 (데이터 폴더의 cache/installer). 거기에 같은 이름, 같은 크기의 파일이 있으면 그걸 써요.
 # 받은 경로는 installer= 줄과 INSTALLER_GOT에 남겨요.
 INSTALLER_GOT=""
@@ -540,12 +574,9 @@ cmd_get_installer() {
   local hdr final host name total f part
   mkdir -p "$INSTALLER_DIR"
   say "공식 설치 파일 확인"
-  hdr="$(mktemp "$INSTALLER_DIR/.head.XXXXXX")"
-  final="$(curl -fsSIL --proto '=https' --proto-redir '=https' --max-redirs 5 --retry 2 -A "Mozilla/5.0" \
-    -D "$hdr" -o /dev/null -w '%{url_effective}' "$INSTALLER_URL" 2>/dev/null)" || final=""
-  total="$(hdr_length "$hdr")"
-  rm -f "$hdr"
-  [ -n "$final" ] || die "공식 설치 파일 주소에 연결하지 못했어요. 인터넷 연결을 확인해 주세요."
+  installer_probe
+  final="$PROBE_URL"; total="$PROBE_TOTAL"
+  [ -n "$final" ] || die "공식 설치 파일 주소에 연결하지 못했어요. 인터넷 연결을 확인하거나, 공식 사이트에서 PC 설치 파일을 직접 받아 ‘설치 파일로 설치…’로 골라 주세요."
   host="${final#https://}"; host="${host%%/*}"
   [[ "$final" == https://* && "$host" =~ ^([a-z0-9-]+\.)*elementagames\.com$ ]] \
     || die "공식 설치 파일 주소가 예상과 달라서 받지 않았어요: %s" "$host"
@@ -987,7 +1018,11 @@ cmd_download_status() {
     # 그대로인 채로 실행기가 꺼져 있으면 30초, 떠 있으면 90초(푸는 중이나 잠깐 쉬는 틈일 수 있어요) 넘으면 멈춘 거예요
     elif ! launcher_up && [ $(( now - ${changed:-0} )) -gt 30 ]; then state=paused
     elif [ $(( now - ${changed:-0} )) -gt 90 ]; then
-      if launcher_up; then state=stalled; else state=paused; fi
+      if ! launcher_up; then state=paused
+      # 다 받고 나면 공식 실행기는 ‘설치 중’에 받은 조각을 먼저 읽어 확인하고 풀어요. 그동안 받는 폴더 크기는 그대로라
+      # 멈춘 것처럼 보여요(2026-12-16 보고: 44.1 GB에서 ‘멈춤’, 공식 실행기는 Installing). 그때는 푸는 중이에요.
+      elif dl_busy "$dir" "$dl"; then state=installing
+      else state=stalled; fi
     else state=downloading; fi
     [ "${changed:-0}" -gt 0 ] || changed=$now
   else
@@ -1014,6 +1049,14 @@ cmd_download_status() {
 # 4초 동안 받는 폴더가 그대로인지 보고(커지거나 줄면 이미 받거나 푸는 중이라 누르지 않아요), 딱 한 번만 누른 뒤
 # 폴더가 다시 커지는지 10초 동안 확인해요.
 dl_kb() { du -sk "$1" 2>/dev/null | awk '{print $1 + 0}'; }
+# <게임 폴더> <받는 폴더>: 받는 폴더 크기가 그대로여도 공식 실행기가 받은 걸 다루고 있나요? 받은 조각을 읽기 전용으로 열어
+# 두었거나(확인하거나 푸는 중), 받는 폴더 밖 게임 폴더에 2분 안에 바뀐 파일이 있으면(풀어 놓는 중) 그래요. ctime을 봐요:
+# 푼 파일에 원래 날짜를 붙여도 ctime은 바뀌어요.
+dl_busy() {
+  [ -d "$2" ] || return 1
+  timed 5 lsof -Fa +D "$2" 2>/dev/null | grep -qx 'ar' && return 0
+  [ -n "$(find "$1" -path "$2" -prune -o -type f -cmin -2 -print 2>/dev/null | head -1)" ]
+}
 cmd_download_resume() {
   local e dl b0 b1 i
   need_prefix
@@ -1032,6 +1075,8 @@ cmd_download_resume() {
   fi
   b0="$(dl_kb "$dl")"; sleep 4; b1="$(dl_kb "$dl")"
   if [ "$b1" != "$b0" ]; then echo "download_resume=already"; return 0; fi
+  # 다 받고 푸는(설치 중인) 실행기에는 누를 단추가 없어요. 누르지 않고 기다리게 해요
+  if dl_busy "$(game_dir)" "$dl"; then say "공식 실행기가 받은 파일을 풀고 있어요. 끝날 때까지 기다려 주세요."; echo "download_resume=installing"; return 0; fi
   # 한 번만 눌러요: 창이 있으면 곧바로 누르고, 다음 누름(10초 뒤) 전에 끝나게 8초만 줘요
   SPWIN_SHOW_FLAG="$(winpath "$SHOW_FLAG")" w "$e" /start "${START_AT[@]}" "${DIALOG_OK_AT[@]}" 8 "$(winpath "$dl")" >/dev/null 2>&1 || true
   for i in 1 2 3 4 5 6 7 8 9 10; do
