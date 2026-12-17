@@ -971,6 +971,11 @@ final class Runner: ObservableObject {
     func getGame(notFound: @escaping () -> Void) {
         runDownload(["get-game"]) { out, ok in
             self.refresh { if ok && out.contains("launcher_missing=1") && !self.hasGame { notFound() } }
+            // 공식 실행기의 ‘게임 다운로드’를 대신 누르지 못했으면 실행기를 열어 직접 누르게 해요
+            if ok && out.contains("first_download=manual") {
+                self.showNotice(String(localized: "공식 실행기의 ‘게임 다운로드’를 자동으로 누르지 못했어요. 실행기를 열어 직접 눌러 주세요."),
+                                action: String(localized: "실행기 보기")) { self.launcherWindow(true) }
+            }
             self.poll()
         }
     }
