@@ -660,9 +660,10 @@ cmd_get_game() { # [--force]  --force: 남은 공간이 모자라도 받아요
 # 처음 설치: 새로 깔린 공식 실행기는 노란 ‘게임 다운로드’ 단추(게임 시작과 같은 자리)를 누를 때까지 아무것도 받지 않아요
 # (12/16 폴란드 보고: 다운로드를 눌러도 아무 일이 없었어요). 게임이 없고 받다 만 파일도 없으면 그 단추를 실행기가 직접
 # 누르게 해요 (게임시작처럼 spwin /start). 받는 폴더가 생기면 바로 멈춰요: 다시 누르면 받기가 멈출 수 있어요.
-# 누른 뒤에 뜬 창(설치 위치 확인 같은)은 확인 자리(DIALOG_OK_AT)를 눌러요. 누르기 전부터 떠 있던 창(약관일 수 있어요)은
-# 건드리지 않아요. 결과는 first_download=ok | manual 줄로 남겨요 (manual이면 앱이 ‘실행기 보기’를 권해요).
-FIRST_DL_WAIT=90   # 단추를 누르고 받기가 시작되기를 기다리는 시간 (초)
+# 누르면 작은 창(544x354, 설치 위치 고르기로 보이지만 아직 확인 못 함)이 떠요. 약관이나 로그인 창일 수도 있어서 그 창은
+# 누르지 않고(SPWIN_NO_DIALOG), 받기가 시작되지 않으면 실행기 창을 보여 줘서 사용자가 마저 누르게 해요.
+# 결과는 first_download=ok | manual 줄로 남겨요 (manual이면 앱이 안내를 띄워요).
+FIRST_DL_WAIT=20   # 단추를 누르고 받기가 시작되기를 기다리는 시간 (초). 지나면 실행기 창을 보여 줘요
 first_download_press() {
   local e dl r log
   [ -z "$(exe_of game)" ] || return 0
@@ -675,11 +676,13 @@ first_download_press() {
   if spwin /wait 60 >"$log" 2>&1; then
     sleep 4   # 새 실행기는 공지와 버전을 받아 온 뒤에야 단추가 눌려요
     # 첫 누름 뒤 6초마다, 세 번까지만 다시 눌러요 (그 뒤로는 10초 간격). 받는 폴더가 생기면 결과가 download예요
-    r="$(SPWIN_EVERY_MS=6000 SPWIN_MAX_CLICKS=3 SPWIN_SHOW_FLAG="$(winpath "$SHOW_FLAG")" \
+    r="$(SPWIN_NO_DIALOG=1 SPWIN_EVERY_MS=6000 SPWIN_MAX_CLICKS=3 SPWIN_SHOW_FLAG="$(winpath "$SHOW_FLAG")" \
         w "$e" /start "${START_AT[@]}" "${DIALOG_OK_AT[@]}" "$FIRST_DL_WAIT" "$(winpath "$dl")" 2>/dev/null | tr -d '\r' | tee -a "$log" | awk -F= '$1=="result" {print $2}')"
   fi
   if [ "$r" = download ]; then say "공식 실행기가 게임을 받기 시작했어요"; echo "first_download=ok"; return 0; fi
-  warn "공식 실행기가 게임 받기를 시작하지 않았어요 (%s). ‘실행기 보기’로 열어 ‘게임 다운로드’를 눌러 주세요. 기록: %s" "${r:-none}" "$log"
+  # 실행기 창(과 누른 뒤에 뜬 창)을 보여 줘요. 사용자가 거기서 마저 진행해요
+  touch "$SHOW_FLAG"; launcher_resume; spwin /show >/dev/null 2>&1 || true
+  warn "공식 실행기 창을 열었어요. 거기서 게임 다운로드를 마저 진행해 주세요 (%s). 기록: %s" "${r:-none}" "$log"
   echo "first_download=manual"
 }
 cmd_set_exe() { # <game|launcher> <파일>

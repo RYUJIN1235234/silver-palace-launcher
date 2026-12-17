@@ -605,5 +605,5 @@
 "안 되거나 이상한 건 있었나요? (없으면 비워 두세요)" = "Quelque chose ne marchait pas ou semblait anormal ? (laissez vide sinon)";
 "공식 실행기의 게임 다운로드 누르기" = "Appui sur Télécharger le jeu dans le lanceur officiel";
 "공식 실행기가 게임을 받기 시작했어요" = "Le lanceur officiel a commencé à télécharger le jeu";
-"공식 실행기가 게임 받기를 시작하지 않았어요 (%@). ‘실행기 보기’로 열어 ‘게임 다운로드’를 눌러 주세요. 기록: %@" = "Le lanceur officiel n'a pas commencé à télécharger le jeu (%@). Ouvrez-le avec « Afficher le lanceur » et appuyez sur « Télécharger le jeu ». Journal : %@";
-"공식 실행기의 ‘게임 다운로드’를 자동으로 누르지 못했어요. 실행기를 열어 직접 눌러 주세요." = "Impossible d'appuyer automatiquement sur « Télécharger le jeu » dans le lanceur officiel. Ouvrez le lanceur et appuyez vous-même.";
+"공식 실행기 창을 열었어요. 거기서 게임 다운로드를 마저 진행해 주세요 (%@). 기록: %@" = "Lanceur officiel ouvert. Terminez-y le lancement du téléchargement du jeu (%@). Journal : %@";
+"공식 실행기 창을 열었어요. 거기서 설치 위치를 확인하고 게임 다운로드를 마저 진행해 주세요." = "Lanceur officiel ouvert. Vérifiez-y l'emplacement d'installation et terminez le lancement du téléchargement du jeu.";
