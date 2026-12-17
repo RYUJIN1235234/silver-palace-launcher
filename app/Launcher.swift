@@ -320,6 +320,8 @@ final class Runner: ObservableObject {
     var gptkOK: Bool { let v = status["d3dmetal"] ?? "없음"; return !v.isEmpty && v != "없음" }
     /// 기본 D3DMetal은 4 (GPTK 4.0 베타, macOS 27부터). 그보다 낮은 판을 가져왔으면 올리기를 권해요
     static let d3dmetal4MinMacOS = 27
+    /// 이 저장소 릴리스에서 D3DMetal을 받을 수 있어요 (체크섬이 있고 macOS 27 이상)
+    var d3dmetalDL: Bool { status["d3dmetal_dl"] == "1" }
     var d3dmetalOld: Bool {
         gptkOK && d3dmetalMajor < 4 && ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= Runner.d3dmetal4MinMacOS
     }
@@ -1977,6 +1979,44 @@ struct LogSheet: View {
     }
 }
 
+/// D3DMetal을 받기 전에 Apple 사용권을 보여 주고 동의를 받아요 (Apple 사용권 2A(iii): 돈을 받지 않는 배포만 허락돼요)
+struct D3DMetalLicenseSheet: View {
+    @ObservedObject var r: Runner
+    @Environment(\.dismiss) var dismiss
+    @State var text = ""
+    @State var failed = false
+    @State var agreed = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Apple 사용권 (D3DMetal)").font(.system(size: 15, weight: .semibold))
+            Text("D3DMetal은 Apple의 Game Porting Toolkit에 든 파일이에요. 이 런처는 Apple 사용권에 따라 고치지 않은 파일을 돈을 받지 않고 나눠 줘요. 받기 전에 아래 사용권을 읽어 주세요.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            ScrollView {
+                Text(verbatim: text.isEmpty ? (failed ? String(localized: "Apple 사용권을 받지 못했어요.") : String(localized: "불러오는 중…")) : text)
+                    .font(.system(size: 11)).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(12)
+            }
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Ink.well))
+            Toggle("Apple 사용권을 읽었고 동의해요", isOn: $agreed).disabled(text.isEmpty)
+            HStack {
+                Spacer()
+                Button("취소") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("동의하고 받기") { r.run(["get-d3dmetal", "--accept"]); dismiss() }
+                    .keyboardShortcut(.defaultAction).disabled(!agreed || text.isEmpty || r.busy)
+            }
+        }
+        .padding(20)
+        .frame(width: 640, height: 520)
+        .foregroundStyle(Ink.silver)
+        .background(Ink.ground)
+        .onAppear {
+            r.run(["d3dmetal-license"], quiet: true) { out, ok in
+                if ok, !out.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { text = out } else { failed = true }
+            }
+        }
+    }
+}
+
 // MARK: - 설정 패널 (게임 / Wine / 그래픽 / 런처 / 고급)
 
 struct SettingsPanel: View {
@@ -1987,6 +2027,7 @@ struct SettingsPanel: View {
     @Binding var tab: Int          // 메인 창이 열 칸을 정해요 (오류·알림의 해결 단추)
     @State var extraArgs = ""
     @State var askRollback = false
+    @State var showD3DMetalLicense = false
 
     /// 공식 실행기의 게임 설정 창 모양: 위에 톱니와 제목, 왼쪽에 항목 목록, 오른쪽에 둥근 카드들(그룹 폼)
     var body: some View {
@@ -2019,7 +2060,7 @@ struct SettingsPanel: View {
                     switch tab {
                     case 0: gameTab
                     case 1: wineTab
-                    case 2: graphicsTab
+                    case 2: graphicsTab.sheet(isPresented: $showD3DMetalLicense) { D3DMetalLicenseSheet(r: r) }
                     case 3: launcherTab
                     default: advancedTab
                     }
@@ -2201,6 +2242,9 @@ struct SettingsPanel: View {
                     HStack {
                         Text(verbatim: r.gptkOK ? String(localized: "버전 \(r.status["d3dmetal"] ?? "")") : String(localized: "없음"))
                             .foregroundStyle(.secondary)
+                        if r.d3dmetalDL && (!r.gptkOK || r.d3dmetalOld) {
+                            Button("D3DMetal 4 받기…") { showD3DMetalLicense = true }.disabled(r.busy)
+                        }
                         Button("Apple에서 받기") { NSWorkspace.shared.open(Runner.gptkPage) }
                             .help("Apple 개발자 사이트의 내려받기 목록을 열어요 (Apple 계정으로 로그인)")
                         Button(r.gptkOK ? "다시 가져오기…" : "가져오기…") { r.importGPTK() }.disabled(r.busy)

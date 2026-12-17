@@ -173,12 +173,18 @@ placeholders, that every string in the app and in `silverctl.sh` messages has a 
 ## Why D3DMetal
 
 Silver Palace is an Unreal Engine 5 game with both D3D11 and D3D12 (SM6) renderers. DXMT only supports D3D11, so the default
-engine is D3DMetal from Apple's GPTK, which handles D3D11 and D3D12. GPTK cannot be redistributed: download
-"Evaluation environment for Windows games" from developer.apple.com yourself and import it in Settings > Graphics.
-Without it the launcher falls back to DXMT and starts the game with `-dx11`.
+engine is D3DMetal from Apple's GPTK, which handles D3D11 and D3D12. Without it the launcher falls back to DXMT and
+starts the game with `-dx11`.
 
-The default is D3DMetal 4 from the GPTK 4.0 beta (take the newest beta; it needs macOS 27). On older macOS, use GPTK 3.0.
-If a Mac on macOS 27 still has D3DMetal 3, the status card and Settings > Graphics suggest getting the 4.0 beta.
+The default is D3DMetal 4 from the GPTK 4.0 beta 4 (it needs macOS 27). Apple's GPTK license allows non-commercial
+distribution of the whole D3DMetal.framework and the redist files (sections 2A(iii) and 2C), so the `d3dmetal-4.0b4`
+release of this repo has the GPTK 4.0 beta 4 `redist` folder, unmodified, with Apple's License.rtf. On macOS 27 the
+launcher shows that license in Settings > Graphics > Get D3DMetal 4 and downloads it only after you agree
+(`./silverctl.sh d3dmetal-license`, `./silverctl.sh get-d3dmetal --accept`); it checks the SHA-256 and Apple's
+signature before installing. This launcher is free, which that license requires. You can still download
+"Evaluation environment for Windows games" from developer.apple.com and import it yourself (Settings > Graphics >
+Import…); on older macOS, use GPTK 3.0 that way. If a Mac on macOS 27 still has D3DMetal 3, the status card and
+Settings > Graphics suggest getting D3DMetal 4.
 
 On Macs with 16 GB of memory or less, D3DMetal would tell the game it can use about two thirds of the Mac's memory as
 graphics memory (Metal's recommended working set, about 10.7 GB on a 16 GB Mac). The launcher lowers that to half of the
