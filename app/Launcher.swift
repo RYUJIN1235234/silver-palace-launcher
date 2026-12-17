@@ -965,17 +965,24 @@ final class Runner: ObservableObject {
         }
     }
     /// 공식 실행기를 창 없이 띄워 게임을 받거나 패치해요
-    func gameUpdate() { runDownload(["game-update"]) { _, _ in self.poll() } }
+    func gameUpdate() {
+        runDownload(["game-update"]) { out, ok in
+            self.firstDownloadNotice(out, ok)
+            self.poll()
+        }
+    }
+    /// 받기가 바로 시작되지 않았으면 silverctl이 실행기 창을 열어 뒀어요. 사용자가 거기서 마저 진행해요
+    private func firstDownloadNotice(_ out: String, _ ok: Bool) {
+        guard ok && out.contains("first_download=manual") else { return }
+        showNotice(String(localized: "공식 실행기 창을 열었어요. 거기서 설치 위치를 확인하고 게임 다운로드를 마저 진행해 주세요."),
+                   action: String(localized: "실행기 보기")) { self.launcherWindow(true) }
+    }
     /// 다운로드 단추: 공식 실행기가 없으면 설치 파일(다운로드 폴더에 없으면 공식 사이트에서 받아요)로 설치하고, 이어서
     /// 공식 실행기가 뒤에서 게임을 받아요. 설치는 끝났는데 실행 파일을 못 찾았으면 notFound를 불러요.
     func getGame(notFound: @escaping () -> Void) {
         runDownload(["get-game"]) { out, ok in
             self.refresh { if ok && out.contains("launcher_missing=1") && !self.hasGame { notFound() } }
-            // 받기가 바로 시작되지 않았으면 silverctl이 실행기 창을 열어 뒀어요. 사용자가 거기서 마저 진행해요
-            if ok && out.contains("first_download=manual") {
-                self.showNotice(String(localized: "공식 실행기 창을 열었어요. 거기서 설치 위치를 확인하고 게임 다운로드를 마저 진행해 주세요."),
-                                action: String(localized: "실행기 보기")) { self.launcherWindow(true) }
-            }
+            self.firstDownloadNotice(out, ok)
             self.poll()
         }
     }

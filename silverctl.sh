@@ -1549,6 +1549,8 @@ cmd_game_update() { # [--show] [--force]  공식 실행기를 창 없이 띄워 
   need_prefix; need_launcher
   [ $force = 1 ] || space_check
   game_update_start $show
+  # 공식 실행기는 깔렸는데 게임이 없으면 앱의 다운로드 단추가 이 명령을 불러요. 그때도 ‘게임 받기’를 대신 눌러요
+  [ $show = 1 ] || first_download_press
 }
 # 진단 기록 (설정 wine_log): 게임이 창 없이 멈추거나 메모리만 느는 맥에서, Wine이 무엇을 하고 있었는지 적어 보내게 해요.
 # 게임은 공식 실행기의 자식이라 실행기를 켤 때 준 값을 물려받고, 적는 곳도 실행기 로그예요.
