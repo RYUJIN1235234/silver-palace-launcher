@@ -537,13 +537,15 @@ cmd_get_d3dmetal() { # --accept [4|3]   그 판을 받아서 가져와요 (이�
   mkdir -p "$tmp/x"
   tar -xJf "$cached" -C "$tmp/x" || { rm -rf "$tmp"; die "압축을 풀지 못했어요."; }
   xattr -dr com.apple.quarantine "$tmp/x" 2>/dev/null || true
-  ( cmd_gptk_import "$tmp/x" ) || { rm -rf "$tmp"; exit 1; }   # Apple 서명 확인은 가져오기가 해요
+  ( D3DMETAL_NO_HINT=1 cmd_gptk_import "$tmp/x" ) || { rm -rf "$tmp"; exit 1; }   # Apple 서명 확인은 가져오기가 해요
+  touch "$ENGINE_DIR/d3dmetal/.chosen"   # 설정에서 고른 판: 3이어도 4로 올리라고 권하지 않아요
   cp "$lic" "$ENGINE_DIR/d3dmetal/License.rtf"
   for f in "$tmp/x"/*.rtf; do [ -f "$f" ] && cp "$f" "$ENGINE_DIR/d3dmetal/"; done
   echo "$D3DMETAL_LICENSE_SHA256" > "$ENGINE_DIR/d3dmetal/.license-accepted"
   rm -rf "$tmp"
 }
 d3dmetal_hint() { # <버전>
+  [ -z "${D3DMETAL_NO_HINT:-}" ] || return 0
   local M; M="$(macos_version)"; M="${M%%.*}"
   [[ "$M" =~ ^[0-9]+$ ]] && [ "$M" -ge $D3DMETAL_MIN_MACOS ] || return 0
   [[ "${1%%.*}" =~ ^[0-9]+$ ]] && [ "${1%%.*}" -lt 4 ] || return 0
@@ -1654,6 +1656,7 @@ cmd_status() {
   echo "d3dmetal=$(cat "$ENGINE_DIR/d3dmetal/VERSION" 2>/dev/null || echo 없음)"
   echo "vram_cap_mb=$(vram_cap_mb)"
   echo "d3dmetal_dl=$(d3dmetal_dl_list)"
+  echo "d3dmetal_chosen=$([ -f "$ENGINE_DIR/d3dmetal/.chosen" ] && echo 1 || echo 0)"
   echo "ace=$(ace_builtin && echo 내장 || echo 없음)"
   echo "runtime_latest=$RUNTIME_NAME"
   echo "runtime_flavor=$(setting runtime_flavor)"

@@ -324,7 +324,7 @@ final class Runner: ObservableObject {
     var d3dmetalDLVersions: [String] { (status["d3dmetal_dl"] ?? "").split(separator: ",").map(String.init) }
     var d3dmetalDL: Bool { !d3dmetalDLVersions.isEmpty }
     var d3dmetalOld: Bool {
-        gptkOK && d3dmetalMajor < 4 && ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= Runner.d3dmetal4MinMacOS
+        gptkOK && d3dmetalMajor < 4 && status["d3dmetal_chosen"] != "1" && ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= Runner.d3dmetal4MinMacOS
     }
     var game: String { status["game"] ?? "" }
     var launcher: String { status["launcher"] ?? "" }
