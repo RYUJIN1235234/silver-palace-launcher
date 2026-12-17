@@ -192,7 +192,7 @@ On Macs with 16 GB of memory or less, D3DMetal would tell the game it can use ab
 graphics memory (Metal's recommended working set, about 10.7 GB on a 16 GB Mac). The launcher lowers that to half of the
 Mac's memory (8 GB on a 16 GB Mac) so macOS and Wine keep enough: `spvram.dylib` (`app/spvram.m`) is loaded into the
 Wine processes and caps `recommendedMaxWorkingSetSize`, which D3DMetal passes on to the game. Setting `vram_cap`
-(Settings > Graphics, on by default) turns it off; Macs with more than 16 GB are not touched. `SILVER_VRAM_CAP_MB=<MB>`
+(Settings > Graphics) is off by default until it has been tried in game (ACE has not been tested with it); Macs with more than 16 GB are not touched. `SILVER_VRAM_CAP_MB=<MB>`
 forces a value for testing.
 
 ## Command line
