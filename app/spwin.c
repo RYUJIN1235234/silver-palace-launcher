@@ -40,7 +40,7 @@
  *                     10초(SPWIN_SLOW_MS)마다 눌러요 (알림 창을 닫으면 다시 처음 간격으로 눌러요).
  *                     SPWIN_NO_DIALOG=1이면 누른 뒤에 뜬 창을 누르지 않고, 그 창이 뜨면 곧바로 result=dialog (6)로 끝나요
  *                     (단추를 다시 누르지도 않아요). SPWIN_SKIP_IF_DIALOG=1이면 누르기 전부터 알림 창이 떠 있을 때 아무것도
- *                     누르지 않고 result=dialog (6)로 끝나요.
+ *                     누르지 않고 result=dialog (6)로 끝나요. SPWIN_DIALOG_SIZE=<W>x<H>이면 그 크기(±8)의 알림 창만 눌러요.
  *                     게임 프로세스가 뜬 뒤 게임 창을 기다리는 동안에는 실행기 본 창만 다시 숨겨요 (그때 뜬 다른 창은
  *                     사용자가 봐야 할 수도 있어서 그대로 둬요).
  *   환경 값 SPWIN_SHOW_FLAG에 silverctl이 ‘실행기 보기’ 표시 파일 경로를 넘겨요. 그 파일이 있으면 사용자가 실행기를
@@ -352,6 +352,7 @@ static struct { HWND w; BOOL after_click; int presses; ULONGLONG at; } notes[MAX
 static int nnotes;
 
 /* 이번에 누를 알림 창: 게임 시작을 누른 뒤에 뜬 창만, 창마다 세 번까지 0.5초 간격으로 (*nth: 그 창을 몇 번째로 누르는지) */
+static LONG want_w, want_h;   /* SPWIN_DIALOG_SIZE (예: 544x354). 없으면 크기를 보지 않아요 */
 static HWND note_to_press(int clicks, ULONGLONG now, int *nth)
 {
     HWND pick = NULL;
@@ -360,6 +361,11 @@ static HWND note_to_press(int clicks, ULONGLONG now, int *nth)
     {
         int k = 0;
         if (cand_area[i] >= best_area) continue;
+        if (want_w > 0)   /* SPWIN_DIALOG_SIZE: 이 크기(±8)의 창만 눌러요 */
+        {
+            RECT r; GetClientRect(cand[i], &r);
+            if (labs(r.right - r.left - want_w) > 8 || labs(r.bottom - r.top - want_h) > 8) continue;
+        }
         while (k < nnotes && notes[k].w != cand[i]) k++;
         if (k == nnotes)
         {
@@ -467,6 +473,10 @@ int wmain(int argc, wchar_t **argv)
     int m = LIST;
 
     show_flag = _wgetenv(L"SPWIN_SHOW_FLAG");
+    {
+        const wchar_t *ds = _wgetenv(L"SPWIN_DIALOG_SIZE");
+        if (ds && swscanf(ds, L"%ldx%ld", &want_w, &want_h) != 2) want_w = want_h = 0;
+    }
     if (argc > 6 && !_wcsicmp(argv[1], L"/start"))
         return start(_wtof(argv[2]), _wtof(argv[3]), _wtof(argv[4]), _wtof(argv[5]), _wtoi(argv[6]), argc > 7 ? argv[7] : NULL);
     if (argc > 2 && !_wcsicmp(argv[1], L"/wait")) return wait_window(_wtoi(argv[2]));
