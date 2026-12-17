@@ -603,3 +603,8 @@
 "잘 돼요: 내 맥 결과 공유" = "Ça marche : partager les résultats de mon Mac";
 "어디까지 얼마나 해 봤고, 어땠나요? (예: 필드 30분, 전투 중 끊김 없음)" = "Jusqu'où avez-vous joué, combien de temps, et comment ça tournait ? (ex. 30 min sur le terrain, pas de saccades en combat)";
 "안 되거나 이상한 건 있었나요? (없으면 비워 두세요)" = "Quelque chose ne marchait pas ou semblait anormal ? (laissez vide sinon)";
+"D3DMetal 4 권장 · 설정 > 그래픽" = "D3DMetal 4 recommandé · Réglages > Graphismes";
+"macOS 27부터는 4.0 베타(가장 새 베타)를 받아요. 이 런처는 D3DMetal 4를 기본으로 맞춰요. macOS가 그보다 낮으면 3.0을 받아요." = "Sur macOS 27 ou plus récent, téléchargez la bêta 4.0 (la bêta la plus récente). Ce lanceur utilise D3DMetal 4 par défaut. Sur un macOS plus ancien, téléchargez la 3.0.";
+"16GB 맥 그래픽 메모리 줄이기" = "Réduire la mémoire graphique sur les Mac de 16 Go";
+"메모리가 16GB 이하인 맥에서만 걸려요. D3DMetal이 게임에 알려 주는 그래픽 메모리를 맥 메모리의 절반으로 줄여서 (16GB 맥은 8GB) macOS와 Wine이 쓸 메모리를 남겨요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요." = "S'applique uniquement aux Mac de 16 Go de mémoire ou moins. D3DMetal annonce au jeu la moitié de la mémoire du Mac comme mémoire graphique (8 Go sur un Mac de 16 Go), ce qui laisse de la mémoire à macOS et à Wine. Un changement fait pendant la partie s'applique au prochain lancement du jeu.";
+"D3DMetal 4.0 베타를 권해요. Apple에서 4.0 베타를 받아 다시 가져와 주세요." = "D3DMetal 4.0 bêta est recommandé. Téléchargez la bêta 4.0 chez Apple et importez-la à nouveau.";

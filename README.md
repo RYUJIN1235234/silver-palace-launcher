@@ -177,6 +177,16 @@ engine is D3DMetal from Apple's GPTK, which handles D3D11 and D3D12. GPTK cannot
 "Evaluation environment for Windows games" from developer.apple.com yourself and import it in Settings > Graphics.
 Without it the launcher falls back to DXMT and starts the game with `-dx11`.
 
+The default is D3DMetal 4 from the GPTK 4.0 beta (take the newest beta; it needs macOS 27). On older macOS, use GPTK 3.0.
+If a Mac on macOS 27 still has D3DMetal 3, the status card and Settings > Graphics suggest getting the 4.0 beta.
+
+On Macs with 16 GB of memory or less, D3DMetal would tell the game it can use about two thirds of the Mac's memory as
+graphics memory (Metal's recommended working set, about 10.7 GB on a 16 GB Mac). The launcher lowers that to half of the
+Mac's memory (8 GB on a 16 GB Mac) so macOS and Wine keep enough: `spvram.dylib` (`app/spvram.m`) is loaded into the
+Wine processes and caps `recommendedMaxWorkingSetSize`, which D3DMetal passes on to the game. Setting `vram_cap`
+(Settings > Graphics, on by default) turns it off; Macs with more than 16 GB are not touched. `SILVER_VRAM_CAP_MB=<MB>`
+forces a value for testing.
+
 ## Command line
 
 ```

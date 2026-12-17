@@ -318,6 +318,11 @@ final class Runner: ObservableObject {
     /// 가져온 D3DMetal의 큰 버전 ("4.0b4" → 4). 없으면 0
     var d3dmetalMajor: Int { Int((status["d3dmetal"] ?? "").prefix { $0.isNumber }) ?? 0 }
     var gptkOK: Bool { let v = status["d3dmetal"] ?? "없음"; return !v.isEmpty && v != "없음" }
+    /// 기본 D3DMetal은 4 (GPTK 4.0 베타, macOS 27부터). 그보다 낮은 판을 가져왔으면 올리기를 권해요
+    static let d3dmetal4MinMacOS = 27
+    var d3dmetalOld: Bool {
+        gptkOK && d3dmetalMajor < 4 && ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= Runner.d3dmetal4MinMacOS
+    }
     var game: String { status["game"] ?? "" }
     var launcher: String { status["launcher"] ?? "" }
     var hasGame: Bool { !game.isEmpty || !launcher.isEmpty }
@@ -1735,7 +1740,9 @@ struct ContentView: View {
                 .padding(.bottom, 1)
                 row(r.wineReady ? .ready : .next, "실행 환경", r.wineReady ? String(localized: "준비됨") : String(localized: "준비 전"),
                     help: r.status["runtime"])
-                row(r.gptkOK ? .ready : .warn, "그래픽", r.gptkOK ? String(localized: "준비됨") : String(localized: "기본 모드 · 설정 > 그래픽"),
+                row(r.gptkOK && !r.d3dmetalOld ? .ready : .warn, "그래픽",
+                    !r.gptkOK ? String(localized: "기본 모드 · 설정 > 그래픽")
+                        : r.d3dmetalOld ? String(localized: "D3DMetal 4 권장 · 설정 > 그래픽") : String(localized: "준비됨"),
                     help: r.gptkOK ? "D3DMetal \(r.status["d3dmetal"] ?? "")" : "DXMT (DX11)")
                 row(.ready, "게임", String(localized: "설치됨"), help: r.game)
                 row(r.gameRunning ? .ready : .later, "플레이",
@@ -2200,6 +2207,12 @@ struct SettingsPanel: View {
                     }
                 }
                 Text("1. ‘Apple에서 받기’로 ‘Evaluation environment for Windows games’ 디스크 이미지를 받아요. 2. ‘가져오기…’를 누르고 받은 파일을 골라요 (디스크 이미지를 열어 두었으면 바로 가져와요).")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text("macOS 27부터는 4.0 베타(가장 새 베타)를 받아요. 이 런처는 D3DMetal 4를 기본으로 맞춰요. macOS가 그보다 낮으면 3.0을 받아요.")
+                    .font(.caption).foregroundStyle(r.d3dmetalOld ? Ink.waiting : .secondary).fixedSize(horizontal: false, vertical: true)
+                Toggle("16GB 맥 그래픽 메모리 줄이기", isOn: r.toggle("vram_cap"))
+                    .disabled((r.settings["engine"] ?? "d3dmetal") != "d3dmetal")
+                Text("메모리가 16GB 이하인 맥에서만 걸려요. D3DMetal이 게임에 알려 주는 그래픽 메모리를 맥 메모리의 절반으로 줄여서 (16GB 맥은 8GB) macOS와 Wine이 쓸 메모리를 남겨요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Section {
