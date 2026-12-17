@@ -109,6 +109,7 @@ final class OfficialNews: ObservableObject {
 struct NewsPanel: View {
     @ObservedObject var news: OfficialNews
     @AppStorage("newsTab") var tab = 0     // 0 공지, 1 패치 노트
+    @AppStorage("newsHidden") var hidden = false   // ×로 닫으면 위쪽 ‘공지’ 단추로 다시 열어요
     @State var hover: String?
 
     static let width: CGFloat = 360
@@ -119,6 +120,13 @@ struct NewsPanel: View {
                 tabButton("공지", 0)
                 tabButton("패치 노트", 1)
                 Spacer()
+                Button { hidden = true } label: {
+                    Image(systemName: "xmark").font(.system(size: 10, weight: .bold))
+                        .frame(width: 20, height: 20).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).focusable(false).foregroundStyle(Ink.dim)
+                .help("닫기 (위쪽 ‘공지’로 다시 열어요)")
+                .padding(.top, -2)
             }
             .padding(.bottom, 8)
             let list = Array((tab == 0 ? news.notices : news.patches).prefix(7))
@@ -164,7 +172,7 @@ struct NewsPanel: View {
         Button { if let u = URL(string: n.link), u.scheme == "https" { NSWorkspace.shared.open(u) } } label: {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(verbatim: Self.day(n.time)).font(.system(size: 12)).monospacedDigit()
-                    .foregroundStyle(Ink.faint).frame(width: 38, alignment: .leading)
+                    .foregroundStyle(Ink.faint).lineLimit(1).fixedSize().frame(minWidth: 40, alignment: .leading)
                 Text(kind(n)).font(.system(size: 11)).foregroundStyle(Ink.dim)
                     .lineLimit(1).minimumScaleFactor(0.8).frame(width: 44, alignment: .leading)
                 Text(verbatim: n.title).font(.system(size: 12.5)).foregroundStyle(Ink.silver)
@@ -193,6 +201,9 @@ struct NewsPanel: View {
         guard t > 0 else { return "" }
         let f = DateFormatter()
         f.setLocalizedDateFormatFromTemplate("Md")
-        return f.string(from: Date(timeIntervalSince1970: t))
+        // 한국어·독일어 등은 "12. 16." / "16.12."처럼 띄어쓰기와 끝 점이 붙어 칸을 넘쳐요: 빈칸과 끝 점을 빼서 "12.16"으로
+        var s = f.string(from: Date(timeIntervalSince1970: t)).replacingOccurrences(of: " ", with: "")
+        while s.hasSuffix(".") { s.removeLast() }
+        return s
     }
 }
