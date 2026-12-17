@@ -244,8 +244,8 @@ wine_env() {
   # ROSETTA_ADVERTISE_AVX=1: Rosetta can run AVX/AVX2 but hides them (and OSXSAVE/XCR0) from CPUID by default.
   # The game's network plugin uses libsodium AES-256-GCM, which needs AVX; without it the client refuses to
   # connect ("AES-256-GCM is unavailable") and Start on the title screen does nothing.
-  # /usr/bin/env 대신 서브셸에서 export하고 exec해요: macOS(SIP)는 보호된 프로그램(/usr/bin/env)이 켜질 때 DYLD_ 값을
-  # 지워서, env를 거치면 DYLD_INSERT_LIBRARIES와 DYLD_FALLBACK_* 이 Wine까지 가지 않아요.
+  # /usr/bin/env 대신 서브셸에서 export하고 exec해요: macOS(SIP)는 보호된 프로그램(/usr/bin/env)이 켜질 때 환경에 이미 있던
+  # DYLD_ 값을 지워요 (env에 인자로 준 값은 살아요). 어느 쪽이든 DYLD_INSERT_LIBRARIES가 Wine까지 확실히 가게 해요.
   ( export WINEPREFIX="$PREFIX" WINEDEBUG="${WINEDEBUG:--all}" WINEMSYNC=1 WINEESYNC=1 \
       ROSETTA_ADVERTISE_AVX="${ROSETTA_ADVERTISE_AVX:-1}" \
       MTL_HUD_ENABLED="$hud" DXMT_LOG_PATH="$LOG_DIR" \

@@ -93,5 +93,9 @@ __attribute__((constructor)) static void spvram_init(void)
     if (*end || mb < 1024 || mb > (1ull << 24)) return;   /* below 1 GB or a typo: leave the Mac's own value */
     cap_bytes = mb << 20;
     sel_working_set = sel_registerName("recommendedMaxWorkingSetSize");
+    /* IOGPUMetalDevice (IOGPU.framework) answers recommendedMaxWorkingSetSize. When Metal pulls IOGPU in later, the
+     * add-image callback comes before the Objective-C runtime has read its classes (it lists 0), so load it now:
+     * then the callback below sees it with its classes. Tested on the Mac with AGXG17SDevice. */
+    dlopen("/System/Library/PrivateFrameworks/IOGPU.framework/Versions/A/IOGPU", RTLD_LAZY);
     _dyld_register_func_for_add_image(image_added);   /* also runs once for every image already loaded */
 }
