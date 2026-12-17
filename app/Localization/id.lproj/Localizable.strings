@@ -741,5 +741,5 @@
 "shader-cache 뒤에 info, backup, restore, import 가운데 하나를 주세요." = "Berikan info, backup, restore, atau import setelah shader-cache.";
 "공식 실행기의 게임 다운로드 누르기" = "Menekan Unduh Game di launcher resmi";
 "공식 실행기가 게임을 받기 시작했어요" = "Launcher resmi mulai mengunduh game";
-"공식 실행기가 게임 받기를 시작하지 않았어요 (%@). ‘실행기 보기’로 열어 ‘게임 다운로드’를 눌러 주세요. 기록: %@" = "Launcher resmi tidak mulai mengunduh game (%@). Buka lewat ‘Tampilkan launcher’ lalu tekan ‘Unduh Game’. Log: %@";
-"공식 실행기의 ‘게임 다운로드’를 자동으로 누르지 못했어요. 실행기를 열어 직접 눌러 주세요." = "Tidak bisa menekan ‘Unduh Game’ di launcher resmi secara otomatis. Buka launcher dan tekan sendiri.";
+"공식 실행기 창을 열었어요. 거기서 게임 다운로드를 마저 진행해 주세요 (%@). 기록: %@" = "Launcher resmi sudah dibuka. Lanjutkan mulai unduh game di sana (%@). Log: %@";
+"공식 실행기 창을 열었어요. 거기서 설치 위치를 확인하고 게임 다운로드를 마저 진행해 주세요." = "Launcher resmi sudah dibuka. Cek lokasi instalasi di sana lalu lanjutkan mulai unduh game.";

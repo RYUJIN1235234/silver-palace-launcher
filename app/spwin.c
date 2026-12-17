@@ -38,6 +38,7 @@
  *                     SPWIN_FIRST_MS(1500), SPWIN_EVERY_MS(2500), SPWIN_MAX_CLICKS(6)로 바꿀 수 있어요 (창이 처음부터
  *                     있으면 곧바로 눌러요). 실행기가 알림 창으로 답하지 않은 채 그 횟수를 넘으면 제한 시간까지
  *                     10초(SPWIN_SLOW_MS)마다 눌러요 (알림 창을 닫으면 다시 처음 간격으로 눌러요).
+ *                     SPWIN_NO_DIALOG=1이면 누른 뒤에 뜬 창도 누르지 않아요.
  *                     게임 프로세스가 뜬 뒤 게임 창을 기다리는 동안에는 실행기 본 창만 다시 숨겨요 (그때 뜬 다른 창은
  *                     사용자가 봐야 할 수도 있어서 그대로 둬요).
  *   환경 값 SPWIN_SHOW_FLAG에 silverctl이 ‘실행기 보기’ 표시 파일 경로를 넘겨요. 그 파일이 있으면 사용자가 실행기를
@@ -376,6 +377,7 @@ static int start(double sx, double sy, double dx, double dy, int seconds, const 
     ULONGLONG t0 = GetTickCount64(), end = t0 + (ULONGLONG)seconds * 1000, seen = 0, last = 0, gone = 0, dl_at = t0, pick_at = 0, now;
     int first = env_int(L"SPWIN_FIRST_MS", 1500), every = env_int(L"SPWIN_EVERY_MS", 2500);
     int max_clicks = env_int(L"SPWIN_MAX_CLICKS", 6), slow = env_int(L"SPWIN_SLOW_MS", 10000), clicks = 0, dialogs = 0;
+    int no_dialog = env_int(L"SPWIN_NO_DIALOG", 0);   /* 1이면 뒤에 뜬 창도 누르지 않아요 (처음 받기: 그 창이 무엇인지 아직 몰라요) */
     int unanswered = 0;   /* 알림 창이 뜨지 않은 채 누른 횟수 (알림 창이 뜨면 실행기가 답한 거라 다시 세요) */
     BOOL showing;
     HWND main_win = NULL;   /* 게임 시작을 누르는 실행기 본 창 */
@@ -413,7 +415,7 @@ static int start(double sx, double sy, double dx, double dy, int seconds, const 
             ULONGLONG gap = !showing && unanswered < max_clicks && dl0 < 0 ? (ULONGLONG)every : (ULONGLONG)slow;
             main_win = best;
             if (shown && !showing) enum_as(HIDE);   /* 실행기가 창을 다시 띄워도 곧바로 숨겨요 */
-            if (note && dialogs < 10)
+            if (note && dialogs < 10 && !no_dialog)
             {
                 press(note, dx, dy); dialogs++; last = now;
                 if (nth == 1) unanswered = 0;   /* 새 알림 창은 실행기가 답한 거예요 (같은 창을 다시 누른 건 빼요) */
