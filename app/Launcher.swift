@@ -1822,14 +1822,14 @@ struct ContentView: View {
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(verbatim: "—").font(.system(size: 16, weight: .semibold))
-                    Text(r.settings["fps_record"] == "0" && r.settings["metal_hud"] != "1" ? "FPS 기록이 꺼져 있어요" : "한 판 하면 보여요")
+                    Text(r.settings["record"] == "light" ? "최소 기록 중이에요" : "한 판 하면 보여요")
                         .font(.system(size: 11)).foregroundStyle(Ink.faint)
                         .lineLimit(1).minimumScaleFactor(0.7)
                 }
             }
         }
         .frame(width: 147, alignment: .leading)
-        .help("게임 창이 맨 앞에 있던 때만 재요. 타이틀과 로그인 화면(창이 뜨고 처음 몇 분)은 빼요. FPS 기록은 설정 > 그래픽에 있어요.")
+        .help("게임 창이 맨 앞에 있던 때만 재요. 타이틀과 로그인 화면(창이 뜨고 처음 몇 분)은 빼요. 기록 수준은 설정 > 그래픽에서 바꿔요.")
     }
     /// 실시간 로그를 숨겨 두었으면 다시 켜는 작은 단추
     /// 받기, 준비, 게임시작, 게임 창 지켜보기 가운데 하나가 돌고 있어요 (실시간 로그를 보여 줄 때)
@@ -2308,9 +2308,13 @@ struct SettingsPanel: View {
                 Text("macOS 화면 배율이 1배면(4K 모니터를 3840x2160으로 쓸 때 등) 게임이 8K로 커지지 않게 저절로 꺼져요.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Toggle("Metal HUD (FPS와 GPU 시간 표시)", isOn: r.toggle("metal_hud"))
-                Toggle("FPS 기록 (메인 화면의 평균 FPS)", isOn: r.toggle("fps_record"))
-                    .disabled(r.settings["metal_hud"] == "1")
-                Text("화면에 보이지 않는 Metal HUD로 FPS만 기록해요. Metal HUD를 켜 두면 그걸로 기록해요.")
+                Picker("게임 기록", selection: r.binding("record")) {
+                    Text("전체 (플레이 시간, FPS, 성능)").tag("full")
+                    Text("최소 (플레이 시간만)").tag("light")
+                }
+                Text(r.settings["record"] == "light"
+                     ? "게임하는 동안 플레이 시간만 적어요. 메인 화면의 평균 FPS와 문제 보고의 성능 기록이 비어요."
+                     : "1분마다 FPS(화면에 보이지 않는 Metal HUD로), CPU, 메모리를 적어요. 성능에는 거의 영향이 없지만, 신경 쓰이면 최소로 바꿔 주세요.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Section {

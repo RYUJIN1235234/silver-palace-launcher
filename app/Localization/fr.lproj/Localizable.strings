@@ -609,11 +609,7 @@
 "평균 FPS" = "FPS moyens";
 "최근 %@판" = "%@ dernières parties";
 "가장 낮을 때 %@" = "min. %@";
-"FPS 기록이 꺼져 있어요" = "Enregistrement des FPS désactivé";
 "한 판 하면 보여요" = "Visible après une partie";
-"게임 창이 맨 앞에 있던 때만 재요. 타이틀과 로그인 화면(창이 뜨고 처음 몇 분)은 빼요. FPS 기록은 설정 > 그래픽에 있어요." = "Mesuré seulement quand la fenêtre du jeu est au premier plan. L'écran titre et la connexion (les premières minutes après l'ouverture de la fenêtre) ne comptent pas. L'enregistrement des FPS se trouve dans Réglages > Graphismes.";
-"FPS 기록 (메인 화면의 평균 FPS)" = "Enregistrer les FPS (FPS moyens sur l'écran principal)";
-"화면에 보이지 않는 Metal HUD로 FPS만 기록해요. Metal HUD를 켜 두면 그걸로 기록해요." = "Enregistre seulement les FPS via un Metal HUD invisible. Si Metal HUD est activé, il sert à l'enregistrement.";
 "공지" = "Annonces";
 "패치 노트" = "Notes de patch";
 "공식 사이트에서 모두 보기" = "Tout voir sur le site officiel";
@@ -623,3 +619,11 @@
 "패치" = "Patch";
 "이벤트" = "Événement";
 "소식" = "Actu";
+"게임 기록" = "Enregistrement des parties";
+"전체 (플레이 시간, FPS, 성능)" = "Complet (temps de jeu, FPS, performances)";
+"최소 (플레이 시간만)" = "Minimal (temps de jeu seulement)";
+"게임하는 동안 플레이 시간만 적어요. 메인 화면의 평균 FPS와 문제 보고의 성능 기록이 비어요." = "Seul le temps de jeu est noté pendant la partie. Les FPS moyens de l'écran principal et la partie performances des rapports restent vides.";
+"1분마다 FPS(화면에 보이지 않는 Metal HUD로), CPU, 메모리를 적어요. 성능에는 거의 영향이 없지만, 신경 쓰이면 최소로 바꿔 주세요." = "Chaque minute, note les FPS (via un Metal HUD invisible), le CPU et la mémoire. L'impact sur les performances est minime, mais passez en Minimal si ça vous gêne.";
+"최소 기록 중이에요" = "Enregistrement minimal";
+"게임 창이 맨 앞에 있던 때만 재요. 타이틀과 로그인 화면(창이 뜨고 처음 몇 분)은 빼요. 기록 수준은 설정 > 그래픽에서 바꿔요." = "Mesuré seulement quand la fenêtre du jeu est au premier plan. L'écran titre et la connexion (les premières minutes après l'ouverture de la fenêtre) ne comptent pas. Changez le niveau d'enregistrement dans Réglages > Graphismes.";
+"record는 full 또는 light" = "record doit valoir full ou light";

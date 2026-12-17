@@ -609,11 +609,7 @@
 "평균 FPS" = "Average FPS";
 "최근 %@판" = "last %@ games";
 "가장 낮을 때 %@" = "low %@";
-"FPS 기록이 꺼져 있어요" = "FPS recording is off";
 "한 판 하면 보여요" = "Shows up after a game";
-"게임 창이 맨 앞에 있던 때만 재요. 타이틀과 로그인 화면(창이 뜨고 처음 몇 분)은 빼요. FPS 기록은 설정 > 그래픽에 있어요." = "Measured only while the game window is in front. The title and login screens (the first few minutes after the window opens) don't count. FPS recording is in Settings > Graphics.";
-"FPS 기록 (메인 화면의 평균 FPS)" = "Record FPS (average FPS on the main screen)";
-"화면에 보이지 않는 Metal HUD로 FPS만 기록해요. Metal HUD를 켜 두면 그걸로 기록해요." = "Records FPS only, through a Metal HUD you can't see. With Metal HUD on, it records through that.";
 "공지" = "Notices";
 "패치 노트" = "Patch notes";
 "공식 사이트에서 모두 보기" = "See all on the official site";
@@ -623,3 +619,11 @@
 "패치" = "Patch";
 "이벤트" = "Event";
 "소식" = "News";
+"게임 기록" = "Game recording";
+"전체 (플레이 시간, FPS, 성능)" = "Full (play time, FPS, performance)";
+"최소 (플레이 시간만)" = "Minimal (play time only)";
+"게임하는 동안 플레이 시간만 적어요. 메인 화면의 평균 FPS와 문제 보고의 성능 기록이 비어요." = "Only play time is written while you play. The average FPS on the main screen and the performance part of problem reports stay empty.";
+"1분마다 FPS(화면에 보이지 않는 Metal HUD로), CPU, 메모리를 적어요. 성능에는 거의 영향이 없지만, 신경 쓰이면 최소로 바꿔 주세요." = "Every minute it writes FPS (through a Metal HUD you can't see), CPU and memory. It barely affects performance, but switch to Minimal if it bothers you.";
+"최소 기록 중이에요" = "Minimal recording";
+"게임 창이 맨 앞에 있던 때만 재요. 타이틀과 로그인 화면(창이 뜨고 처음 몇 분)은 빼요. 기록 수준은 설정 > 그래픽에서 바꿔요." = "Measured only while the game window is in front. The title and login screens (the first few minutes after the window opens) don't count. Change the recording level in Settings > Graphics.";
+"record는 full 또는 light" = "record must be full or light";
