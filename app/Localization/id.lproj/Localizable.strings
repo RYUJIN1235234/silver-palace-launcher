@@ -650,3 +650,8 @@
 "record는 full 또는 light" = "record harus full atau light";
 "공식 공지와 패치 노트를 다시 열어요" = "Tampilkan lagi pengumuman resmi dan catatan patch";
 "닫기 (위쪽 ‘공지’로 다시 열어요)" = "Tutup (buka lagi dengan ‘Pengumuman’ di atas)";
+"레이 트레이싱 (DXR)" = "Ray tracing (DXR)";
+"켜기" = "Nyala";
+"D3DMetal이 게임에 DX12 레이 트레이싱을 내놓을지 정해요. 자동은 D3DMetal 기본값이에요 (M1, M2는 꺼짐, M3부터 켜짐). 게임 그래픽 설정에 레이 트레이싱 항목이 있어야 쓰이고, 켜면 무거워질 수 있어요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요." = "Menentukan apakah D3DMetal menawarkan ray tracing DX12 ke game. Otomatis adalah bawaan D3DMetal (mati di M1 dan M2, nyala mulai M3). Hanya berpengaruh jika pengaturan grafis game punya opsi ray tracing, dan menyalakannya bisa membuat game lebih berat. Perubahan saat game berjalan berlaku mulai game dimulai berikutnya.";
+"이 맥(M1, M2)에는 레이 트레이싱 하드웨어가 없어서 GPU 코어로 계산해요. 많이 느려질 수 있어요." = "Mac ini (M1, M2) tidak punya hardware ray tracing, jadi inti GPU yang menghitung. Bisa jauh lebih lambat.";
+"dxr는 auto, 0, 1" = "dxr harus auto, 0, atau 1";

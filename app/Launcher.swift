@@ -318,6 +318,16 @@ final class Runner: ObservableObject {
     /// 가져온 D3DMetal의 큰 버전 ("4.0b4" → 4). 없으면 0
     var d3dmetalMajor: Int { Int((status["d3dmetal"] ?? "").prefix { $0.isNumber }) ?? 0 }
     var gptkOK: Bool { let v = status["d3dmetal"] ?? "없음"; return !v.isEmpty && v != "없음" }
+    /// Apple 칩 세대 ("Apple M3 Pro" → 3). 모르면 (Rosetta로 켜졌거나 Intel) nil
+    static let appleChipGen: Int? = {
+        var size = 0
+        guard sysctlbyname("machdep.cpu.brand_string", nil, &size, nil, 0) == 0, size > 0 else { return nil }
+        var buf = [CChar](repeating: 0, count: size)
+        guard sysctlbyname("machdep.cpu.brand_string", &buf, &size, nil, 0) == 0 else { return nil }
+        let name = String(cString: buf)
+        guard let r = name.range(of: "Apple M") else { return nil }
+        return Int(name[r.upperBound...].prefix { $0.isNumber })
+    }()
     /// 기본 D3DMetal은 4 (GPTK 4.0 베타, macOS 27부터). 그보다 낮은 판을 가져왔으면 올리기를 권해요
     static let d3dmetal4MinMacOS = 27
     /// 이 저장소 릴리스에서 D3DMetal을 받을 수 있어요 (체크섬이 있고 macOS 27 이상)
@@ -2323,6 +2333,18 @@ struct SettingsPanel: View {
                         .disabled((r.settings["engine"] ?? "d3dmetal") != "d3dmetal")
                     Text("게임을 하다가 화면이 굳으면 꺼 보세요. 끄면 D3DMetal 4가 DX12를 예전 Metal 3 방식으로 그려요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                LabeledContent("레이 트레이싱 (DXR)") {
+                    Picker("레이 트레이싱 (DXR)", selection: r.binding("dxr", quiet: true)) {
+                        Text("자동").tag("auto"); Text("켜기").tag("1"); Text("끄기").tag("0")
+                    }.pickerStyle(.segmented).labelsHidden().frame(width: 180)
+                }
+                .disabled((r.settings["engine"] ?? "d3dmetal") != "d3dmetal")
+                Text("D3DMetal이 게임에 DX12 레이 트레이싱을 내놓을지 정해요. 자동은 D3DMetal 기본값이에요 (M1, M2는 꺼짐, M3부터 켜짐). 게임 그래픽 설정에 레이 트레이싱 항목이 있어야 쓰이고, 켜면 무거워질 수 있어요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if let gen = Runner.appleChipGen, gen < 3, r.settings["dxr"] == "1" {
+                    Text("이 맥(M1, M2)에는 레이 트레이싱 하드웨어가 없어서 GPU 코어로 계산해요. 많이 느려질 수 있어요.")
+                        .font(.caption).foregroundStyle(Ink.waiting).fixedSize(horizontal: false, vertical: true)
                 }
                 LabeledContent("D3DMetal") {
                     HStack {
