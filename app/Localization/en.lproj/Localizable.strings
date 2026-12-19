@@ -644,7 +644,7 @@
 "켜면 게임시작 때 게임의 FSR 프레임 생성을 켜고, 끼워 넣는 프레임을 Apple의 MetalFX가 만들어요. 끄면 원래대로 돌려요. MetalFX 업스케일러가 켜져 있어야 해요. 게임 파일은 그대로지만 게임 안에서 AMD의 서명된 파일 대신 런처의 파일이 쓰여서, 안티치트(ACE)가 이를 문제 삼으면 계정이 정지될 수 있어요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요." = "When on, Game Start turns on the game's FSR frame generation and Apple's MetalFX makes the inserted frames. Turning it off puts the game setting back. Needs the MetalFX upscaler on. Game files stay untouched, but inside the game the launcher's file is used instead of AMD's signed one, so if the anti-cheat (ACE) flags it your account could be banned. Changes during play apply from the next Game Start.";
 "arm64 시험판" = "arm64 (experimental)";
 "arm64 Wine (로제타 없이)" = "arm64 Wine (without Rosetta)";
-"Wine과 그래픽을 로제타 없이 돌리는 시험판이에요. 게임 창이 뜨고 잠깐 도는 것까지만 확인했어요. D3DMetal과 MetalFX 대신 다른 변환기로 그리고, 끄면 기본 Wine으로 돌아가요. 안티치트가 어떻게 볼지 몰라서 계정이 정지될 수도 있어요. 처음 켜면 로그인을 다시 해야 할 수도 있어요." = "An experimental build that runs Wine and the graphics without Rosetta. So far we have only confirmed that the game window opens and runs for a short while. It draws with other translators instead of D3DMetal and MetalFX, and turning it off brings back Standard Wine. We don't know how the anti-cheat sees it, so your account could be banned. The first time, you may be asked to log in again.";
+"Wine과 그래픽을 로제타 없이 돌리는 시험판이에요. 게임 창이 뜨고 잠깐 도는 것까지만 확인했어요. D3DMetal 대신 다른 변환기로 그리고, 끄면 기본 Wine으로 돌아가요. MetalFX는 DirectX 11을 골랐을 때만 돼요. 안티치트가 어떻게 볼지 몰라서 계정이 정지될 수도 있어요. 처음 켜면 로그인을 다시 해야 할 수도 있어요." = "An experimental build that runs Wine and the graphics without Rosetta. So far we have only confirmed that the game window opens and runs for a short while. It draws with other translators instead of D3DMetal, and turning it off brings back Standard Wine. MetalFX only works when you choose DirectX 11. We don't know how the anti-cheat sees it, so your account could be banned. The first time, you may be asked to log in again.";
 "macOS 27 이상에서만 켤 수 있어요." = "Needs macOS 27 or later.";
 "arm64 Wine은 아직 준비 중이에요." = "arm64 Wine isn't ready yet.";
 "arm64 Wine은 아직 준비 중이거나 이 macOS에서는 쓸 수 없어요." = "arm64 Wine isn't ready yet, or it can't run on this macOS.";
@@ -718,7 +718,7 @@
 "셰이더 캐시 넣는 중" = "Putting the shader cache in place";
 "셰이더 캐시를 풀지 못했어요." = "Couldn't unpack the shader cache.";
 "묶음 안에 게임 셰이더 캐시가 없어요." = "The file has no game shader cache in it.";
-"shader-cache 뒤에 info, backup, restore, import 가운데 하나를 주세요." = "Give info, backup, restore or import after shader-cache.";
+"shader-cache 뒤에 info, backup, restore, import, clear 가운데 하나를 주세요." = "Give info, backup, restore, import or clear after shader-cache.";
 "공식 실행기의 게임 다운로드 누르기" = "Pressing Download Game in the official launcher";
 "공식 실행기가 게임을 받기 시작했어요" = "The official launcher started downloading the game";
 "공식 실행기 창을 열었어요. 거기서 게임 다운로드를 마저 진행해 주세요 (%@). 기록: %@" = "Opened the official launcher. Finish starting the game download there (%@). Log: %@";
@@ -751,3 +751,7 @@
 "자동 (%@Hz)" = "Auto (%@ Hz)";
 "FPS가 60 아래로 묶이면 (예: 144Hz 모니터에서 48 FPS) 모니터 주사율을 직접 골라 보세요. 고르면 그 주사율로 화면에 맞춤 제한을 걸어요." = "If FPS gets stuck below 60 (like 48 FPS on a 144 Hz monitor), pick your monitor's refresh rate here. Match display then uses that rate.";
 "refresh_hz는 0(자동) 또는 24~500" = "refresh_hz must be 0 (auto) or 24-500";
+"지우기…" = "Clear…";
+"셰이더 캐시를 지울까요?" = "Clear the shader cache?";
+"셰이더 캐시를 지웠어요." = "Shader cache cleared.";
+"지금 캐시를 모두 지워요. 백업은 그대로 둬요. 다음 몇 판은 캐시를 다시 만드느라 끊길 수 있어요." = "Deletes the whole current cache. Backups stay. The next few sessions may stutter while the cache is rebuilt.";
