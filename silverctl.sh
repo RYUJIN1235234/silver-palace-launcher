@@ -3127,10 +3127,17 @@ account_snapshot() { # <폴더> <이름>  지금 로그인 상태를 떠요
   rm -rf "$dst.part"; mkdir -p "$dst.part/hesdk"; chmod 700 "$dst.part"
   ( cd "$d" && for k in * .[!.]*; do [ -e "$k" ] || continue; [ "$k" = i18n ] && continue; cp -Rp "$k" "$dst.part/hesdk/" || exit 1; done ) \
     || { rm -rf "$dst.part"; die "로그인 정보를 복사하지 못했어요."; }
+  # 키가 있는데 못 떴으면 멈춰요. 키가 아예 없으면 meta에 적어 둬요 (바꿀 때 그 키를 지우기만 해요)
+  : > "$dst.part/meta"
   for k in $HESDK_KEYS; do
-    i=$((i + 1)); w reg export "$k" "$(winpath "$dst.part/reg$i.reg")" /y >/dev/null 2>&1 || true
+    i=$((i + 1))
+    if ! w reg export "$k" "$(winpath "$dst.part/reg$i.reg")" /y >/dev/null 2>&1 || [ ! -s "$dst.part/reg$i.reg" ]; then
+      rm -f "$dst.part/reg$i.reg"
+      if w reg query "$k" >/dev/null 2>&1; then rm -rf "$dst.part"; die "로그인 정보를 복사하지 못했어요."; fi
+      echo "reg$i=absent" >> "$dst.part/meta"
+    fi
   done
-  printf 'name=%s\nsaved=%s\nwinuser=%s\nflavor=%s\n' "$2" "$(date '+%Y-%m-%d %H:%M')" "$(win_user)" "$(setting runtime_flavor)" > "$dst.part/meta"
+  printf 'name=%s\nsaved=%s\nwinuser=%s\nflavor=%s\n' "$2" "$(date '+%Y-%m-%d %H:%M')" "$(win_user)" "$(setting runtime_flavor)" >> "$dst.part/meta"
   chmod -R go-rwx "$dst.part"
   rm -rf "$dst"; mv "$dst.part" "$dst"
 }
@@ -3157,12 +3164,21 @@ cmd_account() { # list | save <이름> | use <id> | delete <id>
       account_guard
       u="$(win_user)"
       { [ "$(account_meta "$dir" winuser)" = "$u" ] && [ "$(account_meta "$dir" flavor)" = "$(setting runtime_flavor)" ]; } || die "이 계정은 다른 Wine(Windows 사용자 %s)에서 저장해서 여기서는 쓸 수 없어요. 게임에서 다시 로그인한 뒤 새로 저장해 주세요." "$(account_meta "$dir" winuser), $(account_meta "$dir" flavor)"
+      # 스냅샷이 온전한지 먼저 봐요 (레지스트리 파일이 있거나, 저장할 때 키가 없었다고 적혀 있어야 해요)
+      i=0; for k in $HESDK_KEYS; do
+        i=$((i + 1))
+        [ -s "$dir/reg$i.reg" ] || [ "$(account_meta "$dir" "reg$i")" = absent ] || die "그런 계정 스냅샷이 없어요: %s" "$id"
+      done
       # 바꾸기 전 상태를 ‘직전 상태’로 떠 둬요 (잘못 바꿨으면 그걸로 되돌려요)
       if [ -d "$(hesdk_dir)/Data" ] && [ "$id" != previous ]; then account_snapshot "$ACCOUNTS_DIR/previous" "previous"; fi
-      # 지금 로그인 파일(번역 파일 i18n 빼고)을 비우고 스냅샷 것만 넣어요: 스냅샷에 없는 파일이 남아 두 계정이 섞이지 않게
+      # 스냅샷 파일을 옆 폴더에 먼저 다 복사한 뒤에, 지금 로그인 파일(번역 파일 i18n 빼고)을 비우고 옮겨 넣어요.
+      # 복사가 중간에 실패해도 지금 로그인은 그대로고, 스냅샷에 없는 파일이 남아 두 계정이 섞이지도 않아요.
       d="$(hesdk_dir)"; mkdir -p "$d"
-      ( cd "$d" && for f in * .[!.]*; do [ -e "$f" ] || continue; [ "$f" = i18n ] && continue; rm -rf "${d:?}/$f"; done ) || die "로그인 정보를 넣지 못했어요."
-      ( cd "$dir/hesdk" && for f in * .[!.]*; do [ -e "$f" ] || continue; cp -Rp "$f" "$d/" || exit 1; done ) || die "로그인 정보를 넣지 못했어요."
+      f="$(mktemp -d "$(dirname "$d")/.hesdk-swap.XXXXXX")"
+      cp -Rp "$dir/hesdk/." "$f/" || { rm -rf "$f"; die "로그인 정보를 넣지 못했어요."; }
+      ( cd "$d" && for k in * .[!.]*; do [ -e "$k" ] || continue; [ "$k" = i18n ] && continue; rm -rf "${d:?}/$k"; done ) || { rm -rf "$f"; die "로그인 정보를 넣지 못했어요."; }
+      ( cd "$f" && for k in * .[!.]*; do [ -e "$k" ] || continue; mv "$k" "$d/" || exit 1; done ) || die "로그인 정보를 넣지 못했어요."
+      rm -rf "$f"
       # 레지스트리도 키를 지운 뒤 넣어요 (스냅샷에 없는 값, 예: 캐릭터가 없던 계정의 GameRoleId_SG가 남지 않게)
       i=0
       for k in $HESDK_KEYS; do
