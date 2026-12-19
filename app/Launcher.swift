@@ -1056,6 +1056,32 @@ final class Runner: ObservableObject {
             self.showNotice(done)
         }
     }
+    // MARK: 계정 전환 (실험)
+    struct Account { let id: String, name: String, saved: String }
+    @Published var accounts: [Account] = []
+    func loadAccounts() {
+        run(["account", "list"], quiet: true) { out, _ in
+            self.accounts = out.split(separator: "\n").compactMap { l in
+                guard l.hasPrefix("account=") else { return nil }
+                let f = l.dropFirst("account=".count).split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+                return f.count >= 3 ? Account(id: f[0], name: f[1], saved: f[2]) : nil
+            }.sorted { $0.id > $1.id }
+        }
+    }
+    func saveAccount(_ name: String) {
+        run(["account", "save", name.trimmingCharacters(in: .whitespaces)]) { _, ok in
+            self.loadAccounts(); if ok { self.showNotice(String(localized: "지금 로그인된 계정을 저장했어요.")) }
+        }
+    }
+    func useAccount(_ id: String) {
+        warmBlocked = true
+        run(["account", "use", id]) { _, ok in
+            self.warmBlocked = false
+            self.loadAccounts(); if ok { self.showNotice(String(localized: "계정을 바꿨어요. 게임시작을 눌러 확인해 보세요.")) }
+        }
+    }
+    func deleteAccount(_ id: String) { run(["account", "delete", id], quiet: true) { _, _ in self.loadAccounts() } }
+
     // MARK: 셰이더 캐시 (D3DMetal, DXMT가 번역해 둔 게임 셰이더, macOS 캐시 폴더)
     @Published var shaderBytes: Int64 = 0
     @Published var shaderBackup: String?   // 런처 안에 있는 가장 최근 백업 파일 이름
@@ -2209,6 +2235,8 @@ struct SettingsPanel: View {
     @State var askRollback = false
     @State var showD3DMetalLicense = false
     @State var askRaytracing = false
+    @State var accountName = ""
+    @State var askAccounts = false
     @State var d3dVer = "4"
 
     /// 공식 실행기의 게임 설정 창 모양: 위에 톱니와 제목, 왼쪽에 항목 목록, 오른쪽에 둥근 카드들(그룹 폼)
@@ -2766,6 +2794,40 @@ struct SettingsPanel: View {
             } header: {
                 Text(verbatim: "Wine")
             }
+            Section {
+                Toggle("계정 전환", isOn: Binding(get: { r.settings["accounts"] == "1" },
+                                              set: { on in if on { askAccounts = true } else { r.toggle("accounts").wrappedValue = false } }))
+                    .alert("계정 전환을 켤까요?", isPresented: $askAccounts) {
+                        Button("켜기") { r.toggle("accounts").wrappedValue = true; r.loadAccounts() }
+                        Button("취소", role: .cancel) {}
+                    } message: {
+                        Text("게임에 로그인된 상태(로그인 정보 파일과 레지스트리 값)를 이 맥에 떠 두고 바꿔 끼워요. 게임사가 여러 계정 사용이나 로그인 정보 복사를 문제 삼으면 계정이 정지될 수 있어요. 저장한 계정은 이 맥 밖으로 나가지 않아요.")
+                    }
+                if r.settings["accounts"] == "1" {
+                    ForEach(r.accounts, id: \.id) { a in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(verbatim: a.id == "previous" ? String(localized: "직전 상태") : a.name)
+                                Text(verbatim: a.saved).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("이 계정으로") { r.useAccount(a.id) }
+                            Button("삭제", role: .destructive) { r.deleteAccount(a.id) }
+                        }
+                    }
+                    HStack {
+                        TextField("계정 이름", text: $accountName, prompt: Text("예: 본계정"))
+                        Button("지금 로그인된 계정 저장") { r.saveAccount(accountName); accountName = "" }
+                            .disabled(accountName.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                }
+            } header: {
+                Text("계정")
+            } footer: {
+                FoldNote(lines: ["게임에서 로그인한 뒤 게임을 끄고 저장하세요. 바꿀 때는 게임과 공식 실행기를 끄고, 바꾸기 전 상태는 ‘직전 상태’로 남겨요. 같은 종류의 Wine에서 저장한 계정만 바꿀 수 있어요. 바꾼 뒤 게임이 로그인을 다시 하라고 하면 그 계정은 다시 로그인한 뒤 새로 저장해 주세요."])
+                    .onAppear { r.loadAccounts() }
+            }
+            .disabled(r.busy || r.gameRunning)
         }
         .formStyle(.grouped)
     }
