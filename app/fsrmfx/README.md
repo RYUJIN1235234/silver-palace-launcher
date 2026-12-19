@@ -20,4 +20,9 @@ What it does:
 
 Build: `./build.sh <outdir>` (mingw-w64), `build-app.sh` runs it.
 
-Not tested in the game yet.
+Runs in the game on an M5 Pro (D3DMetal 4.0b4): frames are generated, but at 3600x2338 the MetalFX step costs about as much as a real frame.
+
+Test knobs (environment, read when the game creates frame generation):
+- `FSRMFX_TIMING=1`: logs the GPU time of the MetalFX step and the generated frames per second to `logs/fsrmfx.log`.
+- `FSRMFX_NO_REALOUT=1`: don't ask NGX for its copy of the real frame.
+- `FSRMFX_NO_HUDLESS=1`: don't pass the HUD-less color.

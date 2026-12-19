@@ -131,6 +131,20 @@ struct MfxFgContext {
     bool loggedFirst = false;
     bool loggedFallback = false;
     bool noHudless = false;
+    bool noRealOut = false;
+
+    // FSRMFX_TIMING=1: GPU time of the MetalFX step, logged every few hundred generated frames
+    struct Timing {
+        bool on = false;
+        ID3D12QueryHeap* heap = nullptr;
+        ID3D12Resource* readback = nullptr;
+        const uint64_t* mapped = nullptr;
+        uint64_t freq = 0;
+        double sumMs = 0, maxMs = 0;
+        uint32_t samples = 0;
+        LARGE_INTEGER windowStart = {};
+        uint64_t windowDispatch = 0;
+    } timing;
 };
 
 namespace {
@@ -297,6 +311,88 @@ void SetSubrect(MfxFgContext* c, const char* name, int32_t x, int32_t y, uint32_
     snprintf(key, sizeof key, "DLSSG.%sSubrectHeight", name); g_ngx.SetUInt(c->params, key, h);
 }
 
+constexpr uint32_t kTimingSlots = 8; // a slot is read back 8 generated frames after it was recorded
+constexpr uint32_t kTimingReport = 600;
+
+void TimingInit(MfxFgContext* c)
+{
+    auto& t = c->timing;
+    D3D12_COMMAND_QUEUE_DESC qd = {};
+    qd.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
+    ID3D12CommandQueue* q = nullptr;
+    if (SUCCEEDED(c->device->CreateCommandQueue(&qd, IID_PPV_ARGS(&q)))) {
+        q->GetTimestampFrequency(&t.freq);
+        q->Release();
+    }
+    D3D12_QUERY_HEAP_DESC hd = {};
+    hd.Type = D3D12_QUERY_HEAP_TYPE_TIMESTAMP;
+    hd.Count = kTimingSlots * 2;
+    D3D12_HEAP_PROPERTIES hp = {};
+    hp.Type = D3D12_HEAP_TYPE_READBACK;
+    D3D12_RESOURCE_DESC bd = {};
+    bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    bd.Width = kTimingSlots * 2 * sizeof(uint64_t);
+    bd.Height = 1;
+    bd.DepthOrArraySize = 1;
+    bd.MipLevels = 1;
+    bd.SampleDesc.Count = 1;
+    bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    void* map = nullptr;
+    if (!t.freq || FAILED(c->device->CreateQueryHeap(&hd, IID_PPV_ARGS(&t.heap))) ||
+        FAILED(c->device->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
+                                                  IID_PPV_ARGS(&t.readback))) ||
+        FAILED(t.readback->Map(0, nullptr, &map))) {
+        mfx_log("timing: GPU timestamps are not available");
+        SafeRelease(t.heap);
+        SafeRelease(t.readback);
+        return;
+    }
+    t.mapped = static_cast<const uint64_t*>(map);
+    t.on = true;
+    QueryPerformanceCounter(&t.windowStart);
+    t.windowDispatch = c->dispatchCount;
+    mfx_log("timing: on (GPU clock %llu Hz)", (unsigned long long)t.freq);
+}
+
+// Reads the slot this frame is about to reuse, then marks the start of the MetalFX step
+uint32_t TimingBegin(MfxFgContext* c, ID3D12GraphicsCommandList* cl)
+{
+    auto& t = c->timing;
+    const uint32_t slot = (uint32_t)(c->dispatchCount % kTimingSlots);
+    if (c->dispatchCount > kTimingSlots + t.windowDispatch) {
+        const uint64_t a = t.mapped[slot * 2], b = t.mapped[slot * 2 + 1];
+        if (b > a) {
+            const double ms = (double)(b - a) * 1000.0 / (double)t.freq;
+            if (ms < 1000.0) {
+                t.sumMs += ms;
+                if (ms > t.maxMs) t.maxMs = ms;
+                t.samples++;
+            }
+        }
+    }
+    if (t.samples >= kTimingReport) {
+        LARGE_INTEGER now, f;
+        QueryPerformanceCounter(&now);
+        QueryPerformanceFrequency(&f);
+        const double secs = (double)(now.QuadPart - t.windowStart.QuadPart) / (double)f.QuadPart;
+        mfx_log("timing: MetalFX step %.2f ms avg, %.2f ms max over %u frames; %.1f generated frames/s",
+                t.sumMs / t.samples, t.maxMs, t.samples, secs > 0 ? (double)(c->dispatchCount - t.windowDispatch) / secs : 0.0);
+        t.sumMs = t.maxMs = 0;
+        t.samples = 0;
+        t.windowStart = now;
+        t.windowDispatch = c->dispatchCount;
+    }
+    cl->EndQuery(t.heap, D3D12_QUERY_TYPE_TIMESTAMP, slot * 2);
+    return slot;
+}
+
+void TimingEnd(MfxFgContext* c, ID3D12GraphicsCommandList* cl, uint32_t slot)
+{
+    auto& t = c->timing;
+    cl->EndQuery(t.heap, D3D12_QUERY_TYPE_TIMESTAMP, slot * 2 + 1);
+    cl->ResolveQueryData(t.heap, D3D12_QUERY_TYPE_TIMESTAMP, slot * 2, 2, t.readback, slot * 2 * sizeof(uint64_t));
+}
+
 // Fallback: show the real frame again in place of a generated one
 void CopyReal(ID3D12GraphicsCommandList* cl, const FfxApiResource& color, const FfxApiResource& out)
 {
@@ -340,7 +436,7 @@ bool Generate(MfxFgContext* c, const ffxDispatchDescFrameGeneration& d)
     g_ngx.SetResource(p, "DLSSG.Depth", in.depth);
     g_ngx.SetResource(p, "DLSSG.MVecs", in.mvecs);
     g_ngx.SetResource(p, "DLSSG.OutputInterpolated", out);
-    g_ngx.SetResource(p, "DLSSG.OutputReal", c->realOut);
+    g_ngx.SetResource(p, "DLSSG.OutputReal", c->noRealOut ? nullptr : c->realOut);
     g_ngx.SetUInt(p, "DLSSG.Reset", reset ? 1 : 0);
 
     // FidelityFX scales motion vectors into pixels of the render size; D3DMetal wants pixels of the
@@ -379,6 +475,7 @@ bool Generate(MfxFgContext* c, const ffxDispatchDescFrameGeneration& d)
     SetSubrect(c, "MVecs", 0, 0, mvw, mvh);
     if (hudless) SetSubrect(c, "HUDLess", gx, gy, gw, gh);
 
+    const uint32_t slot = c->timing.on ? TimingBegin(c, cl) : 0;
     Barrier(cl, color, ToD3D12(d.presentColor.state), read);
     if (hudless) Barrier(cl, hudless, ToD3D12(c->hudless.state), read);
     Barrier(cl, out, ToD3D12(d.outputs[0].state), uav);
@@ -388,6 +485,7 @@ bool Generate(MfxFgContext* c, const ffxDispatchDescFrameGeneration& d)
     Barrier(cl, out, uav, ToD3D12(d.outputs[0].state));
     if (hudless) Barrier(cl, hudless, read, ToD3D12(c->hudless.state));
     Barrier(cl, color, read, ToD3D12(d.presentColor.state));
+    if (c->timing.on) TimingEnd(c, cl, slot);
 
     if (ngx::Failed(r)) {
         if (c->failures++ < 5) mfx_log("MetalFX frame interpolation failed: 0x%08X", r);
@@ -469,6 +567,8 @@ ffxReturnCode_t MfxFgProvider::CreateContext(ffxContext* context, ffxCreateConte
     c->createFlags = desc->flags;
     c->displaySize = desc->displaySize;
     c->noHudless = EnvOn("FSRMFX_NO_HUDLESS");
+    c->noRealOut = EnvOn("FSRMFX_NO_REALOUT");
+    if (EnvOn("FSRMFX_TIMING")) TimingInit(c);
     mfx_log("frame generation context %ux%u (max render %ux%u, flags 0x%X): in-between frames come from MetalFX",
             desc->displaySize.width, desc->displaySize.height, desc->maxRenderSize.width, desc->maxRenderSize.height, desc->flags);
     *context = c;
@@ -484,6 +584,8 @@ ffxReturnCode_t MfxFgProvider::DestroyContext(ffxContext* context, Allocator& al
     ProcessRetired(c, true);
     g_ngx.Destroy(c->params);
     SafeRelease(c->realOut);
+    SafeRelease(c->timing.heap);
+    SafeRelease(c->timing.readback);
     for (Inputs& in : c->inputs) {
         SafeRelease(in.depth);
         SafeRelease(in.mvecs);
