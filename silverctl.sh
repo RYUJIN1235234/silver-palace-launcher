@@ -87,8 +87,8 @@ LITE_MB=56
 # 안의 파일이 모두 macOS 27용이라 그보다 낮은 macOS에서는 고를 수 없어요.
 ARM64_TAG="wine-arm64-a2"
 ARM64_NAME="silver-wine-arm64-mach9-0.8.0-a2"
-ARM64_SHA256=""   # 릴리스에 올린 뒤에 채워요. 비어 있으면 아직 준비 중이에요
-ARM64_MB=116
+ARM64_SHA256="8c6386ec5a602588e5d6a616d2e47b658a3c4e559d411a4283bdbd7ca0842f0a"   # 비어 있으면 아직 준비 중이에요
+ARM64_MB=100
 ARM64_MACOS_MIN=27
 # D3DMetal (Apple GPTK의 redist 폴더를 고치지 않고 묶은 것 + Apple 사용권). Apple 사용권 2A(iii)/2C가 돈을 받지 않는 배포를
 # 허락해서 이 저장소 릴리스에 올려 두고, 사용자가 사용권에 동의하면 받아요. 판마다 한 줄: 버전 태그 압축파일 체크섬 사용권체크섬 MB 최소macOS.
