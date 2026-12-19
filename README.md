@@ -74,11 +74,11 @@ the big button takes you through it:
 4. **Play** - the hidden official launcher starts the game. the game only runs if the official launcher starts it: it checks a one-time launch value (`-Key`, shared memory and a pipe) and quits within seconds without it. the launcher just presses the official launcher's own start button, so that value never goes through this app. if the official launcher or the game doesn't come up it presses start again after 5, 10 and 20 sec (settings > advanced > retry when play fails, a banner shows the countdown with **Try Now** and **Stop**)
 
 **Settings** (⌘,) slides in from the right:
-- general: language, what happens after the game, launcher window + menu bar, updates
-- graphics: D3DMetal or DXMT, directx, metalfx, game graphics presets, retina, metal hud
-- game: installed game, input, controller, shortcuts
-- advanced (the troubleshooting stuff): check-up, wine, finding the game, game start + official launcher, metal 4, 16 GB vram cap, data folder, cleanup, uninstall
-- experimental: stuff that's barely tested or might get you banned (tpshell, ray tracing, fsr frame gen -> metalfx). all off by default
+- general: language, what happens after the game, launcher window + menu bar, updates, shortcuts
+- graphics: D3DMetal or DXMT, directx, metalfx, game graphics presets + backup, retina, metal hud, dx11 frame limit (dxmt only)
+- game: installed game, data folder (move to another disk), cleanup, input, controller
+- advanced (the troubleshooting stuff): low-spec mode, check-up, wine, finding the game, shader cache, env vars + proxy, game start + official launcher, 16 GB vram cap (16 GB macs only), log cleanup, uninstall
+- experimental: stuff that's barely tested or might get you banned (metal 4, ray tracing, fsr frame gen -> metalfx, arm64 wine, account switching). all off by default
 
 **Check Everything** (in advanced) checks the data folder disk, wine, the windows environment, rosetta 2, the graphics engine, game files, the official launcher, the download, free space, leftover wine processes and your internet in one go, and gives you a fix button where there is one. it doesn't change anything on its own.
 
@@ -158,10 +158,10 @@ on macs with 16 GB or less, D3DMetal would tell the game it can use about two th
 ```
 
 settings:
-- `./silverctl.sh set engine d3dmetal|dxmt`, `set dx auto|11|12`, `set metal_hud 1`, `set extra_args "-windowed"`
-- `set game_mode_force 1`, `set auto_quit 1`, `set mem_guard 0|1` (memory guard, on by default), `set wine_log 0|1` (diagnostic log)
+- `./silverctl.sh set engine d3dmetal|dxmt`, `set dx auto|11|12`, `set metal_hud 1`
+- `set game_mode_force 1`, `set auto_quit 1`, memory guard is always on since 0.4.3, `set wine_log 0|1` (diagnostic log)
 - `set game_hangul 0|1`, `set left_cmd_ctrl 0|1`, `set launcher_close 0|1`, `set launcher_warm 0|1`, `set launcher_bg 0|1`
-- `set tpshell 0|1` - silver wine only. on by default in silverctl, but new app installs since 0.3.27 start with it off. when on, wine gives tencent's protection shell stand-ins for two ntdll functions. ACE might see that as tampering, so your account could get banned. the value is always passed to wine as `WINE_SILVER_TPSHELL` because silver wine builds disagree on what an unset value means
+- `set tpshell 0|1` - silver wine only, cli only since 0.4.3 (current silver wine has the ACE patch built in). on by default in silverctl. when on, wine gives tencent's protection shell stand-ins for two ntdll functions. ACE might see that as tampering, so your account could get banned. the value is always passed to wine as `WINE_SILVER_TPSHELL` because silver wine builds disagree on what an unset value means
 - `set metalfx 0|1` - D3DMetal only. on by default in silverctl, but new app installs start with it off in first-run setup, after a report of a gpu-timeout quit with metalfx at 4k very high. it passes `D3DM_ENABLE_METALFX=1` so the game's anti-aliasing list offers DLSS, which D3DMetal runs on apple's metalfx upscaler. no idea yet how ACE treats it. the game inherits the value from the official launcher, so changing it quits that launcher right away if it's hidden and idle, otherwise the next play restarts it
 
 ## wine runtime

@@ -276,9 +276,9 @@ wine_env() {
   # Metal HUD를 켜면 1초에 한 줄씩 프레임 기록(metal-HUD: …)도 남겨요. 게임은 공식 실행기의 자식이라 실행기 로그에
   # 찍히고, 감시꾼이 그걸 읽어 판마다 FPS를 적어요 (perf_sample). 기록은 HUD가 있어야 해서 (Apple), HUD를 끈 채
   # 기록 수준(record)이 full이면 HUD를 투명하게(MTL_HUD_OPACITY=0) 띄우고 메뉴 막대의 Metal HUD 메뉴도 빼요.
-  # 메인 화면의 평균 FPS가 이 기록에서 나와요. light(최소)면 투명 HUD도, 1분마다 재는 성능 기록도 없이 플레이 시간만 적어요.
+  # 메인 화면의 평균 FPS가 이 기록에서 나와요. (0.4.3부터 늘 full이에요: 최소 기록 설정은 성능 차이가 거의 없어서 뺐어요)
   if [ $hud = 1 ]; then extra+=(MTL_HUD_LOG_ENABLED=1)
-  elif [ "$(setting record)" = full ]; then hud=1; extra+=(MTL_HUD_LOG_ENABLED=1 MTL_HUD_OPACITY=0 MTL_HUD_DISABLE_MENU_BAR=1); fi
+  else hud=1; extra+=(MTL_HUD_LOG_ENABLED=1 MTL_HUD_OPACITY=0 MTL_HUD_DISABLE_MENU_BAR=1); fi
   # 실버 와인의 tpshell 우회(텐센트 보호 모듈): 설정 값을 늘 그대로 넘겨요 (1 켬, 0 끔). 값이 없을 때 sp1은 켜고
   # sp2부터는 꺼서, 꼭 적어 보내야 어느 판에서나 똑같이 움직여요. 다른 런타임은 이 값을 무시해요.
   if [ "$(setting tpshell)" = 1 ]; then extra+=(WINE_SILVER_TPSHELL=1); else extra+=(WINE_SILVER_TPSHELL=0); fi
@@ -2901,10 +2901,10 @@ cmd_play_watch() {
   mtl4="$(metal4_active && echo 1 || echo 0)"
   gpu_log_marks || true
   mfx="$(metalfx_active && echo 1 || echo 0)"   # 게임은 켤 때의 환경 값을 써요: 판 중간에 설정을 바꿔도 이 값이에요
-  # armed: 1 지켜봐요, 2 적기만 해요 (지킴이를 끈 경우), 0 물러났어요
-  armed=1; [ "$(setting mem_guard)" = 1 ] || armed=2
+  # armed: 1 지켜봐요, 0 물러났어요 (0.4.3부터 메모리 감시는 늘 켜져 있어요. 끌 이유가 없어서 스위치를 뺐어요)
+  armed=1
   : > "$MEM_SERIES"; w0="$(date +%s)"
-  rec="$(setting record)"   # 판 중간에 바꿔도 이 판은 켤 때 값으로 (투명 HUD도 켤 때 정해져요)
+  rec=full   # 기록 수준 설정은 0.4.3에서 뺐어요 (늘 전체)
   perf_begin
   if [ "$(setting game_mode_force)" = 1 ]; then game_mode_force_begin; fi
   while game_up; do

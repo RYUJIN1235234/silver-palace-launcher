@@ -36,7 +36,7 @@ Der Launcher hat das Spiel aus den Augen verloren. Solange er offen ist, sucht e
 
 ### 8. Wie prüfe oder repariere ich die Spieldateien?
 
-Der Launcher fasst Spieldateien nie an. **Erweitert > Spiel finden und prüfen > Spielordner prüfen** prüft nur, was das Spiel braucht (Engine, DX11/DX12, Anti-Cheat). Herunterladen, patchen und reparieren macht der offizielle Launcher; um ihn zu sehen, drück **Launcher anzeigen** auf dem Hauptbildschirm.
+Der Launcher fasst Spieldateien nie an. Herunterladen, patchen und reparieren macht der offizielle Launcher; um ihn zu sehen, drück **Launcher anzeigen** auf dem Hauptbildschirm.
 
 ### 9. Kann der Launcher das nächste Update vorab laden?
 
@@ -50,7 +50,7 @@ Dem offiziellen Launcher fehlt nach einem Engine-Wechsel eine Datei (d3d9.dll). 
 
 ### 11. Das Spielfenster erscheint nie und der Speicher wächst immer weiter
 
-Das passiert unter macOS 26.2 und älter (auch 15). Ein Update auf macOS 27 hat es bei allen behoben, die es probiert haben. **Erweitert > Fehlerbehebung > Speicherüberwachung (bevor das Spielfenster erscheint)** stoppt das Spiel, bevor es den ganzen Speicher frisst.
+Das passiert unter macOS 26.2 und älter (auch 15). Ein Update auf macOS 27 hat es bei allen behoben, die es probiert haben. Die Speicherüberwachung des Launchers (immer an) stoppt das Spiel, bevor es den ganzen Speicher frisst.
 
 ### 12. Das Spiel ist eingefroren, oder Wine läuft nach dem Beenden weiter
 
@@ -114,7 +114,7 @@ Schalte **Grafik > Anzeige > Retina-Auflösung (schärfer, aber aufwendiger)** a
 
 ### 26. Das Spiel friert komplett ein (GPU-Hänger), manchmal mit dem Hinweis „Metal 4 ausschalten“
 
-Alle GPU-Hänger, die wir bisher gesehen haben, passierten mit Metal 4. Es ist jetzt standardmäßig aus; wenn du es eingeschaltet hast, schalte **Erweitert > Grafik > Mit Metal 4 rendern** aus oder drück **Metal 4 ausschalten** im Hinweis. Friert es in schweren Szenen weiter ein, schalte auch **Grafik > Grafik-Engine > MetalFX-Upscaler (DLSS)** aus und senk im Spiel volumetrischen Nebel und Beleuchtung.
+Alle GPU-Hänger, die wir bisher gesehen haben, passierten mit Metal 4. Es ist jetzt standardmäßig aus; wenn du es eingeschaltet hast, schalte **Experimentell > Grafik > Mit Metal 4 rendern** aus oder drück **Metal 4 ausschalten** im Hinweis. Friert es in schweren Szenen weiter ein, schalte auch **Grafik > Grafik-Engine > MetalFX-Upscaler (DLSS)** aus und senk im Spiel volumetrischen Nebel und Beleuchtung.
 
 ### 27. Hänger in Zwischensequenzen, kaputte Grafik oder ein schwächerer Mac
 
@@ -126,7 +126,7 @@ Ja, **Grafik > Anzeige > DX11-Framelimit** (30/40/60/90/120 oder Auto). Das wirk
 
 ### 29. Wie sehe ich die FPS?
 
-Schalte **Grafik > Anzeige > Metal HUD (zeigt FPS und GPU-Zeit)** ein. Der Hauptbildschirm zeigt auch deine Durchschnitts-FPS, wenn **Erweitert > Grafik > Spielaufzeichnung** nicht auf Minimum steht.
+Schalte **Grafik > Anzeige > Metal HUD (zeigt FPS und GPU-Zeit)** ein.
 
 ### 30. Die ersten Runden ruckeln stark
 
