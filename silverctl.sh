@@ -183,6 +183,7 @@ cmd_set() { # <이름> <값>
       case "$v" in 0|1) ;; *) die "%s는 0 또는 1" "$k" ;; esac ;;
     extra_args) ;;
     env_vars) env_vars_check "$v" ;;
+    proxy) [ -z "$v" ] || [[ "$v" =~ ^((https?|socks5h?)://)?[A-Za-z0-9.-]+:[0-9]{1,5}$ ]] || die "프록시는 주소:포트 꼴로 넣어 주세요 (예: 127.0.0.1:7890, socks5://127.0.0.1:1080)." ;;
     record) case "$v" in full|light) ;; *) die "record는 full 또는 light" ;; esac ;;
     wine_log) case "$v" in 0|1|2) ;; *) die "wine_log는 0, 1, 2" ;; esac ;;
     log_keep_days) case "$v" in 0|1|3|5|14) ;; *) die "log_keep_days는 0, 1, 3, 5, 14" ;; esac ;;
@@ -228,7 +229,7 @@ cmd_set() { # <이름> <값>
         ( preset_restore "$(cat "$POWER_MARK")" ) >/dev/null 2>&1 || true
         rm -f "$POWER_MARK"
       fi ;;
-    metalfx|metal4|raytracing|vram_cap|fsr_metalfx|tpshell|metal_hud|record|engine|wine_log|retina|env_vars)
+    metalfx|metal4|raytracing|vram_cap|fsr_metalfx|tpshell|metal_hud|record|engine|wine_log|retina|env_vars|proxy)
       rm -f "$LAUNCHER_STALE"
       if launcher_up; then
         if launcher_in_use; then touch "$LAUNCHER_STALE"; else cmd_launcher_quit >/dev/null 2>&1 || true; fi
@@ -261,7 +262,7 @@ env_vars_list() { # 설정 env_vars를 한 줄에 하나씩 (확인을 거친 �
 }
 cmd_settings() {
   local k
-  for k in engine metalfx metal4 raytracing vram_cap fsr_metalfx dx metal_hud record retina left_cmd_ctrl extra_args env_vars game_hangul game_mode_force auto_quit tpshell launcher_bg launcher_close launcher_warm power_preset runtime_flavor game_lang log_keep_days log_max_gb mem_guard wine_log pad_icons web_gpu start_preset accounts; do
+  for k in engine metalfx metal4 raytracing vram_cap fsr_metalfx dx metal_hud record retina left_cmd_ctrl extra_args env_vars game_hangul game_mode_force auto_quit tpshell launcher_bg launcher_close launcher_warm power_preset runtime_flavor game_lang log_keep_days log_max_gb mem_guard wine_log pad_icons web_gpu start_preset accounts proxy; do
     echo "$k=$(setting "$k")"
   done
   # 설정이 아니라 알림: 게임 모드를 강제로 켜는 도구(Xcode의 gamepolicyctl)가 있는지
@@ -303,6 +304,13 @@ wine_env() {
   local fg uv; if fg="$(fsr_metalfx_dir)"; then
     extra+=("WINEDLLPATH=$fg${WINEDLLPATH:+:$WINEDLLPATH}" "WINEDLLOVERRIDES=${WINEDLLOVERRIDES:+$WINEDLLOVERRIDES;}amd_fidelityfx_framegeneration_dx12=b"
       "FSRMFX_LOG=Z:${LOG_DIR//\//\\}\\fsrmfx.log")   # 다리가 실제로 쓰였는지 여기 남겨요 (문제 보고에도 들어가요)
+  fi
+  # 프록시 (설정 proxy, 고급 탭): curl을 쓰는 프로그램이 읽는 환경 값으로 넘겨요 (Windows 인터넷 설정 쪽은 apply_settings).
+  # 게임 쪽 HeSDK와 언리얼이 이 값을 따르는지는 아직 확인하지 못했어요.
+  local px; px="$(setting proxy)"
+  if [ -n "$px" ]; then
+    case "$px" in *://*) ;; *) px="http://$px" ;; esac
+    extra+=("http_proxy=$px" "https_proxy=$px" "HTTP_PROXY=$px" "HTTPS_PROXY=$px" "ALL_PROXY=$px" "no_proxy=localhost,127.0.0.1" "NO_PROXY=localhost,127.0.0.1")
   fi
   # 사용자가 고급 탭에 넣은 환경 변수는 맨 끝에: 같은 이름이면 위 값보다 이겨요
   while IFS= read -r uv; do [ -z "$uv" ] || extra+=("$uv"); done < <(env_vars_list)
@@ -541,6 +549,23 @@ apply_settings() {
   for exe in SilverPalaceClient-Win64-Shipping.exe SilverPalaceClient.exe; do
     reg_set "HKCU\\Software\\Wine\\AppDefaults\\$exe\\Mac Driver" ImeFallback "$(yn game_hangul)"
   done
+  # 프록시: Windows 인터넷 설정(WinINet, WinHTTP가 IE 설정을 읽을 때)에도 적어요. socks는 "socks=주소:포트" 꼴이에요.
+  # 로컬 주소는 늘 바로 가요 (게임 로그인이 localhost로 돌아오는 창을 써요).
+  local px; px="$(setting proxy)"
+  if [ -n "$px" ]; then
+    case "$px" in socks5*://*) px="socks=${px#*://}" ;; *://*) px="${px#*://}" ;; esac
+    reg_dword 'HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings' ProxyEnable 1
+    reg_set 'HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings' ProxyServer "$px"
+    reg_set 'HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings' ProxyOverride "<local>;localhost;127.0.0.1"
+  elif grep -q 'Internet Settings\\ProxyServer=' "$APPLIED" 2>/dev/null; then
+    reg_dword 'HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings' ProxyEnable 0
+  fi
+}
+reg_dword() { # <키> <이름> <숫자>
+  local id="$1\\$2"
+  grep -qxF "$id=dword:$3" "$APPLIED" 2>/dev/null && return 0
+  reg_add "$1" /v "$2" /t REG_DWORD /d "$3"
+  { grep -vF "$id=" "$APPLIED" 2>/dev/null || true; printf '%s=dword:%s\n' "$id" "$3"; } > "$APPLIED.tmp" && mv "$APPLIED.tmp" "$APPLIED"
 }
 
 # ---------- 그래픽 엔진 ----------
@@ -3189,7 +3214,7 @@ account_snapshot() { # <폴더> <이름>  지금 로그인 상태를 떠요
       echo "reg$i=absent" >> "$dst.part/meta"
     fi
   done
-  printf 'name=%s\nsaved=%s\nwinuser=%s\nflavor=%s\n' "$2" "$(date '+%Y-%m-%d %H:%M')" "$(win_user)" "$(setting runtime_flavor)" >> "$dst.part/meta"
+  printf 'name=%s\nsaved=%s\nwinuser=%s\nflavor=%s\nwine=%s\n' "$2" "$(date '+%Y-%m-%d %H:%M')" "$(win_user)" "$(setting runtime_flavor)" "$(runtime_active)" >> "$dst.part/meta"
   chmod -R go-rwx "$dst.part"
   rm -rf "$dst"; mv "$dst.part" "$dst"
 }
@@ -3216,6 +3241,9 @@ cmd_account() { # list | save <이름> | use <id> | delete <id>
       account_guard
       u="$(win_user)"
       { [ "$(account_meta "$dir" winuser)" = "$u" ] && [ "$(account_meta "$dir" flavor)" = "$(setting runtime_flavor)" ]; } || die "이 계정은 다른 Wine(Windows 사용자 %s)에서 저장해서 여기서는 쓸 수 없어요. 게임에서 다시 로그인한 뒤 새로 저장해 주세요." "$(account_meta "$dir" winuser), $(account_meta "$dir" flavor)"
+      # Wine 판이 바뀌었으면 알리기만 해요 (로그인 열쇠는 Windows 사용자 이름에 묶여서, 판만 달라도 보통은 열려요)
+      f="$(account_meta "$dir" wine)"
+      [ -z "$f" ] || [ "$f" = "$(runtime_active)" ] || warn "이 계정은 다른 Wine 판(%s)에서 저장했어요. 바꾼 뒤 로그인을 다시 하라고 하면 다시 로그인하고 새로 저장해 주세요." "$f"
       # 스냅샷이 온전한지 먼저 봐요 (레지스트리 파일이 있거나, 저장할 때 키가 없었다고 적혀 있어야 해요)
       i=0; for k in $HESDK_KEYS; do
         i=$((i + 1))
@@ -3257,6 +3285,9 @@ SHADER_EXE="SilverPalaceClient-Win64-Shipping.exe"
 SHADER_RELS="d3dm/$SHADER_EXE dxmt/$SHADER_EXE app.mach9/dxmt/$SHADER_EXE"
 SHADER_BK_DIR="$APP_HOME/shader-backups"
 SHADER_BK_KEEP=2
+# 묶음 안에 적어 두는 정보 (맨 위 silver-shaders.txt): 칩, macOS, 게임, Wine 판. 다른 칩의 캐시를 넣으면 알려요.
+mac_chip() { sysctl -n machdep.cpu.brand_string 2>/dev/null | sed 's/^Apple //' || echo unknown; }
+shader_tag() { local g c; g="$(game_version)"; c="$(mac_chip | tr -cd 'A-Za-z0-9')"; echo "v${g:-unknown}_${c:-mac}" | tr -c 'A-Za-z0-9._\n-' '_'; }
 shader_cache_root() { getconf DARWIN_USER_CACHE_DIR 2>/dev/null | sed 's:/*$::'; }
 shader_rels_present() { local c r; c="$(shader_cache_root)"; for r in $SHADER_RELS; do [ -d "$c/$r" ] && echo "$r"; done; return 0; }
 # 가져올 묶음 검사: 위 세 폴더 아래의 보통 파일과 폴더만 (절대 경로, .., 링크, 장치 파일이 있으면 거절해요)
@@ -3268,7 +3299,7 @@ shader_archive_ok() { # <tar.gz>
     e="${e#./}"; [ -n "$e" ] || continue
     case "$e" in /*|*..*) return 1 ;; esac
     ok=0; for r in $SHADER_RELS; do case "$e" in "$r"|"$r"/*) ok=1 ;; esac; done
-    case "$e" in d3dm|d3dm/|dxmt|dxmt/|app.mach9|app.mach9/|app.mach9/dxmt|app.mach9/dxmt/) ok=1 ;; esac
+    case "$e" in d3dm|d3dm/|dxmt|dxmt/|app.mach9|app.mach9/|app.mach9/dxmt|app.mach9/dxmt/|silver-shaders.txt) ok=1 ;; esac
     [ "$ok" = 1 ] || return 1
   done < <(tar -tzf "$1" 2>/dev/null)
   return 0
@@ -3281,14 +3312,19 @@ cmd_shader_cache() { # info | backup [--to <파일>] | restore [<파일>] | impo
       for r in $SHADER_RELS; do [ -d "$c/$r" ] && echo "shader_cache=${r%%/*}|$(( $(kb_of "$c/$r") * 1024 ))"; done
       f="$(ls -1t "$SHADER_BK_DIR"/*.tar.gz 2>/dev/null | head -1 || true)"
       [ -z "$f" ] || echo "shader_backup=$(basename "$f")|$(wc -c < "$f" | tr -d ' ')"
+      echo "shader_tag=$(shader_tag)"
       return 0 ;;
     backup)
       game_up && die "게임을 끈 뒤에 해 주세요. 게임이 캐시 파일을 쓰는 중이에요."
       rels="$(shader_rels_present)"; [ -n "$rels" ] || die "아직 셰이더 캐시가 없어요. 게임을 한 번 해 본 뒤에 백업해 주세요."
       if [ "${2:-}" = --to ]; then f="${3:?저장할 파일}"; else mkdir -p "$SHADER_BK_DIR"; f="$SHADER_BK_DIR/shaders-$(date +%Y%m%d-%H%M%S).tar.gz"; fi
       say "셰이더 캐시 묶는 중"
+      tmp="$(mktemp -d)"
+      printf 'chip=%s\nmacos=%s\ngame=%s\nwine=%s\nengine=%s\n' "$(mac_chip)" "$(sw_vers -productVersion 2>/dev/null || echo ?)" \
+        "$(game_version)" "$(runtime_active)" "$(engine_current 2>/dev/null || echo ?)" > "$tmp/silver-shaders.txt"
       # shellcheck disable=SC2086
-      ( cd "$c" && COPYFILE_DISABLE=1 tar -czf "$f.part" $rels ) || { rm -f "$f.part"; die "셰이더 캐시를 묶지 못했어요."; }
+      ( cd "$c" && COPYFILE_DISABLE=1 tar -czf "$f.part" -C "$tmp" silver-shaders.txt -C "$c" $rels ) || { rm -rf "$f.part" "$tmp"; die "셰이더 캐시를 묶지 못했어요."; }
+      rm -rf "$tmp"
       mv "$f.part" "$f"
       if [ "${2:-}" != --to ]; then
         ls -1t "$SHADER_BK_DIR"/*.tar.gz 2>/dev/null | tail -n +$((SHADER_BK_KEEP + 1)) | while IFS= read -r r; do rm -f "$r"; done
@@ -3303,6 +3339,10 @@ cmd_shader_cache() { # info | backup [--to <파일>] | restore [<파일>] | impo
       say "셰이더 캐시 넣는 중"
       tmp="$(mktemp -d "$c/.silver-shaders.XXXXXX")"
       tar -xzf "$f" -C "$tmp" || { rm -rf "$tmp"; die "셰이더 캐시를 풀지 못했어요."; }
+      if [ -f "$tmp/silver-shaders.txt" ]; then
+        n="$(awk -F= '$1=="chip" {sub(/^[^=]*=/, ""); print; exit}' "$tmp/silver-shaders.txt")"
+        [ -z "$n" ] || [ "$n" = "$(mac_chip)" ] || warn "다른 칩(%s)에서 만든 캐시예요. 그래픽 엔진이 쓰지 못하면 버리고 새로 만들어요." "$n"
+      fi
       n=0
       for r in $SHADER_RELS; do
         [ -d "$tmp/$r" ] || continue

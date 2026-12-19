@@ -1097,9 +1097,11 @@ final class Runner: ObservableObject {
     // MARK: 셰이더 캐시 (D3DMetal, DXMT가 번역해 둔 게임 셰이더, macOS 캐시 폴더)
     @Published var shaderBytes: Int64 = 0
     @Published var shaderBackup: String?   // 런처 안에 있는 가장 최근 백업 파일 이름
+    private var shaderTag = ""               // 내보낼 파일 이름에 붙는 게임 버전과 칩 (v1.0.0.17_M5Pro)
     func loadShaderInfo() {
         run(["shader-cache", "info"], quiet: true) { out, _ in
             var total: Int64 = 0, backup: String?
+            if let t = Runner.parse(out)["shader_tag"] { self.shaderTag = t }
             for l in out.split(separator: "\n") {
                 if l.hasPrefix("shader_cache="), let n = l.split(separator: "|").last.flatMap({ Int64($0) }) { total += n }
                 if l.hasPrefix("shader_backup=") { backup = l.dropFirst("shader_backup=".count).split(separator: "|").first.map(String.init) }
@@ -1115,7 +1117,7 @@ final class Runner: ObservableObject {
     }
     func exportShaders() {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "SilverPalace-shaders.tar.gz"
+        panel.nameFieldStringValue = "SilverPalace-shaders-\(shaderTag.isEmpty ? "mac" : shaderTag).tar.gz"
         panel.message = String(localized: "셰이더 캐시를 저장할 곳")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         shaderCache(["backup", "--to", url.path], done: String(localized: "셰이더 캐시를 내보냈어요."))
@@ -1123,6 +1125,15 @@ final class Runner: ObservableObject {
     func importShaders() {
         guard let p = pick(folder: false, prompt: String(localized: "이 런처에서 내보낸 셰이더 캐시 파일 (.tar.gz)")) else { return }
         shaderCache(["import", p], done: String(localized: "셰이더 캐시를 가져왔어요. 다음 게임시작부터 쓰여요."))
+    }
+    func setProxy(_ v: String, revert: @escaping (String) -> Void) {
+        let t = v.trimmingCharacters(in: .whitespaces)
+        run(["set", "proxy", t], quiet: true) { out, ok in
+            if ok { self.settings["proxy"] = t; revert(t); return }
+            let msg = out.split(separator: "\n").last(where: { $0.hasPrefix("오류: ") }).map { L10n.message(String($0.dropFirst(4))) }
+            self.showNotice(msg ?? String(localized: "환경 변수를 저장하지 못했어요."))
+            revert(self.settings["proxy"] ?? "")
+        }
     }
     /// 고급 탭의 환경 변수 칸: silverctl이 이름을 확인해요. 틀리면 알리고 칸을 저장된 값으로 되돌려요.
     func setEnvVars(_ v: String, revert: @escaping (String) -> Void) {
@@ -2244,6 +2255,7 @@ struct SettingsPanel: View {
     let close: () -> Void
     @Binding var tab: Int          // 메인 창이 열 칸을 정해요 (오류·알림의 해결 단추)
     @State var envVars = ""
+    @State var proxy = ""
     @State var askRollback = false
     @State var showD3DMetalLicense = false
     @State var askRaytracing = false
@@ -2301,7 +2313,7 @@ struct SettingsPanel: View {
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.08)))
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .shadow(color: .black.opacity(0.5), radius: 24, y: 8)
-        .onAppear { envVars = r.settings["env_vars"] ?? "" }
+        .onAppear { envVars = r.settings["env_vars"] ?? ""; proxy = r.settings["proxy"] ?? "" }
     }
 
     // 칸 번호 (오류·알림의 해결 단추가 이 번호로 열어요)
@@ -2571,6 +2583,12 @@ struct SettingsPanel: View {
         default: String(localized: "엔진, DX11/DX12, 안티치트를 확인해요")
         }
     }
+    /// 환경 변수 칸의 추천 값 (누르면 칸에 더해요, 같은 이름이 있으면 바꿔요)
+    static let envSuggestions: [(title: LocalizedStringKey, value: String)] = [
+        ("Metal 성능 표시 (HUD)", "MTL_HUD_ENABLED=1"),
+        ("DX11(DXMT) 60fps 제한", "DXMT_CONFIG=d3d11.preferredMaxFrameRate=60"),
+        ("DX11(DXMT) 30fps 제한", "DXMT_CONFIG=d3d11.preferredMaxFrameRate=30"),
+    ]
     var advancedTab: some View {
         Form {
             Section {
@@ -2692,11 +2710,27 @@ struct SettingsPanel: View {
                 TextField("환경 변수", text: $envVars, prompt: Text(verbatim: "D3DM_MTL4=1 MTL_HUD_ENABLED=1"))
                     .font(.system(size: 12, design: .monospaced))
                     .onSubmit { r.setEnvVars(envVars) { envVars = $0 } }
+                Menu("추천 값 넣기") {
+                    ForEach(Self.envSuggestions, id: \.value) { e in
+                        Button(e.title) {
+                            let name = e.value.split(separator: "=").first.map(String.init) ?? ""
+                            var parts = envVars.split(separator: " ").map(String.init).filter { !$0.hasPrefix(name + "=") }
+                            parts.append(e.value)
+                            envVars = parts.joined(separator: " ")
+                            r.setEnvVars(envVars) { envVars = $0 }
+                        }
+                    }
+                }
+                .fixedSize()
+                TextField("프록시", text: $proxy, prompt: Text(verbatim: "127.0.0.1:7890"))
+                    .font(.system(size: 12, design: .monospaced))
+                    .onSubmit { r.setProxy(proxy) { proxy = $0 } }
             } header: {
                 Text("환경 변수")
             } footer: {
                 FoldNote(lines: ["이름=값을 띄어 써서 넣고 Return을 누르세요. Wine, 공식 실행기, 게임이 모두 받고, 런처가 넣는 값과 이름이 같으면 이 값을 써요. 다음 게임시작부터 적용돼요.",
-                                 "DYLD_, WINEPREFIX처럼 Wine이 켜지는 데 필요한 이름은 넣을 수 없어요. 게임이 안 켜지면 칸을 비우세요."])
+                                 "DYLD_, WINEPREFIX처럼 Wine이 켜지는 데 필요한 이름은 넣을 수 없어요. 게임이 안 켜지면 칸을 비우세요.",
+                                 "프록시는 주소:포트(socks5://도 돼요)를 넣고 Return을 누르세요. 공식 실행기의 다운로드와 게임 로그인 쪽 연결이 그쪽으로 가요 (게임 서버 접속까지는 안 갈 수 있어요). 로그인이 안 되는 지역에서 써 보세요. 게임이 이 값을 따르는지는 아직 확인 중이에요. 비우면 꺼져요."])
             }
             Section {
                 Toggle("런처를 열면 공식 실행기 미리 켜 두기", isOn: r.toggle("launcher_warm"))

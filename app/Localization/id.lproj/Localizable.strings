@@ -743,3 +743,12 @@
 "공식 실행기가 게임을 받기 시작했어요" = "Launcher resmi mulai mengunduh game";
 "공식 실행기 창을 열었어요. 거기서 게임 다운로드를 마저 진행해 주세요 (%@). 기록: %@" = "Launcher resmi sudah dibuka. Lanjutkan mulai unduh game di sana (%@). Log: %@";
 "공식 실행기 창을 열었어요. 거기서 설치 위치를 확인하고 게임 다운로드를 마저 진행해 주세요." = "Launcher resmi sudah dibuka. Cek lokasi instalasi di sana lalu lanjutkan mulai unduh game.";
+"Metal 성능 표시 (HUD)" = "Tampilan performa Metal (HUD)";
+"DX11(DXMT) 60fps 제한" = "Batas DX11 (DXMT) 60fps";
+"DX11(DXMT) 30fps 제한" = "Batas DX11 (DXMT) 30fps";
+"추천 값 넣기" = "Tambah nilai saran";
+"프록시" = "Proksi";
+"프록시는 주소:포트(socks5://도 돼요)를 넣고 Return을 누르세요. 공식 실행기의 다운로드와 게임 로그인 쪽 연결이 그쪽으로 가요 (게임 서버 접속까지는 안 갈 수 있어요). 로그인이 안 되는 지역에서 써 보세요. 게임이 이 값을 따르는지는 아직 확인 중이에요. 비우면 꺼져요." = "Masukkan proksi sebagai host:port (socks5:// juga bisa) lalu tekan Return. Unduhan launcher resmi dan login game lewat proksi itu (koneksi ke server game mungkin tidak). Coba di wilayah yang tidak bisa login. Apakah game mengikuti nilai ini masih diperiksa. Kosongkan untuk mematikan.";
+"프록시는 주소:포트 꼴로 넣어 주세요 (예: 127.0.0.1:7890, socks5://127.0.0.1:1080)." = "Masukkan proksi sebagai host:port (mis. 127.0.0.1:7890, socks5://127.0.0.1:1080).";
+"이 계정은 다른 Wine 판(%@)에서 저장했어요. 바꾼 뒤 로그인을 다시 하라고 하면 다시 로그인하고 새로 저장해 주세요." = "Akun ini disimpan di versi Wine lain (%@). Jika setelah ganti game meminta login, login lalu simpan ulang.";
+"다른 칩(%@)에서 만든 캐시예요. 그래픽 엔진이 쓰지 못하면 버리고 새로 만들어요." = "Cache ini dibuat di chip lain (%@). Jika mesin grafis tidak bisa memakainya, cache dibuang dan dibuat ulang.";

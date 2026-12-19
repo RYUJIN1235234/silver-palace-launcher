@@ -743,3 +743,12 @@
 "공식 실행기가 게임을 받기 시작했어요" = "O launcher oficial começou a baixar o jogo";
 "공식 실행기 창을 열었어요. 거기서 게임 다운로드를 마저 진행해 주세요 (%@). 기록: %@" = "O launcher oficial foi aberto. Termine de iniciar o download do jogo nele (%@). Log: %@";
 "공식 실행기 창을 열었어요. 거기서 설치 위치를 확인하고 게임 다운로드를 마저 진행해 주세요." = "O launcher oficial foi aberto. Confira o local de instalação nele e termine de iniciar o download do jogo.";
+"Metal 성능 표시 (HUD)" = "Indicador de desempenho do Metal (HUD)";
+"DX11(DXMT) 60fps 제한" = "Limite DX11 (DXMT) a 60 fps";
+"DX11(DXMT) 30fps 제한" = "Limite DX11 (DXMT) a 30 fps";
+"추천 값 넣기" = "Adicionar valor sugerido";
+"프록시" = "Proxy";
+"프록시는 주소:포트(socks5://도 돼요)를 넣고 Return을 누르세요. 공식 실행기의 다운로드와 게임 로그인 쪽 연결이 그쪽으로 가요 (게임 서버 접속까지는 안 갈 수 있어요). 로그인이 안 되는 지역에서 써 보세요. 게임이 이 값을 따르는지는 아직 확인 중이에요. 비우면 꺼져요." = "Digite o proxy como host:porta (socks5:// também funciona) e aperte Return. Os downloads do launcher oficial e o login do jogo passam por ele (a conexão com o servidor do jogo talvez não). Tente onde o login falha. Ainda estamos checando se o jogo usa esse valor. Apague para desligar.";
+"프록시는 주소:포트 꼴로 넣어 주세요 (예: 127.0.0.1:7890, socks5://127.0.0.1:1080)." = "Digite o proxy como host:porta (ex.: 127.0.0.1:7890, socks5://127.0.0.1:1080).";
+"이 계정은 다른 Wine 판(%@)에서 저장했어요. 바꾼 뒤 로그인을 다시 하라고 하면 다시 로그인하고 새로 저장해 주세요." = "Esta conta foi salva em outra versão do Wine (%@). Se depois da troca o jogo pedir login, entre e salve de novo.";
+"다른 칩(%@)에서 만든 캐시예요. 그래픽 엔진이 쓰지 못하면 버리고 새로 만들어요." = "Este cache foi feito em outro chip (%@). Se o motor gráfico não conseguir usar, ele descarta e cria um novo.";
