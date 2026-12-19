@@ -755,3 +755,4 @@
 "셰이더 캐시를 지울까요?" = "Effacer le cache des shaders ?";
 "셰이더 캐시를 지웠어요." = "Cache des shaders effacé.";
 "지금 캐시를 모두 지워요. 백업은 그대로 둬요. 다음 몇 판은 캐시를 다시 만드느라 끊길 수 있어요." = "Supprime tout le cache actuel. Les sauvegardes restent. Les prochaines parties peuvent saccader pendant que le cache est recréé.";
+"보고서 전체와 로그를 zip 파일 하나로 묶어 Finder에 띄웠어요. 이슈 페이지 맨 아래 ‘런처 보고서’ 칸에 끌어다 놓아 주세요. 그래야 잘린 부분과 로그까지 보여요." = "Le rapport complet et les journaux sont réunis dans un fichier zip, affiché dans le Finder. Glissez-le dans la case « Launcher report » en bas de la page de l’issue, pour joindre aussi la partie coupée et les journaux.";

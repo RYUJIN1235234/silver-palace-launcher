@@ -755,3 +755,4 @@
 "셰이더 캐시를 지울까요?" = "Hapus cache shader?";
 "셰이더 캐시를 지웠어요." = "Cache shader dihapus.";
 "지금 캐시를 모두 지워요. 백업은 그대로 둬요. 다음 몇 판은 캐시를 다시 만드느라 끊길 수 있어요." = "Menghapus semua cache saat ini. Cadangan tetap ada. Beberapa sesi berikutnya bisa tersendat selagi cache dibuat ulang.";
+"보고서 전체와 로그를 zip 파일 하나로 묶어 Finder에 띄웠어요. 이슈 페이지 맨 아래 ‘런처 보고서’ 칸에 끌어다 놓아 주세요. 그래야 잘린 부분과 로그까지 보여요." = "Laporan lengkap dan log sudah dikemas dalam satu file zip dan ditampilkan di Finder. Seret ke kotak ‘Launcher report’ di bagian paling bawah halaman issue, supaya bagian yang terpotong dan log ikut terlihat.";
