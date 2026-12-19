@@ -1056,6 +1056,36 @@ final class Runner: ObservableObject {
             self.showNotice(done)
         }
     }
+    // MARK: 셰이더 캐시 (D3DMetal, DXMT가 번역해 둔 게임 셰이더, macOS 캐시 폴더)
+    @Published var shaderBytes: Int64 = 0
+    @Published var shaderBackup: String?   // 런처 안에 있는 가장 최근 백업 파일 이름
+    func loadShaderInfo() {
+        run(["shader-cache", "info"], quiet: true) { out, _ in
+            var total: Int64 = 0, backup: String?
+            for l in out.split(separator: "\n") {
+                if l.hasPrefix("shader_cache="), let n = l.split(separator: "|").last.flatMap({ Int64($0) }) { total += n }
+                if l.hasPrefix("shader_backup=") { backup = l.dropFirst("shader_backup=".count).split(separator: "|").first.map(String.init) }
+            }
+            self.shaderBytes = total; self.shaderBackup = backup
+        }
+    }
+    func shaderCache(_ args: [String], done: String) {
+        run(["shader-cache"] + args) { _, ok in
+            self.loadShaderInfo()
+            if ok { self.showNotice(done) }
+        }
+    }
+    func exportShaders() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "SilverPalace-shaders.tar.gz"
+        panel.message = String(localized: "셰이더 캐시를 저장할 곳")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        shaderCache(["backup", "--to", url.path], done: String(localized: "셰이더 캐시를 내보냈어요."))
+    }
+    func importShaders() {
+        guard let p = pick(folder: false, prompt: String(localized: "이 런처에서 내보낸 셰이더 캐시 파일 (.tar.gz)")) else { return }
+        shaderCache(["import", p], done: String(localized: "셰이더 캐시를 가져왔어요. 다음 게임시작부터 쓰여요."))
+    }
     /// 고급 탭의 환경 변수 칸: silverctl이 이름을 확인해요. 틀리면 알리고 칸을 저장된 값으로 되돌려요.
     func setEnvVars(_ v: String, revert: @escaping (String) -> Void) {
         let t = v.trimmingCharacters(in: .whitespaces)
@@ -2598,6 +2628,26 @@ struct SettingsPanel: View {
             } footer: {
                 FoldNote(lines: ["런처가 게임이나 공식 실행기를 못 찾을 때 직접 고르거나 다시 찾아요."])
             }
+            Section {
+                LabeledContent("지금 캐시") {
+                    Text(verbatim: r.shaderBytes > 0 ? Fmt.bytes(r.shaderBytes) : String(localized: "없음")).foregroundStyle(.secondary)
+                }
+                HStack {
+                    Button("백업") { r.shaderCache(["backup"], done: String(localized: "셰이더 캐시를 백업했어요.")) }
+                        .disabled(r.shaderBytes == 0)
+                    Button("백업으로 되돌리기") { r.shaderCache(["restore"], done: String(localized: "셰이더 캐시를 백업으로 되돌렸어요.")) }
+                        .disabled(r.shaderBackup == nil)
+                    Button("내보내기…") { r.exportShaders() }.disabled(r.shaderBytes == 0)
+                    Button("가져오기…") { r.importShaders() }
+                }
+                .disabled(r.busy || r.gameRunning)
+            } header: {
+                Text("셰이더 캐시")
+            } footer: {
+                FoldNote(lines: ["그래픽 엔진이 게임 셰이더를 번역해 둔 캐시예요. 처음 몇 판의 끊김은 이 캐시를 만드는 중이라서 생겨요. 런처나 Wine을 다시 깔아도 지워지지 않지만, macOS나 D3DMetal이 바뀌면 엔진이 버리고 새로 만들 수 있어요.",
+                                 "백업은 런처 안에 최근 2개까지 둬요. 다른 맥의 캐시는 GPU 세대나 D3DMetal 판이 다르면 쓰이지 않고 새로 만들어져요. 이 런처가 내보낸 파일만 가져올 수 있어요."])
+            }
+            .onAppear { r.loadShaderInfo() }
             Section {
                 TextField("환경 변수", text: $envVars, prompt: Text(verbatim: "D3DM_MTL4=1 MTL_HUD_ENABLED=1"))
                     .font(.system(size: 12, design: .monospaced))
