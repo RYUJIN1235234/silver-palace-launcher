@@ -52,7 +52,8 @@
 #       web_gpu(0/1, 게임 안 웹 화면(User Center, 로그인 창)을 GPU로 그려요. 0이면 Engine.ini에 r.CEFGPUAcceleration=0을 적어요)
 #       metal4(0/1, D3DMetal 4부터 있는 Metal 4 방식. 0이면 D3DM_MTL4=0을 넘겨 Metal 3 방식으로 그려요)
 #       dxr(auto/1/0, D3DMetal의 레이 트레이싱(DXR). auto는 D3DMetal 기본값(M1/M2 끔, M3부터 켬), 1은 켜기, 0은 끄기)
-#       gpu_spoof(off/rtx5060/rtx5070, 기본 off. D3DMetal이 게임에 이 맥을 그 NVIDIA 카드로 알려요. 게임의 레이 트레이싱 메뉴용, 제재 위험 모름)
+#       gpu_spoof(off/auto/rtx5050/rtx5060/rtx5060ti/rtx5070/rtx5070ti/rtx5080, 기본 off. D3DMetal이 게임에 이 맥을 그 NVIDIA 카드로 알려요.
+#                 auto는 칩과 GPU 코어 수로 비슷한 카드를 골라요. 게임의 레이 트레이싱 메뉴용, 제재 위험 모름)
 #       vram_cap(0/1, 기본 0. 켜면 메모리 16GB 이하 맥에서 D3DMetal이 게임에 알려 주는 그래픽 메모리를 맥 메모리의 절반으로 줄여요)
 #       wine_log(0/1/2, 진단 기록: 게임을 켤 때 Wine과 DXMT가 하는 일을 실행기 로그에 적어요. 2는 1과 같아요. 느려져요)
 set -euo pipefail
@@ -172,7 +173,7 @@ cmd_set() { # <이름> <값>
     engine) case "$v" in d3dmetal|dxmt) ;; *) die "engine은 d3dmetal 또는 dxmt" ;; esac ;;
     dx) case "$v" in auto|11|12) ;; *) die "dx는 auto, 11, 12" ;; esac ;;
     dxr) case "$v" in auto|0|1) ;; *) die "dxr는 auto, 0, 1" ;; esac ;;
-    gpu_spoof) case "$v" in off|rtx5060|rtx5070) ;; *) die "gpu_spoof는 off, rtx5060, rtx5070" ;; esac ;;
+    gpu_spoof) [ "$v" = off ] || [ "$v" = auto ] || gpu_card "$v" >/dev/null || die "gpu_spoof는 off, auto 또는 RTX 50 카드 이름(rtx5060 등)" ;;
     metal_hud|retina|left_cmd_ctrl|metalfx|game_hangul|game_mode_force|auto_quit|tpshell|launcher_bg|launcher_close|launcher_warm|power_preset|mem_guard|web_gpu|metal4|vram_cap)
       case "$v" in 0|1) ;; *) die "%s는 0 또는 1" "$k" ;; esac ;;
     extra_args) ;;
@@ -261,10 +262,14 @@ wine_env() {
   # NVIDIA로 보이기 (설정 gpu_spoof): 게임은 레이 트레이싱 메뉴를 NVIDIA 카드에만 보여 준다고 알려져 있어요 (사용자 글, 공식 확인 없음).
   # D3DMetal은 DXGI 어댑터의 회사/장치 번호와 이름을 D3DM_VENDOR_ID/DEVICE_ID/DEVICE_DESCRIPTION에서 읽어요 (strtoull 0진법이라
   # 0x를 붙여요). 이 값이 없으면 4.0b4는 MetalFX를 켰을 때 0x10de/0x2684(RTX 4090)에 이름 "AMD Compatibility Mode"를 내요.
-  case "$(engine_current):$(setting gpu_spoof)" in
-    d3dmetal:rtx5060) extra+=(D3DM_VENDOR_ID=0x10de D3DM_DEVICE_ID=0x2d05 "D3DM_DEVICE_DESCRIPTION=NVIDIA GeForce RTX 5060") ;;
-    d3dmetal:rtx5070) extra+=(D3DM_VENDOR_ID=0x10de D3DM_DEVICE_ID=0x2f04 "D3DM_DEVICE_DESCRIPTION=NVIDIA GeForce RTX 5070") ;;
-  esac
+  local spoof card
+  spoof="$(setting gpu_spoof)"
+  if [ "$(engine_current)" = d3dmetal ] && [ "$spoof" != off ]; then
+    [ "$spoof" != auto ] || spoof="$(gpu_spoof_auto)"
+    if card="$(gpu_card "$spoof")"; then
+      extra+=(D3DM_VENDOR_ID=0x10de D3DM_DEVICE_ID="${card%% *}" "D3DM_DEVICE_DESCRIPTION=${card#* }")
+    fi
+  fi
   # 그래픽 메모리 상한 (메모리 16GB 이하 맥, D3DMetal): D3DMetal은 맥이 권하는 GPU 작업 크기(16GB 맥에서 약 10.7GB)를 게임에
   # 그래픽 메모리로 알려 줘요. 게임이 그만큼 채우면 macOS와 Wine이 쓸 메모리가 모자라서, spvram.dylib이 그 값을 줄여요.
   local vc lib
@@ -281,6 +286,40 @@ wine_env() {
       DYLD_FALLBACK_LIBRARY_PATH="$WINE_DIR/lib:$WINE_DIR/lib/external:/usr/lib" \
       DYLD_FALLBACK_FRAMEWORK_PATH="$WINE_DIR/lib/external" ${extra[@]+"${extra[@]}"}
     exec "$@" )
+}
+# NVIDIA로 보이기에 쓰는 카드: 이름 장치번호(pci.ids, 데스크톱) DXGI 이름
+GPU_CARDS="
+rtx5050 0x2d83 NVIDIA GeForce RTX 5050
+rtx5060 0x2d05 NVIDIA GeForce RTX 5060
+rtx5060ti 0x2d04 NVIDIA GeForce RTX 5060 Ti
+rtx5070 0x2f04 NVIDIA GeForce RTX 5070
+rtx5070ti 0x2c05 NVIDIA GeForce RTX 5070 Ti
+rtx5080 0x2c02 NVIDIA GeForce RTX 5080
+"
+gpu_card() { # <이름> -> "장치번호 DXGI 이름" (모르는 이름이면 실패)
+  local line; line="$(printf '%s\n' "$GPU_CARDS" | awk -v k="$1" '$1==k {sub(/^[^ ]+ /, ""); print; exit}')"
+  [ -n "$line" ] && echo "$line"
+}
+# 이 맥과 성능이 비슷한 RTX 50 카드 (대충): 점수 = GPU 코어 수 x 세대별 코어당 값 (M1 10, M2 12, M3 13, M4 15, M5부터 18).
+# 기준은 사용자 맥 M5 Pro 16코어 = RTX 5060 (사용자 말, 2026-12-19). 칩이나 코어 수를 모르면 rtx5060이에요.
+mac_chip_gen() {
+  local name; name="$(sysctl -n machdep.cpu.brand_string 2>/dev/null || true)"
+  case "$name" in "Apple M"*) ;; *) name="$(system_profiler SPHardwareDataType 2>/dev/null | awk -F': ' '/Chip:/ {print $2; exit}')" ;; esac   # Rosetta면 VirtualApple이라고 나와요
+  printf '%s\n' "$name" | sed -n 's/^Apple M\([0-9][0-9]*\).*/\1/p'
+}
+mac_gpu_cores() { ioreg -rd1 -c AGXAccelerator 2>/dev/null | awk -F'= ' '/"gpu-core-count"/ {print $2 + 0; exit}'; }
+gpu_spoof_auto() {
+  local gen cores per score
+  gen="$(mac_chip_gen)"; cores="$(mac_gpu_cores)"
+  if [ -z "$gen" ] || [ -z "$cores" ] || [ "$cores" -le 0 ]; then echo rtx5060; return; fi
+  case "$gen" in 1) per=10 ;; 2) per=12 ;; 3) per=13 ;; 4) per=15 ;; *) per=18 ;; esac
+  score=$((cores * per))
+  if [ $score -lt 200 ]; then echo rtx5050
+  elif [ $score -lt 340 ]; then echo rtx5060
+  elif [ $score -lt 460 ]; then echo rtx5060ti
+  elif [ $score -lt 700 ]; then echo rtx5070
+  elif [ $score -lt 950 ]; then echo rtx5070ti
+  else echo rtx5080; fi
 }
 # 그래픽 메모리 상한 (MB, 0이면 걸지 않아요): D3DMetal을 쓰고 설정 vram_cap이 켜져 있고 맥 메모리가 16GB 이하일 때 맥 메모리의 절반.
 # 16GB 맥은 8GB예요. 시험용으로 SILVER_VRAM_CAP_MB를 주면 맥 메모리와 상관없이 그 값을 써요 (0이면 끔).
@@ -1674,6 +1713,7 @@ cmd_status() {
   echo "engine=$(engine_current) (설정 $(setting engine))"
   echo "d3dmetal=$(cat "$ENGINE_DIR/d3dmetal/VERSION" 2>/dev/null || echo 없음)"
   echo "vram_cap_mb=$(vram_cap_mb)"
+  echo "gpu_spoof_auto=$(gpu_spoof_auto)"
   echo "d3dmetal_dl=$(d3dmetal_dl_list)"
   echo "d3dmetal_chosen=$([ -f "$ENGINE_DIR/d3dmetal/.chosen" ] && echo 1 || echo 0)"
   echo "ace=$(ace_builtin && echo 내장 || echo 없음)"

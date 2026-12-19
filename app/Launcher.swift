@@ -318,6 +318,13 @@ final class Runner: ObservableObject {
     /// 가져온 D3DMetal의 큰 버전 ("4.0b4" → 4). 없으면 0
     var d3dmetalMajor: Int { Int((status["d3dmetal"] ?? "").prefix { $0.isNumber }) ?? 0 }
     var gptkOK: Bool { let v = status["d3dmetal"] ?? "없음"; return !v.isEmpty && v != "없음" }
+    /// NVIDIA로 보이기에서 고를 수 있는 카드 (silverctl GPU_CARDS와 같은 이름)
+    static let gpuCards = ["rtx5050", "rtx5060", "rtx5060ti", "rtx5070", "rtx5070ti", "rtx5080"]
+    /// "rtx5060ti" → "RTX 5060 Ti"
+    static func gpuCardName(_ k: String) -> String {
+        let n = k.dropFirst(3)
+        return n.hasSuffix("ti") ? "RTX \(n.dropLast(2)) Ti" : "RTX \(n)"
+    }
     /// Apple 칩 세대 ("Apple M3 Pro" → 3). 모르면 (Rosetta로 켜졌거나 Intel) nil
     static let appleChipGen: Int? = {
         var size = 0
@@ -2348,11 +2355,13 @@ struct SettingsPanel: View {
                 }
                 LabeledContent("NVIDIA 카드로 보이기") {
                     Picker("NVIDIA 카드로 보이기", selection: r.binding("gpu_spoof", quiet: true)) {
-                        Text("끄기").tag("off"); Text(verbatim: "RTX 5060").tag("rtx5060"); Text(verbatim: "RTX 5070").tag("rtx5070")
-                    }.pickerStyle(.segmented).labelsHidden().frame(width: 240)
+                        Text("끄기").tag("off")
+                        Text("자동 (이 맥: \(Runner.gpuCardName(r.status["gpu_spoof_auto"] ?? "rtx5060")))").tag("auto")
+                        ForEach(Runner.gpuCards, id: \.self) { Text(verbatim: Runner.gpuCardName($0)).tag($0) }
+                    }.labelsHidden().fixedSize()
                 }
                 .disabled((r.settings["engine"] ?? "d3dmetal") != "d3dmetal")
-                Text("게임은 레이 트레이싱 항목을 NVIDIA 카드에서만 보여 준다고 알려져 있어요. 고르면 D3DMetal이 게임에 이 맥을 그 NVIDIA 카드로 알려요. 레이 트레이싱이 켜져 있어야 해요 (위). 게임 보호 프로그램(ACE)이 이를 어떻게 보는지 몰라서 계정 제재 위험이 있을 수 있어요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요.")
+                Text("게임은 레이 트레이싱 항목을 NVIDIA 카드에서만 보여 준다고 알려져 있어요. 고르면 D3DMetal이 게임에 이 맥을 그 NVIDIA 카드로 알려요. 자동은 칩과 GPU 코어 수로 성능이 비슷한 카드를 대략 골라요. 레이 트레이싱이 켜져 있어야 해요 (위). 게임 보호 프로그램(ACE)이 이를 어떻게 보는지 몰라서 계정 제재 위험이 있을 수 있어요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 LabeledContent("D3DMetal") {
                     HStack {

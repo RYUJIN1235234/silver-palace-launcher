@@ -656,5 +656,6 @@
 "이 맥(M1, M2)에는 레이 트레이싱 하드웨어가 없어서 GPU 코어로 계산해요. 많이 느려질 수 있어요." = "Mac ini (M1, M2) tidak punya hardware ray tracing, jadi inti GPU yang menghitung. Bisa jauh lebih lambat.";
 "dxr는 auto, 0, 1" = "dxr harus auto, 0, atau 1";
 "NVIDIA 카드로 보이기" = "Tampil sebagai kartu NVIDIA";
-"게임은 레이 트레이싱 항목을 NVIDIA 카드에서만 보여 준다고 알려져 있어요. 고르면 D3DMetal이 게임에 이 맥을 그 NVIDIA 카드로 알려요. 레이 트레이싱이 켜져 있어야 해요 (위). 게임 보호 프로그램(ACE)이 이를 어떻게 보는지 몰라서 계정 제재 위험이 있을 수 있어요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요." = "Game ini kabarnya hanya menampilkan opsi ray tracing pada kartu NVIDIA. Pilih kartu, lalu D3DMetal memberi tahu game bahwa Mac ini adalah kartu NVIDIA tersebut. Ray tracing (di atas) harus menyala. Belum diketahui bagaimana proteksi game (ACE) melihat ini, jadi mungkin ada risiko akun diblokir. Perubahan saat game berjalan berlaku mulai game dimulai berikutnya.";
-"gpu_spoof는 off, rtx5060, rtx5070" = "gpu_spoof harus off, rtx5060, atau rtx5070";
+"게임은 레이 트레이싱 항목을 NVIDIA 카드에서만 보여 준다고 알려져 있어요. 고르면 D3DMetal이 게임에 이 맥을 그 NVIDIA 카드로 알려요. 자동은 칩과 GPU 코어 수로 성능이 비슷한 카드를 대략 골라요. 레이 트레이싱이 켜져 있어야 해요 (위). 게임 보호 프로그램(ACE)이 이를 어떻게 보는지 몰라서 계정 제재 위험이 있을 수 있어요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요." = "Game ini kabarnya hanya menampilkan opsi ray tracing pada kartu NVIDIA. Pilih kartu, lalu D3DMetal memberi tahu game bahwa Mac ini adalah kartu NVIDIA tersebut. Otomatis memilih kira-kira kartu dengan kecepatan serupa berdasarkan chip dan jumlah inti GPU-nya. Ray tracing (di atas) harus menyala. Belum diketahui bagaimana proteksi game (ACE) melihat ini, jadi mungkin ada risiko akun diblokir. Perubahan saat game berjalan berlaku mulai game dimulai berikutnya.";
+"gpu_spoof는 off, auto 또는 RTX 50 카드 이름(rtx5060 등)" = "gpu_spoof harus off, auto, atau nama kartu RTX 50 (rtx5060 dll.)";
+"자동 (이 맥: %@)" = "Otomatis (Mac ini: %@)";
