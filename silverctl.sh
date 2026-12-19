@@ -302,8 +302,9 @@ wine_env() {
   if [ "$vc" -gt 0 ] && lib="$(res_exe spvram.dylib)"; then extra+=(SILVER_VRAM_CAP_MB="$vc" DYLD_INSERT_LIBRARIES="$lib"); fi
   # FSR 프레임 생성 -> MetalFX (fsr_metalfx, 기본 꺼짐): 게임의 amd_fidelityfx_framegeneration_dx12.dll 대신 앱에 든 다리(app/fsrmfx)를
   # Wine 내장 DLL로 올려요. 디스크의 게임 파일은 그대로지만 게임 프로세스 안에서는 AMD 서명 DLL이 바뀌어서 안티치트가 볼 수 있어요.
-  local fg uv; if fg="$(fsr_metalfx_dir)"; then
-    extra+=("WINEDLLPATH=$fg${WINEDLLPATH:+:$WINEDLLPATH}" "WINEDLLOVERRIDES=${WINEDLLOVERRIDES:+$WINEDLLOVERRIDES;}amd_fidelityfx_framegeneration_dx12=b"
+  local fg uv ov="${WINEDLLOVERRIDES-}"; if fg="$(fsr_metalfx_dir)"; then
+    ov="${WINEDLLOVERRIDES:+$WINEDLLOVERRIDES;}amd_fidelityfx_framegeneration_dx12=b"
+    extra+=("WINEDLLPATH=$fg${WINEDLLPATH:+:$WINEDLLPATH}" "WINEDLLOVERRIDES=$ov"
       "FSRMFX_LOG=Z:${LOG_DIR//\//\\}\\fsrmfx.log")   # 다리가 실제로 쓰였는지 여기 남겨요 (문제 보고에도 들어가요)
   fi
   # DX11 프레임 제한 (설정 dxmt_fps, DXMT일 때만): DXMT가 화면에 내보내는 프레임 수를 묶어요. auto는 화면 주사율을
@@ -325,7 +326,11 @@ wine_env() {
   while IFS= read -r uv; do
     [ -n "$uv" ] || continue
     if [ "$fc" -gt 0 ] && [[ "$uv" == DXMT_CONFIG=* ]] && [[ "$uv" != *preferredMaxFrameRate* ]]; then uv="DXMT_CONFIG=d3d11.preferredMaxFrameRate=$fc;${uv#DXMT_CONFIG=}"; fi
+    # WINEDLLOVERRIDES는 합쳐요: 사용자 값 뒤에 런처 값(wineboot의 mscoree,mshtml=, FSR 다리)을 둬서 그게 이겨요
+    if [[ "$uv" == WINEDLLOVERRIDES=* ]] && [ -n "$ov" ]; then uv="$uv;$ov"; fi
     extra+=("$uv")
+    # Metal HUD를 직접 켰으면 기록용 투명 HUD 값(MTL_HUD_OPACITY=0)을 덮어서 보이게 해요
+    if [ "$uv" = MTL_HUD_ENABLED=1 ]; then extra+=(MTL_HUD_OPACITY=1); fi
   done < <(env_vars_list)
   # ROSETTA_ADVERTISE_AVX=1: Rosetta can run AVX/AVX2 but hides them (and OSXSAVE/XCR0) from CPUID by default.
   # The game's network plugin uses libsodium AES-256-GCM, which needs AVX; without it the client refuses to
@@ -475,7 +480,7 @@ prefix_restore() {
   if [ -d "$w.new" ]; then
     { mv "$w.new" "$w" && cp -p "$ARM64_BK/system.reg" "$PREFIX/system.reg"; } || { rm -rf "$w"; mv "$w.arm64" "$w"; return 1; }
   fi
-  rm -f "$PREFIX/.update-timestamp"   # wineboot이 환경을 이 Wine에 다시 맞추게 해요
+  rm -f "$PREFIX/.update-timestamp" "$APPLIED"   # wineboot이 환경을 이 Wine에 다시 맞추고, 설정(레지스트리 값)도 다시 써요
   rm -rf "$w.arm64"
 }
 # 32비트 프로그램을 돌리는 DLL 이름(Wow64\x86)은 wineboot이 이미 있는 값을 안 바꿔요. 안 맞으면 32비트가 하나도 안 켜지고 wineboot의
@@ -574,8 +579,11 @@ apply_settings() {
   done
   # 컨트롤러 호환 (설정 pad_sdl, YAAGL과 같은 값): 패드를 원시 HID 대신 SDL로 읽어요. 실버 와인 sp10부터는 SDL이 있으면
   # 듀얼센스는 이미 SDL로 읽어서, 다른 패드가 안 잡히거나 버튼이 이상할 때 켜 봐요. winebus는 Wine이 켜질 때 읽어요.
+  local pad0; pad0="$(grep -F 'winebus' "$APPLIED" 2>/dev/null || true)"
   reg_dword 'HKLM\System\CurrentControlSet\Services\winebus' DisableHidraw "$([ "$(setting pad_sdl)" = 1 ] && echo 1 || echo 0)"
   [ "$(setting pad_sdl)" != 1 ] || reg_dword 'HKLM\System\CurrentControlSet\Services\winebus' "Enable SDL" 1
+  # 값을 쓰려고 켠 Wine에서 winebus가 이미 옛 값으로 떠 있어요: 아무것도 안 돌 때는 Wine을 꺼서 다음에 새 값으로 뜨게 해요
+  if [ "$pad0" != "$(grep -F 'winebus' "$APPLIED" 2>/dev/null || true)" ] && ! game_up && ! launcher_up; then wserver -k 2>/dev/null || true; fi
   # 프록시: Windows 인터넷 설정(WinINet, WinHTTP가 IE 설정을 읽을 때)에도 적어요. socks는 "socks=주소:포트" 꼴이에요.
   # 로컬 주소는 늘 바로 가요 (게임 로그인이 localhost로 돌아오는 창을 써요).
   local px; px="$(setting proxy)"
@@ -584,7 +592,7 @@ apply_settings() {
     reg_dword 'HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings' ProxyEnable 1
     reg_set 'HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings' ProxyServer "$px"
     reg_set 'HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings' ProxyOverride "<local>;localhost;127.0.0.1"
-  elif grep -q 'Internet Settings\\ProxyServer=' "$APPLIED" 2>/dev/null; then
+  else   # 비었으면 늘 끈 값으로 (런처 고치기가 적어 둔 값 목록을 지운 뒤에도 남지 않게)
     reg_dword 'HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings' ProxyEnable 0
   fi
 }
@@ -827,14 +835,14 @@ cmd_install_launcher() { # [설치 프로그램 .exe]
   (cd "$(dirname "$exe")" && w "$exe") >"$log" 2>&1 & pid=$!
   while kill -0 "$pid" 2>/dev/null; do
     sleep 2
-    if launcher_up; then t=$((t + 2)); [ "$t" -ge 10 ] && break; fi   # 실행기가 뜬 뒤 10초 (설치 프로그램이 마무리할 시간)
+    if launcher_ours; then t=$((t + 2)); [ "$t" -ge 10 ] && break; fi   # 실행기가 뜬 뒤 10초 (설치 프로그램이 마무리할 시간)
   done
   if ! kill -0 "$pid" 2>/dev/null; then
     wait "$pid" || rc=$?
     [ "$rc" = 0 ] || warn "설치 프로그램이 오류로 끝났어요. 로그: %s" "$log"
   fi
   # 실행기가 떠 있지 않을 때만 남은 Wine 프로세스를 기다려요 (최대 60초)
-  if ! launcher_up; then
+  if ! launcher_ours; then
     wserver -w >/dev/null 2>&1 & pid=$!
     t=0; while kill -0 "$pid" 2>/dev/null && [ "$t" -lt 60 ]; do sleep 1; t=$((t + 1)); done
     kill "$pid" 2>/dev/null || true
@@ -1329,6 +1337,7 @@ launcher_pids() {
   done
 }
 launcher_up() { [ -n "$(launcher_pids)" ]; }
+launcher_ours() { local p; for p in $(launcher_pids); do wine_pid_in_prefix "$p" && return 0; done; return 1; }   # 이 런처의 Wine에서 도는 실행기만
 game_up() { pgrep -f "$GAME_PAT" >/dev/null 2>&1; }
 game_dir() { # 게임이 놓이는(놓일) 폴더
   local g l; g="$(exe_of game)"; l="$(exe_of launcher)"
@@ -1467,7 +1476,8 @@ launcher_stop() {
   rm -f "$KEEPER_PID" "$WARM_FLAG"
   launcher_kill
 }
-launcher_signal() { local p s; for p in $(launcher_pids); do for s in "$@"; do kill -"$s" "$p" 2>/dev/null || true; done; done; }
+# 이 런처의 Wine(작업 폴더가 이 런처의 prefix 안)에서 도는 실행기에만 신호를 보내요. CrossOver 같은 다른 Wine의 실행기는 건드리지 않아요
+launcher_signal() { local p s; for p in $(launcher_pids); do wine_pid_in_prefix "$p" || continue; for s in "$@"; do kill -"$s" "$p" 2>/dev/null || true; done; done; }
 # 멈춰 둔 실행기는 끄라는 신호를 받은 다음 깨워야 꺼져요. 5초 안에 안 꺼지면 KILL로 꺼요: wineserver가 먼저 없어진
 # 실행기는 TERM을 받고도 끝내지 못하고 남았어요 (맥에서 2026-12-12에 본 일, 부모 없는 실행기와 explorer.exe)
 launcher_kill() {
@@ -2118,21 +2128,24 @@ cmd_low_spec() { # <on|off>
         if [ -f "$POWER_MARK" ] && [ -d "$BACKUP_DIR/$(cat "$POWER_MARK")" ]; then echo "config_backup=$(cat "$POWER_MARK")" >> "$LOW_SPEC_SAVED.tmp"
         elif b="$( (config_backup manual) 2>/dev/null)"; then echo "config_${b}" >> "$LOW_SPEC_SAVED.tmp"; fi
         mv "$LOW_SPEC_SAVED.tmp" "$LOW_SPEC_SAVED"
+        # FSR 다리가 Engine.ini에 넣은 값의 기록도 떠 둬요: 끌 때 Engine.ini를 백업으로 되돌리면 그 값도 돌아와서 기록이 다시 맞아요
+        rm -f "$APP_HOME/low-spec.fsrmark"; [ ! -f "$FSR_FG_MARK" ] || cp -p "$FSR_FG_MARK" "$APP_HOME/low-spec.fsrmark"
       fi
+      [ -z "$(setting start_preset)" ] || cmd_set start_preset "" >/dev/null   # 처음 설정에서 고른 프리셋이 ‘조용히’를 덮지 않게
       for kv in $LOW_SPEC_SET; do cmd_set "${kv%%=*}" "${kv#*=}" >/dev/null; done
       if ( preset_write quiet ) >/dev/null 2>&1; then rm -f "$POWER_MARK"; echo "preset=quiet"; else echo "preset=skipped"; fi
-      if lite_ready && [ "$(setting runtime_flavor)" = standard ]; then echo "runtime_suggest=lite"; fi
+      if lite_ready && ! runtime_custom && [ "$(setting runtime_flavor)" = standard ]; then echo "runtime_suggest=lite"; fi   # 직접 깐 Wine은 안 바꿔요
       echo "low_spec=on" ;;
     off)
       [ -f "$LOW_SPEC_SAVED" ] || { echo "low_spec=off"; return 0; }
       while IFS='=' read -r k v; do
         case "$k" in
-          config_backup) ( cmd_config_restore "$v" ) >/dev/null 2>&1 || true ;;
-          runtime_flavor) [ "$v" = "$(setting runtime_flavor)" ] || echo "runtime_suggest=$v" ;;
+          config_backup) if ( cmd_config_restore "$v" ) >/dev/null 2>&1 && [ -f "$APP_HOME/low-spec.fsrmark" ]; then mv "$APP_HOME/low-spec.fsrmark" "$FSR_FG_MARK"; fi ;;
+          runtime_flavor) runtime_custom || [ "$v" = "$(setting runtime_flavor)" ] || echo "runtime_suggest=$v" ;;
           *) case " $LOW_SPEC_SET " in *" $k="*) cmd_set "$k" "$v" >/dev/null 2>&1 || true ;; esac ;;
         esac
       done < "$LOW_SPEC_SAVED"
-      rm -f "$LOW_SPEC_SAVED"
+      rm -f "$LOW_SPEC_SAVED" "$APP_HOME/low-spec.fsrmark"
       echo "low_spec=off" ;;
     *) die "low-spec 뒤에 on 또는 off를 주세요." ;;
   esac
@@ -3111,6 +3124,16 @@ report_short() { # <메모리 보고서 파일> <그 시각 epoch> <그래픽 �
   if [ -n "$dl" ] && [ -f "$dl" ]; then echo "DXMT log, last lines:"; tail -n 4 "$dl" | tr -d '\r' | LC_ALL=C cut -c1-170; fi
   echo '```'
 }
+# 문제 보고는 공개 이슈로 가요: 환경 변수는 이름만, 프록시는 있는지만 적어요 (값에 토큰이나 비밀번호가 있을 수 있어요)
+report_settings() {
+  cmd_settings | awk -F= '
+    $1=="env_vars" { v = substr($0, 10); n = split(v, a, " "); o = ""
+      for (i = 1; i <= n; i++) { split(a[i], kv, "="); o = o (o == "" ? "" : ",") kv[1] }
+      print "env_vars=" (o == "" ? "" : o); next }
+    $1=="proxy" { print "proxy=" (length($0) > 6 ? "set" : ""); next }
+    $1=="extra_args" { next }
+    { print }'
+}
 cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<경로>를 찍어요
   local app="" f ver gv="" hung="" aq="" mq="" mqt="" mqe=0 sl="" gfx="" ll="" gl="" dl="" dg="" dlog="" gc="" gct=""
   [ "${1:-}" = --app ] && app="${2:-}"
@@ -3155,7 +3178,7 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
     echo "- Recorded paths: game=$(exe_of game | grep . || echo none), official launcher=$(exe_of launcher | grep . || echo none)"
     echo "- On disk now: $(exes_on_disk)"
     echo "- Data folder: $([ -L "$APP_HOME" ] && echo "moved ($(fs_type "$(home_real)"))" || echo default)"
-    echo "- Settings: $(cmd_settings | tr '\n' ' ')"
+    echo "- Settings: $(report_settings | tr '\n' ' ')"
     echo "- Main display: ${SILVER_DISPLAY:-unknown} (points@scale), Wine Retina mode: $(retina_yn)"
     echo "- Default browser (game login opens there): ${SILVER_BROWSER:-unknown}"
     echo
@@ -3278,7 +3301,12 @@ cmd_account() { # list | save <이름> | use <id> | delete <id>
         [ -s "$dir/reg$i.reg" ] || [ "$(account_meta "$dir" "reg$i")" = absent ] || die "그런 계정 스냅샷이 없어요: %s" "$id"
       done
       # 바꾸기 전 상태를 ‘직전 상태’로 떠 둬요 (잘못 바꿨으면 그걸로 되돌려요)
-      if [ -d "$(hesdk_dir)/Data" ] && [ "$id" != previous ]; then account_snapshot "$ACCOUNTS_DIR/previous" "previous"; fi
+      # ‘직전 상태’로 되돌릴 때도 지금 로그인을 잃지 않게 옆에 떠 뒀다가, 바꾸기가 끝나면 그게 새 ‘직전 상태’가 돼요
+      local prev_new=""
+      if [ -d "$(hesdk_dir)/Data" ]; then
+        if [ "$id" = previous ]; then prev_new="$ACCOUNTS_DIR/.previous-new"; rm -rf "$prev_new"; account_snapshot "$prev_new" "previous"
+        else account_snapshot "$ACCOUNTS_DIR/previous" "previous"; fi
+      fi
       # 스냅샷 파일을 옆 폴더에 먼저 다 복사한 뒤에, 지금 로그인 파일(번역 파일 i18n 빼고)을 비우고 옮겨 넣어요.
       # 복사가 중간에 실패해도 지금 로그인은 그대로고, 스냅샷에 없는 파일이 남아 두 계정이 섞이지도 않아요.
       d="$(hesdk_dir)"; mkdir -p "$d"
@@ -3295,6 +3323,7 @@ cmd_account() { # list | save <이름> | use <id> | delete <id>
         if [ -f "$f" ]; then w reg import "$(winpath "$f")" >/dev/null 2>&1 || warn "레지스트리 값을 넣지 못했어요: %s" "$(basename "$f")"; fi
       done
       wserver -w 2>/dev/null || true
+      if [ -n "$prev_new" ] && [ -f "$prev_new/meta" ]; then rm -rf "$ACCOUNTS_DIR/previous"; mv "$prev_new" "$ACCOUNTS_DIR/previous"; fi
       echo "account_used=$id" ;;
     delete)
       id="${2:-}"; case "$id" in ""|*/*|.*) die "계정 이름이 올바르지 않아요: %s" "$id" ;; esac
@@ -3423,7 +3452,8 @@ cmd_uninstall() { # --keep-game | --all
     say "게임은 두고 런처 데이터만 지워요"
     home_missing && die "데이터 폴더가 있는 디스크가 연결되어 있지 않아요: %s" "$(readlink "$APP_HOME")"
     rm -rf "$WINE_DIR" "$RUNTIMES_DIR" "$ENGINE_DIR" "$CACHE_DIR" "$LOG_DIR" "$SETTINGS" "$APP_HOME/exes.conf" \
-      "$KEEPER_PID" "$SHOW_FLAG" "$LAUNCHER_STALE" "$WARM_FLAG" "$PAUSED_FLAG" "$APP_HOME"/.runtime-new.* "$APP_HOME/.runtime-old"
+      "$KEEPER_PID" "$SHOW_FLAG" "$LAUNCHER_STALE" "$WARM_FLAG" "$PAUSED_FLAG" "$APP_HOME"/.runtime-new.* "$APP_HOME/.runtime-old" \
+      "$APP_HOME/accounts" "$APP_HOME/low-spec.saved" "$APP_HOME/low-spec.fsrmark" "$APP_HOME/shader-backups"   # 저장한 로그인은 게임과 같이 남기지 않아요
     echo "게임과 공식 실행기는 여기에 남겨 뒀어요: $PREFIX"
     echo "uninstalled=keep-game"
   fi

@@ -163,7 +163,6 @@ struct SetupModePicker: View {
                     Toggle("단축키 쓰기", isOn: $hotkeys)
                         .onChange(of: hotkeys) { _, _ in HotKeys.shared.apply() }
                     Toggle("멈춘 게임 자동 종료", isOn: r.toggle("auto_quit"))
-                    Toggle("메모리 감시 (게임 창이 뜨기 전)", isOn: r.toggle("mem_guard"))
                 } header: {
                     Text("고급 · 문제 해결용 (그대로 둬도 돼요)")
                 }

@@ -510,7 +510,6 @@
 "검증 중 %@%%" = "Verificando %@%%";
 "게임 창이 뜨기 전에 게임이 메모리를 %@ 넘게 써서, 맥이 멈추기 전에 껐어요. 문제 보고를 보내 주면 원인을 찾는 데 도움이 돼요." = "O jogo usou mais de %@ de memória antes de a janela aparecer, então foi fechado antes que o Mac travasse. Enviar um relatório de problema ajuda a encontrar a causa.";
 "게임 창이 뜨기 전에 메모리를 너무 많이 써서 게임을 껐어요." = "O jogo usou memória demais antes de a janela aparecer, então foi fechado.";
-"메모리 감시 (게임 창이 뜨기 전)" = "Vigia de memória (antes de a janela do jogo aparecer)";
 "진단 기록 (게임이 느려져요)" = "Registro de diagnóstico (deixa o jogo mais lento)";
 "진단 기록을 켜면 다음 게임시작부터 Wine과 그래픽 엔진이 하는 일을 로그에 적어요. 게임이 켜지지 않을 때만 켜고, 문제 보고를 보낸 뒤에는 꺼 주세요." = "Com o registro de diagnóstico ligado, o launcher anota o que o Wine e o mecanismo gráfico fazem a partir do próximo início do jogo. Ligue só quando o jogo não iniciar e desligue depois de enviar um relatório do problema.";
 "그래픽 점검 파일(spgfx.exe)이 없어요." = "O arquivo de verificação gráfica (spgfx.exe) não foi encontrado.";
@@ -611,7 +610,6 @@
 "패치" = "Patch";
 "이벤트" = "Evento";
 "소식" = "Notícia";
-"최소 기록 중이에요" = "Registro mínimo";
 "게임 창이 맨 앞에 있던 때만 재요. 타이틀과 로그인 화면(창이 뜨고 처음 몇 분)은 빼요. 기록 수준은 설정 > 고급에서 바꿔요." = "Medido só com a janela do jogo na frente. A tela de título e o login (os primeiros minutos depois que a janela abre) não contam. Mude o nível de registro em Ajustes > Avançado.";
 "record는 full 또는 light" = "record deve ser full ou light";
 "공식 공지와 패치 노트를 다시 열어요" = "Mostrar de novo os avisos oficiais e as notas de atualização";
@@ -742,3 +740,7 @@
 "dxmt_fps는 off, auto, 30, 40, 60, 90, 120" = "dxmt_fps deve ser off, auto, 30, 40, 60, 90 ou 120";
 "DX11 프레임 제한" = "Limite de quadros DX11";
 "게임 설정 백업" = "Backup das configurações do jogo";
+"이 Wine에는 ACE 패치가 처음부터 들어 있어서 따로 켜고 끄지 않아요." = "Este Wine já vem com os patches do ACE, então não há nada para ligar ou desligar.";
+"tpshell 호환 처리 (실버 와인)" = "Compatibilidade com tpshell (Silver Wine)";
+"켜면 텐센트 보호 셸이 찾는 ntdll 함수 두 개 대신 쓸 함수를 넘겨줘요. ACE가 이를 변조로 보면 계정이 정지될 수 있어요." = "Ativado, o shell de proteção da Tencent recebe substitutos para duas funções do ntdll. O ACE pode ver isso como adulteração, e sua conta pode ser banida.";
+"지금 Wine에는 ACE 패치가 없어요. 설정 > 고급에서 실버 와인을 다시 깔아 주세요." = "O Wine atual não tem os patches de ACE. Reinstale o Silver Wine em Ajustes > Avançado.";

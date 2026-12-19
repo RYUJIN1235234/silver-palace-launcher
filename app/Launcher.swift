@@ -55,7 +55,6 @@ final class Runner: ObservableObject {
     @Published var settingsTabRequest: Int?   // 이 칸으로 설정 창을 열어 달라는 요청 (알림·오류 단추에서)
     @Published var status: [String: String] = [:]
     @Published var settings: [String: String] = [:]
-    @Published var verdict: String?        // probe verdict=ok|ace|maybe|blocked
     @Published var newVersion: String?     // GitHub 릴리스에 있는 새 런처 버전
     @Published var notice: String?         // 알림 창에 띄울 한 줄
     @Published var noticeActions: [(title: String, run: () -> Void)] = []
@@ -1042,14 +1041,6 @@ final class Runner: ObservableObject {
             run(["gptk-import", p])
         }
     }
-    func probe() {
-        run(["probe"]) { out, _ in
-            if let line = out.split(separator: "\n").last(where: { $0.hasPrefix("probe verdict=") }),
-               let v = line.split(separator: " ").first(where: { $0.hasPrefix("verdict=") }) {
-                self.verdict = String(v.dropFirst("verdict=".count))
-            }
-        }
-    }
     /// quiet면 바쁨 표시 없이 바꾸고, 실패하면 설정을 다시 읽어요. then은 끝난 뒤에 불러요
     func binding(_ k: String, quiet: Bool = false, then: (() -> Void)? = nil) -> Binding<String> {
         Binding(get: { self.settings[k] ?? "" },
@@ -1964,7 +1955,7 @@ struct ContentView: View {
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(verbatim: "—").font(.system(size: 16, weight: .semibold))
-                    Text(r.settings["record"] == "light" ? "최소 기록 중이에요" : "한 판 하면 보여요")
+                    Text("한 판 하면 보여요")
                         .font(.system(size: 11)).foregroundStyle(Ink.faint)
                         .lineLimit(1).minimumScaleFactor(0.7)
                 }
@@ -2774,6 +2765,16 @@ struct SettingsPanel: View {
             Section {
                 Text("여기 있는 기능은 검증이 덜 됐거나 계정이 정지될 위험이 있어요. 무엇을 하는지 알 때만 켜 주세요.")
                     .font(.caption).foregroundStyle(Ink.waiting).fixedSize(horizontal: false, vertical: true)
+            }
+            Section {
+                Toggle("tpshell 호환 처리 (실버 와인)", isOn: r.toggle("tpshell")).disabled(!r.aceBuiltin)
+                Text("켜면 텐센트 보호 셸이 찾는 ntdll 함수 두 개 대신 쓸 함수를 넘겨줘요. ACE가 이를 변조로 보면 계정이 정지될 수 있어요.")
+                    .font(.caption).foregroundStyle(Ink.waiting)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(r.aceBuiltin ? "이 Wine에는 ACE 패치가 처음부터 들어 있어서 따로 켜고 끄지 않아요." : "지금 Wine에는 ACE 패치가 없어요. 설정 > 고급에서 실버 와인을 다시 깔아 주세요.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } header: {
+                Text("안티치트")
             }
             Section {
                 if r.d3dmetalMajor >= 4 {   // D3DMetal 3에는 Metal 4 방식이 없어요
