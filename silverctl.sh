@@ -87,9 +87,9 @@ LITE_MB=56
 # arm64 런타임 (시험판, 설정 runtime_flavor=arm64): Wine과 그래픽이 로제타 없이 돌고 게임 코드만 FEX가 옮겨요 (silver-wine 저장소의
 # runtime/build-wine-arm64.sh). D3DMetal은 x86_64뿐이라 못 쓰고, 안에 든 DXMT(DX11)와 vkd3d-proton(DX12)으로 그려요.
 # 안의 파일이 모두 macOS 27용이라 그보다 낮은 macOS에서는 고를 수 없어요.
-ARM64_TAG="wine-arm64-a2"
-ARM64_NAME="silver-wine-arm64-mach9-0.8.0-a2"
-ARM64_SHA256="8c6386ec5a602588e5d6a616d2e47b658a3c4e559d411a4283bdbd7ca0842f0a"   # 비어 있으면 아직 준비 중이에요
+ARM64_TAG="wine-arm64-a4"
+ARM64_NAME="silver-wine-arm64-mach9-0.8.0-a4"
+ARM64_SHA256="635da5fc0d03b7837815c947110cc58abebb49c7fbc17e44a37ec14ccdbebf28"   # 비어 있으면 아직 준비 중이에요
 ARM64_MB=100
 ARM64_MACOS_MIN=27
 # D3DMetal (Apple GPTK의 redist 폴더를 고치지 않고 묶은 것 + Apple 사용권). Apple 사용권 2A(iii)/2C가 돈을 받지 않는 배포를
