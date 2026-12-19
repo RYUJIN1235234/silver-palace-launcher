@@ -2250,7 +2250,9 @@ air_game_apply() { # 게임 설정 파일에 60 FPS 제한과 기본 해상도�
     grep -q "^gus_$k=" "$AIR_SAVED" 2>/dev/null || echo "gus_$k=$cur" >> "$AIR_SAVED"
     [ "$cur" = "$v" ] || ini_set "$f" /Script/Engine.GameUserSettings "$k" "$v"
   done
-  rm -f "$AIR_PENDING" "$POWER_MARK"   # 배터리 프리셋이 되돌릴 때 이 값을 덮지 않게
+  # 화면 크기를 몰라서(터미널에서 켠 게임 등) 해상도를 못 넣었으면 다음 게임시작 때 다시 해요. 배터리 프리셋 표시는 그대로 둬요
+  # (돌려놓을 때 60 제한은 건드리지 않아요, preset_restore)
+  if [ -n "$(air_points)" ]; then rm -f "$AIR_PENDING"; else : > "$AIR_PENDING"; fi
 }
 air_pending_apply() { [ -f "$AIR_PENDING" ] && [ -f "$AIR_SAVED" ] || return 0; air_game_apply || true; }   # 게임시작 직전 (cmd_play)
 # 바뀔 것: "air_change=<이름>|<지금>|<바뀔 값>" (같으면 빼요), 프레임 생성 상태 air_fg=, 게임 설정 파일이 있는지 air_game=
@@ -2285,12 +2287,11 @@ cmd_air_preset() { # <plan|on|off> [--fg 0|1]
     *) die "air-preset 뒤에 plan, on, off 가운데 하나를 주세요." ;;
   esac
   if [ "$a" = on ]; then
-    if [ ! -f "$AIR_SAVED" ]; then
-      mkdir -p "$APP_HOME"
-      for k in retina metalfx fsr_metalfx fsr_fps; do echo "$k=$(setting "$k")"; done > "$AIR_SAVED"
-    fi
-    cmd_set retina 0 >/dev/null
-    if [ "$fg" = 1 ] && [ "$(air_fg_state)" = usable ]; then
+    mkdir -p "$APP_HOME"
+    air_save() { grep -q "^$1=" "$AIR_SAVED" 2>/dev/null || echo "$1=$(setting "$1")" >> "$AIR_SAVED"; }   # 처음 바꿀 때의 값만
+    air_save retina; cmd_set retina 0 >/dev/null
+    if [ "$fg" = 1 ] && [ "$(air_fg_state)" = usable ]; then   # 프레임 생성은 고른 경우에만 바꾸고 적어 둬요
+      for k in metalfx fsr_metalfx fsr_fps; do air_save "$k"; done
       cmd_set metalfx 1 >/dev/null; cmd_set fsr_metalfx 1 >/dev/null; cmd_set fsr_fps 60 >/dev/null; echo "air_fg_on=1"
     fi
     if air_game_apply; then echo "air_game=applied"; else : > "$AIR_PENDING"; echo "air_game=later"; fi
@@ -2303,7 +2304,9 @@ cmd_air_preset() { # <plan|on|off> [--fg 0|1]
         gus_*) if [ -f "$f" ]; then   # 전에 없던 키는 지워요
                  if [ -n "$v" ]; then ini_set "$f" /Script/Engine.GameUserSettings "${k#gus_}" "$v"; else ini_del "$f" /Script/Engine.GameUserSettings "${k#gus_}"; fi
                fi ;;
-        retina|metalfx|fsr_metalfx|fsr_fps) cmd_set "$k" "$v" >/dev/null 2>&1 || true ;;
+        # 에어용 설정이 넣은 값 그대로일 때만 돌려요 (그 뒤에 직접 바꾼 값은 둬요)
+        retina|metalfx|fsr_metalfx|fsr_fps)
+          case "$k=$(setting "$k")" in retina=0|metalfx=1|fsr_metalfx=1|fsr_fps=60) cmd_set "$k" "$v" >/dev/null 2>&1 || true ;; esac ;;
       esac
     done < "$AIR_SAVED"
     rm -f "$AIR_SAVED" "$AIR_PENDING"
@@ -2318,7 +2321,7 @@ preset_restore() { # <백업 id>
   game_up && return 1
   ( config_backup auto ) >/dev/null 2>&1 || true
   v="$(ini_get "$b" /Script/Engine.GameUserSettings FrameRateLimit)"
-  [ -z "$v" ] || ini_set "$f" /Script/Engine.GameUserSettings FrameRateLimit "$v"
+  [ -z "$v" ] || [ -f "$AIR_SAVED" ] || ini_set "$f" /Script/Engine.GameUserSettings FrameRateLimit "$v"   # 에어용 설정이 켜져 있으면 60 제한은 그대로
   for g in $PRESET_SG Texture; do
     v="$(ini_get "$b" ScalabilityGroups "sg.${g}Quality")"
     [ -z "$v" ] || ini_set "$f" ScalabilityGroups "sg.${g}Quality" "$v"
@@ -3444,7 +3447,8 @@ report_zip_add() { # <파일> [이름]  끝 $n줄을 가려서 $d/report/logs/�
   [ -n "$1" ] && [ -f "$1" ] || return 0
   local name="${2:-$(basename "$1")}"
   [ ! -e "$d/report/logs/$name" ] || return 0
-  LC_ALL=C tr -d '\000\r' < "$1" 2>/dev/null | tail -n "$n" | LC_ALL=C cut -c1-2000 | LC_ALL=C redact > "$d/report/logs/$name" 2>/dev/null || true
+  # 큰 로그(진단 기록은 몇 GB)도 끝만 읽어요. 줄을 자르기 전에 가려야 잘린 토큰 조각이 남지 않아요
+  tail -c 40000000 "$1" 2>/dev/null | LC_ALL=C tr -d '\000\r' | tail -n "$n" | LC_ALL=C redact | LC_ALL=C cut -c1-2000 > "$d/report/logs/$name" 2>/dev/null || true
 }
 report_zip() { # <보고서> <멈춤> <GPU 멈춤> <메모리 지킴이> <그래픽 점검> <실행기 로그> <진단 로그> <게임 로그> <DXMT 로그>  zip 경로를 찍어요
   local f="$1" d z n="$REPORT_ZIP_LINES" p crash

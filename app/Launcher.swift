@@ -72,6 +72,7 @@ final class Runner: ObservableObject {
     @Published var airPlan: [AirChange] = []
     @Published var airFG = ""          // usable, 아니면 못 쓰는 까닭 (silverctl air_fg_state)
     @Published var airGameLater = false   // 게임 설정 파일이 아직 없어요: 해상도와 프레임 제한은 다음 게임시작 때
+    private var airLoading = false
     @Published var releaseNotes: String?
     @Published var releaseURL: String?
     @Published var releaseVersion: String?   // 변경 사항을 불러온 릴리스의 버전 (태그에서 v를 뗀 것)
@@ -412,9 +413,9 @@ final class Runner: ObservableObject {
         let was = gameRunning, first = !statusLoaded, wasMissing = homeMissing
         status = s
         // 맥북 에어면 에어용 설정을 한 번 권해요 (처음 설정이 끝난 뒤, 게임이 꺼져 있을 때). 나중에는 설정 > 그래픽에서 켜요
+        // (airOffered는 창이 실제로 뜰 때 적어요: AirPresetSheet.onAppear. 그 전에는 다음 상태 확인 때 다시 해 봐요)
         if isAir && !airPreset && !gameRunning && !UserDefaults.standard.bool(forKey: "airOffered")
-            && !UserDefaults.standard.bool(forKey: "needSetupMode") && report == nil && !showUpdate {
-            UserDefaults.standard.set(true, forKey: "airOffered")
+            && !UserDefaults.standard.bool(forKey: "needSetupMode") && report == nil && !showUpdate && !airSheet && !airLoading {
             openAirSheet()
         }
         // 데이터 폴더를 옮겨 둔 외장 디스크가 빠져 있으면 한 번 알려요 (다시 연결하면 상태 확인에서 저절로 이어져요)
@@ -550,7 +551,10 @@ final class Runner: ObservableObject {
     struct AirChange: Hashable { let key: String, from: String, to: String }
     /// 바뀔 것을 먼저 읽고 창을 열어요 (프레임 생성은 쓸 수 있으면 켜는 쪽으로 보여 줘요)
     func openAirSheet() {
-        run(["air-preset", "plan", "--fg", "1"], quiet: true) { out, _ in
+        airLoading = true
+        run(["air-preset", "plan", "--fg", "1"], quiet: true) { out, ok in
+            self.airLoading = false
+            guard ok else { return }   // 못 읽었으면 빈 목록(‘이미 맞는 값’)을 보여 주지 않아요
             var plan: [AirChange] = []
             for l in out.split(separator: "\n") {
                 if l.hasPrefix("air_change=") {

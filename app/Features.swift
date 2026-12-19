@@ -611,7 +611,8 @@ struct ReportSheet: View {
 struct AirPresetSheet: View {
     @ObservedObject var r: Runner
     @Environment(\.dismiss) private var dismiss
-    @State private var fg = true
+    /// 프레임 생성은 계정 정지 위험이 있어서 사용자가 직접 켜요 (창이 저절로 뜨고 ‘켜기’가 기본 단추라, 엔터 한 번에 켜지지 않게)
+    @State private var fg = false
     static let fgKeys: Set<String> = ["metalfx", "fsr_metalfx", "fsr_fps"]
     var usable: Bool { r.airFG == "usable" }
     var rows: [Runner.AirChange] { r.airPlan.filter { fg && usable || !Self.fgKeys.contains($0.key) } }
@@ -639,7 +640,7 @@ struct AirPresetSheet: View {
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             if usable {
-                Toggle("프레임 생성도 켜기 (실험)", isOn: $fg)
+                Toggle("프레임 생성도 켜기 (추천, 실험)", isOn: $fg)
                 Text("화면에는 60 FPS로 보이고 실제로 그리는 프레임은 30이라 맥이 덜 뜨거워져요. 입력은 조금 늦게 느껴질 수 있어요. 게임 안에서 AMD의 서명된 파일 대신 런처의 파일이 쓰여서, 안티치트(ACE)가 이를 문제 삼으면 계정이 정지될 수 있어요.")
                     .font(.caption).foregroundStyle(Ink.waiting).fixedSize(horizontal: false, vertical: true)
             } else if let why = Self.fgWhy(r.airFG) {
@@ -655,6 +656,7 @@ struct AirPresetSheet: View {
         .padding(20)
         .frame(width: 480)
         .background(Ink.ground)
+        .onAppear { UserDefaults.standard.set(true, forKey: "airOffered") }   // 한 번 보여 줬으면 다시 저절로 띄우지 않아요
     }
 
     static func name(_ k: String) -> LocalizedStringKey {

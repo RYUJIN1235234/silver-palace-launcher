@@ -762,7 +762,6 @@
 "이 맥은 팬이 없는 맥북 에어예요. 오래 하면 열 때문에 느려질 수 있어서 아래 값을 한 번에 바꿔요. 바꾸기 전 값은 적어 두고, 설정 > 그래픽에서 끄면 그대로 돌아가요." = "Este Mac é um MacBook Air sem ventoinha. Em sessões longas ele pode ficar lento pelo calor, então estes valores mudam de uma vez. Os valores antigos ficam guardados e voltam se você desligar isto em Ajustes > Gráficos.";
 "이미 에어에 맞는 값이에요." = "Já está ajustado para um Air.";
 "게임 설정 파일은 게임을 한 번 켜야 생겨요. 해상도와 프레임 제한은 그다음 게임시작 때 넣어요." = "O arquivo de ajustes do jogo só aparece depois de abrir o jogo uma vez. A resolução e o limite de quadros entram no início seguinte.";
-"프레임 생성도 켜기 (실험)" = "Ligar também a geração de quadros (experimental)";
 "화면에는 60 FPS로 보이고 실제로 그리는 프레임은 30이라 맥이 덜 뜨거워져요. 입력은 조금 늦게 느껴질 수 있어요. 게임 안에서 AMD의 서명된 파일 대신 런처의 파일이 쓰여서, 안티치트(ACE)가 이를 문제 삼으면 계정이 정지될 수 있어요." = "A tela mostra 60 FPS, mas só 30 quadros são desenhados de verdade, então o Mac esquenta menos. Os comandos podem parecer um pouco mais lentos. Dentro do jogo o arquivo do launcher é usado no lugar do arquivo assinado da AMD; se o anti-cheat (ACE) considerar isso um problema, a conta pode ser banida.";
 "Retina 해상도" = "Resolução Retina";
 "게임 해상도" = "Resolução do jogo";
@@ -782,3 +781,4 @@
 "최근 5판에서 게임이 맨 앞에 있던 때의 칩 전력 평균이에요 (CPU + GPU)." = "Consumo médio do chip nas últimas 5 sessões, com o jogo na frente (CPU + GPU).";
 "최고 온도" = "Temp. máx.";
 "최근 5판에서 판마다 가장 뜨거웠던 CPU 온도의 평균이에요. 옆은 GPU예요. 너무 뜨거우면 맥이 스스로 속도를 낮춰요." = "Média da temperatura de CPU mais alta de cada uma das últimas 5 sessões; ao lado, a GPU. Se esquentar demais, o Mac reduz a velocidade sozinho.";
+"프레임 생성도 켜기 (추천, 실험)" = "Ligar também a geração de quadros (recomendado, experimental)";
