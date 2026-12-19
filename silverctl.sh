@@ -73,16 +73,16 @@ GFX_BK="$WINE_DIR/.silver/dxmt-backup"
 # 기본 런타임: 실버 팰리스용으로 빌드한 실버 와인 (맥에서 runtime/build-wine.sh로 빌드하고 runtime/release-wine-mac.sh가
 # 이 저장소 릴리스에 올려요).
 # ACE 패치가 처음부터 들어 있어요 (wine/.silver-wine에 ace=builtin).
-RUNTIME_TAG="wine-sp13"
-RUNTIME_NAME="silver-wine-cx26.3.0-dxmt0.80-sp13"
+RUNTIME_TAG="wine-sp14"
+RUNTIME_NAME="silver-wine-cx26.3.0-dxmt0.80-sp14"
 RUNTIME_URL="https://github.com/SELCORE/silver-palace-launcher/releases/download/$RUNTIME_TAG/$RUNTIME_NAME.tar.xz"
-RUNTIME_SHA256="b65ac6bdf3d0ff0a5071ee6a2e2058f2de0776a671c4cc8dec1b884601a43952"
+RUNTIME_SHA256="62fec7e722e8273c3282d1b916daf13df6f24a689ee69ed27638c26ec445ce7b"
 RUNTIME_MB=295   # 받는 크기 (안내 글용)
 # 저사양 런타임: 같은 실버 와인에서 덜 쓰는 부분을 덜어 낸 가벼운 판 (설정 runtime_flavor=lite). 체크섬이 비어 있으면
 # 아직 없는 거예요. 고르면 Wine 하나를 그 자리에서 바꿔 끼우고, 받은 압축 파일은 cache/에 남아 다시 바꿀 때 써요.
-LITE_TAG="wine-sp13-lite"
-LITE_NAME="silver-wine-cx26.3.0-dxmt0.80-sp13-lite"
-LITE_SHA256="1254e0219a08b8ef90428d5389ab3ea7acc345b00e0ad50ad57bc604b98a8b48"
+LITE_TAG="wine-sp14-lite"
+LITE_NAME="silver-wine-cx26.3.0-dxmt0.80-sp14-lite"
+LITE_SHA256="49fdb73c12d7e90d6376002bad230d383dfb8468c111963d7b276a51486dea69"
 LITE_MB=56
 # arm64 런타임 (시험판, 설정 runtime_flavor=arm64): Wine과 그래픽이 로제타 없이 돌고 게임 코드만 FEX가 옮겨요 (silver-wine 저장소의
 # runtime/build-wine-arm64.sh). D3DMetal은 x86_64뿐이라 못 쓰고, 안에 든 DXMT(DX11)와 vkd3d-proton(DX12)으로 그려요.

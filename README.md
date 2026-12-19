@@ -166,7 +166,7 @@ settings:
 
 ## wine runtime
 
-the launcher uses one wine: silver wine (`silver-wine-cx26.3.0-dxmt0.80-sp13`), built just for this game from crossover 26.3 sources with DXMT 0.80 and the ACE patches below. it's built on a mac with `runtime/release-wine-mac.sh` and published as the `wine-sp13` release (and `wine-sp13-lite` for slower macs). the launcher checks its SHA-256 before installing.
+the launcher uses one wine: silver wine (`silver-wine-cx26.3.0-dxmt0.80-sp14`), built just for this game from crossover 26.3 sources with DXMT 0.80 and the ACE patches below. it's built on a mac with `runtime/release-wine-mac.sh` and published as the `wine-sp14` release (and `wine-sp14-lite` for slower macs). the launcher checks its SHA-256 before installing.
 
 what changed over time:
 - sp3: a game window you can't see (behind other windows, or screen locked) draws at most 60 fps, same as a visible one on a 60 Hz display. on the title screen behind another window that saved ~0.8 cpu core
@@ -174,6 +174,7 @@ what changed over time:
 - sp11: small stick moves near the center are ignored, so the game stops flipping its button prompts between controller and keyboard
 - sp12: a folder on an external disk (`Z:\Volumes\<disk>\...`) reports its free space, so the official installer no longer says "Storage available: -1B" there
 - sp13: dock and menu bar stay hidden while the game is full screen and in front, so touching the bottom edge doesn't bring up the dock and the mac cursor
+- sp14: in a fullscreen game the pointer stays 2 pt inside the screen edges, so hot corners don't fire. new processes start with posix_spawn instead of fork (fork froze the game + its sound for up to 0.25 s when it started a web helper), and the game's audio buffer is at least 60 ms with a fade instead of a click if it runs dry
 
 how swapping works:
 - `install-runtime` replaces the wine in `wine/` in place. it refuses while the game, the official launcher or any other wine program is running, and puts the old wine back if the swap fails
