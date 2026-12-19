@@ -320,6 +320,9 @@ wine_env() {
   # Windows 사용자 이름: 기본 Wine(CrossOver 소스)은 늘 crossover인데 arm64 Wine은 맥 계정 이름($USER)을 써요. 그러면 실행기와 게임이
   # 저장해 둔 것(C:\users\crossover)을 못 찾아 새 기기처럼 로그인부터 다시 해야 해서, 같은 이름을 쓰게 해요.
   if runtime_arm64; then extra+=(USER=crossover); fi
+  # arm64 Wine의 DX12(vkd3d -> KosmicKrisp): 셰이더를 Metal용으로 바꾼 결과를 디스크에 둬요 (a4부터, 그 전 판은 이 값을 안 봐요).
+  # 안 두면 켤 때마다 전부 다시 바꾸느라 1분쯤 코어를 다 써요. 폴더는 드라이버가 만들고, 꽉 차면 오래된 것부터 지워요
+  if runtime_arm64; then extra+=("MESA_SHADER_CACHE_DIR=$KK_CACHE" MESA_SHADER_CACHE_MAX_SIZE=4G); fi
   # arm64 Wine의 MetalFX: compatdb 규칙으로 게임에만 DXMT의 NVIDIA 확장(nvext)을 켜요. 사용자가 준 규칙은 뒤에 붙여서 그쪽이 이겨요
   local nv; nv="$(arm64_nvext_rule)"
   if [ -n "$nv" ]; then extra+=("WINE_COMPATDB=$nv${WINE_COMPATDB:+$'\n'$WINE_COMPATDB}"); fi
@@ -432,7 +435,7 @@ cmd_install_runtime() { # [--from <tar.xz>]   Wine을 실버 와인 최신판으
     prefix_restore || { rm -rf "$tmp"; die "Wine을 바꾸지 못했어요."; }
   fi
   runtime_swap "$tmp/x/wine"
-  rm -rf "$tmp"
+  rm -rf "$tmp" "$KK_CACHE"   # 드라이버가 바뀌면 예전 셰이더 저장분은 못 읽어서 자리만 차지해요
   runtime_activated
   runtime_arm64 || rm -rf "$ARM64_BK"   # 기본 Wine으로 다 돌아왔으면 떠 둔 건 필요 없어요
 }
@@ -448,6 +451,7 @@ runtime_migrate() { # 예전 판은 그래픽 백업을 engines/ 아래에 뒀�
 # arm64 Wine은 Windows 환경(prefix)의 시스템 DLL을 arm64로 바꿔요. 그대로 두면 기본 Wine은 kernel32.dll을 못 읽어서 wineboot조차
 # 못 켜요. 그래서 arm64로 바꾸기 전에 windows 폴더와 레지스트리를 떠 두고, 돌아올 때 되돌려요. APFS에서는 복제라 자리를 거의 안 써요.
 ARM64_BK="$APP_HOME/prefix-before-arm64"
+KK_CACHE="$APP_HOME/cache/kosmickrisp"   # arm64 Wine DX12 셰이더 저장분 (지워도 돼요, 다시 만들어요)
 prefix_arm64() { # Windows 환경의 시스템 DLL이 arm64인가요 (PE 머리의 machine 값, aa64)
   local f="$DRIVE_C/windows/system32/kernel32.dll" off
   [ -f "$f" ] || return 1
