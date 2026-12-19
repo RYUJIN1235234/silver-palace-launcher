@@ -53,6 +53,9 @@
 #   which GetVolumePathNameW gives as the volume root of every path on that disk. Wine refused it
 #   (ERROR_DIR_NOT_ROOT), so Qt's QStorageInfo saw no volume and the official installer showed
 #   "Storage available: -1B" for a folder on an external disk (silver_volume_root, since sp12).
+# - winecoreaudio: shared-mode playback keeps at least 60 ms in its buffer (Wine gave 30 ms), and when the game's
+#   audio thread is late anyway, float sound fades out and back in instead of a click; gaps go to the log
+#   (silver_audio_cushion; WINE_SILVER_AUDIO_MIN_MS, 0 = Wine's size; WINE_SILVER_AUDIO_LOG=0).
 # Left out: misc/0008 (wintrust reports winex11.drv/winewayland.drv as signed): Linux drivers only.
 #
 # Usage: runtime/build-wine.sh prepare|deps|fetch|patch|configure|build|dxmt|bundle|package|all|package-lite
@@ -119,6 +122,7 @@ silver_tzpoll dlls/ntdll/unix|ntdll: once the official launcher has started the 
 silver_pad_sdl dlls/winebus.sys|winebus: while SDL runs, DualSense and DualShock 4 go through SDL (XInput pads), not raw HID only (WineBus\Devices\054C Hidraw=1 undoes it)
 silver_pad_deadzone dlls/winebus.sys|winebus: SDL game controllers get a small stick and trigger dead zone and send no report when nothing changed (WINE_SILVER_PAD_DEADZONE, 0 = off)
 silver_volume_root dlls/kernelbase/volume.c|kernelbase: GetVolumeInformationW accepts a Mac disk's mount folder (Z:\\Volumes\\<disk>\\) that GetVolumePathNameW gives as a volume root, and GetVolumePathNameW ends that root with a backslash
+silver_audio_cushion dlls/winecoreaudio.drv|winecoreaudio: shared-mode playback gets a buffer of at least WINE_SILVER_AUDIO_MIN_MS (default 60, 0 = off), float sound fades out and in around a gap instead of clicking, gaps are logged (silver-audio:, WINE_SILVER_AUDIO_LOG=0 off)
 "
 # This script's edits of the DXMT source, run by the base's dxmt step after its own patches:
 # "function|line for SOURCES.txt".
@@ -1311,6 +1315,196 @@ s = s.replace(tail, tail +
               "            if (len && volume_path[len - 1] != '\\\\' && len + 1 < length)\n"
               "            { volume_path[len] = '\\\\'; volume_path[len + 1] = 0; }\n"
               '        }\n')
+open(path, 'w', encoding='utf-8').write(s)
+print('applied ' + mark)
+PY
+}
+
+# Silver Palace's sound (Wwise over one shared-mode WASAPI stream, float32 stereo 48 kHz) crackles
+# while the frame rate drops (owner 2026-12-19, M5 Pro). winecoreaudio plays from a ring buffer that
+# the game fills; when the game's audio thread is late, CoreAudio's render callback finds too little
+# and pads with zeros: the jump from the last sample to 0 and back is the pop. In shared mode Wine
+# gives a stream 3 periods (30 ms) unless the game asks for more; if the game waits for room for
+# its own 1024-sample frame (21 ms) has only a few ms of slack. This edit
+#  - raises a shared-mode render stream's buffer to WINE_SILVER_AUDIO_MIN_MS (default 60, 0 = off),
+#    so a late audio thread has more time before the buffer runs dry (up to ~30 ms more latency);
+#  - fades float32 sound out over 2.7 ms when the buffer runs dry and back in when data comes again,
+#    so a gap that still happens is a short dip instead of a click;
+#  - writes one line per stream (format, buffer, period) and, every 10 s with a gap in it, a line with
+#    the number of gaps, the silence filled, the lowest fill and the longest wait between the game's
+#    writes ("silver-audio: ..." on stderr, so in the launcher's game log; WINE_SILVER_AUDIO_LOG=0 off).
+silver_audio_cushion() { # <dlls/winecoreaudio.drv>
+  python3 -I - "$1/coreaudio.c" <<'PY'
+import sys
+path = sys.argv[1]
+s = open(path, encoding='utf-8').read()
+mark = 'silver-audio-cushion v1'
+if mark in s:
+    print('already ' + mark)
+    sys.exit(0)
+def once(name, old, new):
+    global s
+    if s.count(old) != 1:
+        sys.exit('ERROR: dlls/winecoreaudio.drv/coreaudio.c is not as expected (silver-audio-cushion): ' + name)
+    s = s.replace(old, new)
+
+once('struct end',
+     '    BYTE *local_buffer, *cap_buffer, *wrap_buffer, *resamp_buffer, *tmp_buffer;\n};\n',
+     '    BYTE *local_buffer, *cap_buffer, *wrap_buffer, *resamp_buffer, *tmp_buffer;\n'
+     '    /* ' + mark + ' */\n'
+     '    BOOL silver_float, silver_dry, silver_log;\n'
+     '    float silver_last[8];\n'
+     '    UINT32 silver_gaps, silver_gap_frames, silver_min_held;\n'
+     '    LONGLONG silver_last_write, silver_max_wait, silver_report_at;\n'
+     '};\n')
+
+once('zero_bits',
+     'static ULONG_PTR zero_bits = 0;\n',
+     'static ULONG_PTR zero_bits = 0;\n\n'
+     '/* Silver Palace (runtime/build-wine.sh in silver-palace-launcher), ' + mark + ': a bigger buffer\n'
+     ' * for shared-mode playback, a short fade instead of a click when the buffer runs dry, and a line\n'
+     ' * in the log about such gaps. */\n'
+     '#define SILVER_RAMP 128  /* frames, 2.7 ms at 48 kHz */\n'
+     '\n'
+     'static int silver_env_int(const char *name, int def)\n'
+     '{\n'
+     '    const char *v = getenv(name);\n'
+     "    return v && *v >= '0' && *v <= '9' ? atoi(v) : def;\n"
+     '}\n'
+     '\n'
+     'static BOOL silver_is_float(const WAVEFORMATEX *fmt)\n'
+     '{\n'
+     '    const WAVEFORMATEXTENSIBLE *ext = (const WAVEFORMATEXTENSIBLE *)fmt;\n'
+     '    if (fmt->wBitsPerSample != 32 || !fmt->nChannels || fmt->nChannels > 8) return FALSE;\n'
+     '    return fmt->wFormatTag == WAVE_FORMAT_IEEE_FLOAT ||\n'
+     '           (fmt->wFormatTag == WAVE_FORMAT_EXTENSIBLE && fmt->cbSize >= 22 &&\n'
+     '            IsEqualGUID(&ext->SubFormat, &KSDATAFORMAT_SUBTYPE_IEEE_FLOAT));\n'
+     '}\n'
+     '\n'
+     '/* In the render callback, after "got" of "n" frames came from the buffer and the rest is zeros:\n'
+     ' * fade in what follows a gap, ramp from the last sample down to 0 where a gap starts. */\n'
+     'static void silver_declick(struct coreaudio_stream *stream, float *buf, UINT32 got, UINT32 n)\n'
+     '{\n'
+     '    UINT32 ch = stream->fmt->nChannels, i, c, ramp;\n'
+     '\n'
+     '    if (got && stream->silver_dry)\n'
+     '    {\n'
+     '        ramp = min(got, SILVER_RAMP);\n'
+     '        for (i = 0; i < ramp; i++)\n'
+     '            for (c = 0; c < ch; c++) buf[i * ch + c] *= (float)(i + 1) / (ramp + 1);\n'
+     '    }\n'
+     '    if (got) memcpy(stream->silver_last, buf + (got - 1) * ch, ch * sizeof(float));\n'
+     '    if (got == n)\n'
+     '    {\n'
+     '        stream->silver_dry = FALSE;\n'
+     '        return;\n'
+     '    }\n'
+     '    if (!stream->silver_dry || got)\n'
+     '    {\n'
+     '        ramp = min(n - got, SILVER_RAMP);\n'
+     '        for (i = 0; i < ramp; i++)\n'
+     '            for (c = 0; c < ch; c++)\n'
+     '                buf[(got + i) * ch + c] = stream->silver_last[c] * (float)(ramp - i - 1) / ramp;\n'
+     '        if (stream->written_frames) stream->silver_gaps++;\n'
+     '    }\n'
+     '    if (stream->written_frames) stream->silver_gap_frames += n - got;\n'
+     '    memset(stream->silver_last, 0, sizeof(stream->silver_last));\n'
+     '    stream->silver_dry = TRUE;\n'
+     '}\n'
+     '\n'
+     '/* From the stream\'s timer thread (every period, not the real-time thread): every 10 s with a gap. */\n'
+     'static void silver_report(struct coreaudio_stream *stream)\n'
+     '{\n'
+     '    LARGE_INTEGER now;\n'
+     '    UINT32 gaps, gap_frames, min_held, rate;\n'
+     '    LONGLONG max_wait;\n'
+     '\n'
+     '    if (!stream->silver_log || stream->flow != eRender) return;\n'
+     '    NtQueryPerformanceCounter(&now, NULL);\n'
+     '    if (now.QuadPart < stream->silver_report_at) return;\n'
+     '    os_unfair_lock_lock(&stream->lock);\n'
+     '    gaps = stream->silver_gaps; gap_frames = stream->silver_gap_frames;\n'
+     '    min_held = stream->silver_min_held; max_wait = stream->silver_max_wait;\n'
+     '    stream->silver_gaps = stream->silver_gap_frames = 0;\n'
+     '    stream->silver_min_held = ~0u; stream->silver_max_wait = 0;\n'
+     '    stream->silver_report_at = now.QuadPart + 100000000;  /* 10 s in 100 ns units */\n'
+     '    os_unfair_lock_unlock(&stream->lock);\n'
+     '    if (!gaps) return;\n'
+     '    rate = stream->fmt->nSamplesPerSec;\n'
+     '    fprintf(stderr, "silver-audio: last 10 s: %u gaps, %.1f ms of silence filled in, lowest fill %.1f ms"\n'
+     '            " of %.1f ms, longest wait between the game\'s writes %.1f ms\\n", gaps,\n'
+     '            gap_frames * 1000.0 / rate, (min_held == ~0u ? 0 : min_held) * 1000.0 / rate,\n'
+     '            stream->bufsize_frames * 1000.0 / rate, max_wait / 10000.0);\n'
+     '}\n')
+
+once('render callback end',
+     '        silence_buffer(stream, ((BYTE *)data->mBuffers[0].mData) + to_copy_bytes, nframes - to_copy_frames);\n\n'
+     '    os_unfair_lock_unlock(&stream->lock);\n',
+     '        silence_buffer(stream, ((BYTE *)data->mBuffers[0].mData) + to_copy_bytes, nframes - to_copy_frames);\n\n'
+     '    if(stream->playing && stream->silver_float)  /* ' + mark + ' */\n'
+     '        silver_declick(stream, data->mBuffers[0].mData, to_copy_frames, nframes);\n\n'
+     '    os_unfair_lock_unlock(&stream->lock);\n')
+
+once('render callback fill',
+     '        lcl_offs_bytes = stream->lcl_offs_frames * stream->fmt->nBlockAlign;\n'
+     '        to_copy_frames = min(nframes, stream->held_frames);\n',
+     '        if(stream->held_frames < stream->silver_min_held)  /* ' + mark + ' */\n'
+     '            stream->silver_min_held = stream->held_frames;\n'
+     '        lcl_offs_bytes = stream->lcl_offs_frames * stream->fmt->nBlockAlign;\n'
+     '        to_copy_frames = min(nframes, stream->held_frames);\n')
+
+once('buffer size',
+     '    if(params->share == AUDCLNT_SHAREMODE_EXCLUSIVE)\n'
+     '        stream->bufsize_frames -= stream->bufsize_frames % stream->period_frames;\n',
+     '    if(params->share == AUDCLNT_SHAREMODE_EXCLUSIVE)\n'
+     '        stream->bufsize_frames -= stream->bufsize_frames % stream->period_frames;\n'
+     '    else if(stream->flow == eRender)  /* ' + mark + ' */\n'
+     '    {\n'
+     '        int ms = silver_env_int("WINE_SILVER_AUDIO_MIN_MS", 60);\n'
+     '        UINT32 floor_frames = ms > 0 && ms <= 1000 ? muldiv(ms, stream->fmt->nSamplesPerSec, 1000) : 0;\n'
+     '        UINT32 asked = stream->bufsize_frames;\n'
+     '\n'
+     '        if(stream->bufsize_frames < floor_frames) stream->bufsize_frames = floor_frames;\n'
+     '        stream->silver_float = silver_is_float(stream->fmt);\n'
+     '        stream->silver_log = silver_env_int("WINE_SILVER_AUDIO_LOG", 1) != 0;\n'
+     '        stream->silver_min_held = ~0u;\n'
+     '        if(stream->silver_log)\n'
+     '            fprintf(stderr, "silver-audio: playback stream %u Hz, %u ch, %u-bit%s, flags 0x%x, buffer %.1f ms"\n'
+     '                    " (Wine gave %.1f ms), period %.1f ms\\n", (unsigned)stream->fmt->nSamplesPerSec,\n'
+     '                    stream->fmt->nChannels, stream->fmt->wBitsPerSample, stream->silver_float ? " float" : "",\n'
+     '                    (unsigned)stream->flags, stream->bufsize_frames * 1000.0 / stream->fmt->nSamplesPerSec,\n'
+     '                    asked * 1000.0 / stream->fmt->nSamplesPerSec, stream->period / 10000.0);\n'
+     '    }\n')
+
+once('release render buffer',
+     '        stream->held_frames += params->written_frames;\n'
+     '        stream->written_frames += params->written_frames;\n'
+     '        stream->getbuf_last = 0;\n',
+     '        stream->held_frames += params->written_frames;\n'
+     '        stream->written_frames += params->written_frames;\n'
+     '        stream->getbuf_last = 0;\n'
+     '        {   /* ' + mark + ': the longest wait between two writes */\n'
+     '            LARGE_INTEGER now;\n'
+     '            NtQueryPerformanceCounter(&now, NULL);\n'
+     '            if(stream->silver_last_write && now.QuadPart - stream->silver_last_write > stream->silver_max_wait)\n'
+     '                stream->silver_max_wait = now.QuadPart - stream->silver_last_write;\n'
+     '            stream->silver_last_write = now.QuadPart;\n'
+     '        }\n')
+
+once('start',
+     '        stream->playing = TRUE;\n'
+     '        params->result = S_OK;\n',
+     '        stream->playing = TRUE;\n'
+     '        stream->silver_last_write = 0;  /* ' + mark + ': no wait across a stop */\n'
+     '        params->result = S_OK;\n')
+
+once('timer loop',
+     '    while(!stream->please_quit){\n'
+     '        NtSetEvent(stream->event, NULL);\n',
+     '    while(!stream->please_quit){\n'
+     '        silver_report(stream);  /* ' + mark + ' */\n'
+     '        NtSetEvent(stream->event, NULL);\n')
+
 open(path, 'w', encoding='utf-8').write(s)
 print('applied ' + mark)
 PY
