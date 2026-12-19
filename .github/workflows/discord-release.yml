@@ -35,12 +35,12 @@ jobs:
             (.body // "" | gsub("\r"; "")) as $notes
             | {
                 content: ((if $role != "" then "<@&\($role)> " else "" end)
-                          + "**\(.name // .tag_name)** is out. The launcher updates itself, or download it from the link below."),
+                          + "**\(.name // .tag_name)** is out. the launcher updates itself, or grab it from the link below"),
                 allowed_mentions: { parse: [], roles: (if $role != "" then [$role] else [] end) },
                 embeds: [{
                   title: (.name // .tag_name),
                   url: .html_url,
-                  description: (if ($notes | length) > 3800 then $notes[0:3800] + "\n\n… full notes on GitHub" else $notes end),
+                  description: (if ($notes | length) > 3800 then $notes[0:3800] + "\n\n… rest of the notes on github" else $notes end),
                   color: 12632256,
                   timestamp: .published_at
                 }]

@@ -34,6 +34,9 @@
 #   While a full-screen game window is in front, the Dock and the menu bar are hidden, so the
 #   pointer at the bottom edge no longer brings the Dock up and the Mac cursor back over the game
 #   (silver_fullscreen_dock; WINE_SILVER_FULLSCREEN_DOCK=1 turns it off).
+#   In a full-screen game the pointer stays a couple of points inside the screen's edges, so hot
+#   corners and the Dock no longer react at the corners and edges (silver_fullscreen_corners;
+#   WINE_SILVER_EDGE_INSET sets the points, 0 turns it off).
 #   ntdll makes the official launcher's thread that spins in a busy loop around the clock sleep
 #   between its reads once the launcher has started the game, so it no longer keeps a CPU core busy
 #   while the game loads (silver_tzpoll; WINE_SILVER_TZPOLL=0 turns it off).
@@ -53,6 +56,11 @@
 #   which GetVolumePathNameW gives as the volume root of every path on that disk. Wine refused it
 #   (ERROR_DIR_NOT_ROOT), so Qt's QStorageInfo saw no volume and the official installer showed
 #   "Storage available: -1B" for a folder on an external disk (silver_volume_root, since sp12).
+# - winecoreaudio: shared-mode playback keeps at least 60 ms in its buffer (Wine gave 30 ms), and when the game's
+#   audio thread is late anyway, float sound fades out and back in instead of a click; gaps go to the log
+#   (silver_audio_cushion; WINE_SILVER_AUDIO_MIN_MS, 0 = Wine's size; WINE_SILVER_AUDIO_LOG=0).
+# - ntdll: a new process starts with posix_spawn, not a double fork() that froze the game for 30-230 ms each time
+#   it started a helper (its sound skipped a cycle; silver_spawn, WINE_SILVER_SPAWN=0 turns it off).
 # Left out: misc/0008 (wintrust reports winex11.drv/winewayland.drv as signed): Linux drivers only.
 #
 # Usage: runtime/build-wine.sh prepare|deps|fetch|patch|configure|build|dxmt|bundle|package|all|package-lite
@@ -82,7 +90,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WORK="${WORK:-$PWD/wine-work}"
-SILVER_REV="${SILVER_REV:-sp13}"   # bump when the patch set or base commit changes
+SILVER_REV="${SILVER_REV:-sp14}"   # bump when the patch set or base commit changes
 export WORK
 
 # Azur Promilia launcher runtime scripts at a fixed commit; each file is checked by sha256.
@@ -115,10 +123,13 @@ silver_hidden_pacing dlls/winemac.drv|winemac.drv: hidden windows get at most WI
 silver_retina_refresh dlls/winemac.drv|winemac.drv: Retina mode ignores the refresh rate when it looks for the display mode Wine started in
 silver_launcher_dock dlls/winemac.drv|winemac.drv: the official launcher has a Dock icon only while one of its windows is on screen (WINE_SILVER_LAUNCHER_DOCK=1 turns it off)
 silver_fullscreen_dock dlls/winemac.drv|winemac.drv: while a full-screen window is on screen the app hides the Dock and the menu bar, so the screen edges do not bring them up (WINE_SILVER_FULLSCREEN_DOCK=1 turns it off)
+silver_fullscreen_corners dlls/winemac.drv|winemac.drv: while the front window is full screen, a cursor clip that covers the whole desktop keeps the pointer WINE_SILVER_EDGE_INSET points (default 2, 0 = off) inside the screen edges, so hot corners do not fire
 silver_tzpoll dlls/ntdll/unix|ntdll: once the official launcher has started the game, its thread that reads the clock in a busy loop sleeps between reads (WINE_SILVER_TZPOLL=0 turns it off)
 silver_pad_sdl dlls/winebus.sys|winebus: while SDL runs, DualSense and DualShock 4 go through SDL (XInput pads), not raw HID only (WineBus\Devices\054C Hidraw=1 undoes it)
 silver_pad_deadzone dlls/winebus.sys|winebus: SDL game controllers get a small stick and trigger dead zone and send no report when nothing changed (WINE_SILVER_PAD_DEADZONE, 0 = off)
 silver_volume_root dlls/kernelbase/volume.c|kernelbase: GetVolumeInformationW accepts a Mac disk's mount folder (Z:\\Volumes\\<disk>\\) that GetVolumePathNameW gives as a volume root, and GetVolumePathNameW ends that root with a backslash
+silver_audio_cushion dlls/winecoreaudio.drv|winecoreaudio: shared-mode playback gets a buffer of at least WINE_SILVER_AUDIO_MIN_MS (default 60, 0 = off), float sound fades out and in around a gap instead of clicking, gaps are logged (silver-audio:, WINE_SILVER_AUDIO_LOG=0 off)
+silver_spawn dlls/ntdll/unix|ntdll: a new process's loader starts with posix_spawn instead of a double fork(), which held up the whole parent (a game's picture and sound) for tens of ms per GB of its memory (WINE_SILVER_SPAWN=0 turns it off)
 "
 # This script's edits of the DXMT source, run by the base's dxmt step after its own patches:
 # "function|line for SOURCES.txt".
@@ -781,6 +792,78 @@ print('applied ' + mark)
 PY
 }
 
+# Issue #14, second part: macOS hot corners still fired during play with sp13. On a Mac with one
+# display the game's full-screen cursor clip (win32u clip_fullscreen_window, the monitor's rect) is
+# the whole desktop, and macdrv_clip_cursor turns a clip that covers every screen into no clip at
+# all, so the pointer reaches the screen's corners and edges, where hot corners (and the Dock)
+# react. With this edit, while the front Wine window is full screen, such a clip becomes the desktop
+# rect pulled in by WINE_SILVER_EDGE_INSET points on each side (default 2, 0 turns it off), so the
+# pointer stays just inside the edges. Windows programs still get the clip they asked for; the
+# game's camera keeps getting mouse movement at the edge as before.
+silver_fullscreen_corners() { # <dlls/winemac.drv>
+  python3 -I - "$1" <<'PY'
+import sys
+mark = 'silver-fullscreen-corners v1'
+path = sys.argv[1] + '/cocoa_app.m'
+with open(path, encoding='utf-8') as f:
+    text = f.read()
+if mark in text:
+    print('already ' + mark)
+    sys.exit(0)
+if 'silver-fullscreen-corners' in text or 'silver_edge_inset' in text:
+    sys.exit('ERROR: dlls/winemac.drv has another silver-fullscreen-corners: run fetch for a new tree')
+func = '''int macdrv_clip_cursor(CGRect r)
+{
+'''
+loop_end = '''                if (!NSContainsRect(nsrect, [screen frame]))
+                {
+                    clipping = TRUE;
+                    break;
+                }
+            }
+'''
+helper = '''/* Silver Palace (runtime/build-wine.sh in silver-palace-launcher), ''' + mark + '''.
+ * A clip that covers every screen means no clip on the Mac, so in a full-screen game the pointer
+ * reached the screen's corners and edges, where hot corners and the Dock react. While the front Wine
+ * window is full screen, such a clip is pulled in by WINE_SILVER_EDGE_INSET points (default 2,
+ * 0 = off) on each side instead. Returns TRUE with the new rect when it applies. */
+static BOOL silver_edge_inset(WineApplicationController* controller, CGRect* rect)
+{
+    static double inset = -1;
+    WineWindow* front;
+    CGRect inner;
+
+    if (inset < 0)
+    {
+        const char* env = getenv("WINE_SILVER_EDGE_INSET");
+        inset = env ? strtod(env, NULL) : 2;
+        if (!(inset >= 0 && inset <= 64)) inset = 2;
+    }
+    if (inset == 0) return FALSE;
+
+    front = [controller frontWineWindow];
+    if (!front || !front.fullscreen) return FALSE;
+
+    inner = CGRectInset(*rect, inset, inset);
+    if (CGRectIsEmpty(inner)) return FALSE;
+    *rect = inner;
+    return TRUE;
+}
+
+'''
+hook = '''            if (!clipping && silver_edge_inset(controller, &rect))  /* ''' + mark + ''' */
+                clipping = TRUE;
+'''
+if text.count(func) != 1 or text.count(loop_end) != 1 or text.index(loop_end) < text.index(func):
+    sys.exit('ERROR: dlls/winemac.drv: macdrv_clip_cursor is not as this edit expects it')
+text = text.replace(loop_end, loop_end + hook)
+text = text.replace(func, helper + func)
+with open(path, 'w', encoding='utf-8') as f:
+    f.write(text)
+print('applied ' + mark)
+PY
+}
+
 # The official launcher (SilverPalaceLauncherGlobal.exe, a Qt program) keeps a CPU core busy from the
 # moment it starts until it is quit, which is while the game loads. Profiled on the Mac with the
 # base's WINE_AZUR_STATS (5 s windows): one of its threads makes 1.6 to 1.8 million
@@ -1312,6 +1395,590 @@ s = s.replace(tail, tail +
               "            { volume_path[len] = '\\\\'; volume_path[len + 1] = 0; }\n"
               '        }\n')
 open(path, 'w', encoding='utf-8').write(s)
+print('applied ' + mark)
+PY
+}
+
+# Silver Palace's sound (Wwise over one shared-mode WASAPI stream, float32 stereo 48 kHz) crackles
+# while the frame rate drops (owner 2026-12-19, M5 Pro). winecoreaudio plays from a ring buffer that
+# the game fills; when the game's audio thread is late, CoreAudio's render callback finds too little
+# and pads with zeros: the jump from the last sample to 0 and back is the pop. In shared mode Wine
+# gives a stream 3 periods (30 ms) unless the game asks for more; if the game waits for room for
+# its own 1024-sample frame (21 ms), it has only a few ms of slack. This edit
+#  - raises a shared-mode render stream's buffer to WINE_SILVER_AUDIO_MIN_MS (default 60, 0 = off),
+#    so a late audio thread has more time before the buffer runs dry (up to ~30 ms more latency);
+#  - fades float32 sound out over 2.7 ms when the buffer runs dry and back in when data comes again,
+#    so a gap that still happens is a short dip instead of a click;
+#  - allocates the stream's wrap-around buffer up front and asks the HAL for the latency without the
+#    stream lock: before, GetBuffer could allocate memory (Wine's virtual memory lock, which other
+#    threads hold for tens of ms while the game streams) while holding the lock the output callback
+#    needs. macOS logged "skipping cycle due to overload" for the game 3-4 times a session, the
+#    callback taking 32-118 ms of a 11 ms budget with ~0.4 ms of CPU, so it was waiting (v2);
+#  - writes one line per stream (format, buffer, period) and, every 10 s with an event in it, lines
+#    with the gaps, the silence filled, the lowest fill, the longest wait between the game's writes,
+#    how often and how long the output callback waited for the stream lock and the output cycles
+#    macOS skipped, and holes (64+ frames of zeros inside sound) and jumps in what the game wrote
+#    (v3) ("silver-audio: ..." on stderr, so in the launcher's game log; WINE_SILVER_AUDIO_LOG=0 off).
+silver_audio_cushion() { # <dlls/winecoreaudio.drv>
+  python3 -I - "$1/coreaudio.c" <<'PY'
+import sys
+path = sys.argv[1]
+s = open(path, encoding='utf-8').read()
+mark = 'silver-audio-cushion v3'
+if mark in s:
+    print('already ' + mark)
+    sys.exit(0)
+def once(name, old, new):
+    global s
+    if s.count(old) != 1:
+        sys.exit('ERROR: dlls/winecoreaudio.drv/coreaudio.c is not as expected (silver-audio-cushion): ' + name)
+    s = s.replace(old, new)
+
+once('include',
+     '#include <os/lock.h>\n',
+     '#include <os/lock.h>\n'
+     '#include <mach/mach_time.h>  /* ' + mark + ' */\n')
+
+once('struct end',
+     '    BYTE *local_buffer, *cap_buffer, *wrap_buffer, *resamp_buffer, *tmp_buffer;\n};\n',
+     '    BYTE *local_buffer, *cap_buffer, *wrap_buffer, *resamp_buffer, *tmp_buffer;\n'
+     '    /* ' + mark + ' */\n'
+     '    BOOL silver_float, silver_dry, silver_log;\n'
+     '    float silver_last[8];\n'
+     '    UINT32 silver_gaps, silver_gap_frames, silver_min_held;\n'
+     '    LONGLONG silver_last_write, silver_max_wait, silver_report_at;\n'
+     '    UINT64 silver_lock_slow, silver_max_lock;  /* mach ticks */\n'
+     '    UINT32 silver_slow_locks, silver_skips, silver_skip_frames;\n'
+     '    Float64 silver_next_sample;\n'
+     '    float silver_prev[8], silver_zlast;\n'
+     '    UINT32 silver_zrun, silver_drops, silver_drop_max, silver_jumps;\n'
+     '};\n')
+
+once('zero_bits',
+     'static ULONG_PTR zero_bits = 0;\n',
+     'static ULONG_PTR zero_bits = 0;\n\n'
+     '/* Silver Palace (runtime/build-wine.sh in silver-palace-launcher), ' + mark + ': a bigger buffer\n'
+     ' * for shared-mode playback, a short fade instead of a click when the buffer runs dry, and a line\n'
+     ' * in the log about such gaps. */\n'
+     '#define SILVER_RAMP 128  /* frames, 2.7 ms at 48 kHz */\n'
+     '\n'
+     'static int silver_env_int(const char *name, int def)\n'
+     '{\n'
+     '    const char *v = getenv(name);\n'
+     "    return v && *v >= '0' && *v <= '9' ? atoi(v) : def;\n"
+     '}\n'
+     '\n'
+     'static BOOL silver_is_float(const WAVEFORMATEX *fmt)\n'
+     '{\n'
+     '    const WAVEFORMATEXTENSIBLE *ext = (const WAVEFORMATEXTENSIBLE *)fmt;\n'
+     '    if (fmt->wBitsPerSample != 32 || !fmt->nChannels || fmt->nChannels > 8) return FALSE;\n'
+     '    return fmt->wFormatTag == WAVE_FORMAT_IEEE_FLOAT ||\n'
+     '           (fmt->wFormatTag == WAVE_FORMAT_EXTENSIBLE && fmt->cbSize >= 22 &&\n'
+     '            IsEqualGUID(&ext->SubFormat, &KSDATAFORMAT_SUBTYPE_IEEE_FLOAT));\n'
+     '}\n'
+     '\n'
+     '/* In the render callback, after "got" of "n" frames came from the buffer and the rest is zeros:\n'
+     ' * fade in what follows a gap, ramp from the last sample down to 0 where a gap starts. */\n'
+     'static void silver_declick(struct coreaudio_stream *stream, float *buf, UINT32 got, UINT32 n)\n'
+     '{\n'
+     '    UINT32 ch = stream->fmt->nChannels, i, c, ramp;\n'
+     '\n'
+     '    if (got && stream->silver_dry)\n'
+     '    {\n'
+     '        ramp = min(got, SILVER_RAMP);\n'
+     '        for (i = 0; i < ramp; i++)\n'
+     '            for (c = 0; c < ch; c++) buf[i * ch + c] *= (float)(i + 1) / (ramp + 1);\n'
+     '    }\n'
+     '    if (got) memcpy(stream->silver_last, buf + (got - 1) * ch, ch * sizeof(float));\n'
+     '    if (got == n)\n'
+     '    {\n'
+     '        stream->silver_dry = FALSE;\n'
+     '        return;\n'
+     '    }\n'
+     '    if (!stream->silver_dry || got)\n'
+     '    {\n'
+     '        ramp = min(n - got, SILVER_RAMP);\n'
+     '        for (i = 0; i < ramp; i++)\n'
+     '            for (c = 0; c < ch; c++)\n'
+     '                buf[(got + i) * ch + c] = stream->silver_last[c] * (float)(ramp - i - 1) / ramp;\n'
+     '        if (stream->written_frames) stream->silver_gaps++;\n'
+     '    }\n'
+     '    if (stream->written_frames) stream->silver_gap_frames += n - got;\n'
+     '    memset(stream->silver_last, 0, sizeof(stream->silver_last));\n'
+     '    stream->silver_dry = TRUE;\n'
+     '}\n'
+     '\n'
+     '/* On the game\'s audio thread, as it hands over "n" frames: count holes inside sound (64+ frames of\n'
+     ' * exact zeros between samples louder than 0.01) and jumps of more than 0.5 between two samples. These\n'
+     ' * are in what the game wrote, so Wine\'s output cannot be their cause. */\n'
+     'static void silver_scan(struct coreaudio_stream *stream, const float *buf, UINT32 n)\n'
+     '{\n'
+     '    UINT32 ch = stream->fmt->nChannels, i, c;\n'
+     '\n'
+     '    for (i = 0; i < n; i++)\n'
+     '    {\n'
+     '        float peak = 0;\n'
+     '        for (c = 0; c < ch; c++)\n'
+     '        {\n'
+     '            float v = buf[i * ch + c], d = v - stream->silver_prev[c];\n'
+     '            if (d > 0.5f || d < -0.5f) stream->silver_jumps++;\n'
+     '            stream->silver_prev[c] = v;\n'
+     '            if (v < 0) v = -v;\n'
+     '            if (v > peak) peak = v;\n'
+     '        }\n'
+     '        if (peak == 0) { stream->silver_zrun++; continue; }\n'
+     '        if (stream->silver_zrun >= 64 && stream->silver_zlast > 0.01f && peak > 0.01f)\n'
+     '        {\n'
+     '            stream->silver_drops++;\n'
+     '            if (stream->silver_zrun > stream->silver_drop_max) stream->silver_drop_max = stream->silver_zrun;\n'
+     '        }\n'
+     '        stream->silver_zrun = 0;\n'
+     '        stream->silver_zlast = peak;\n'
+     '    }\n'
+     '}\n'
+     '\n'
+     '/* From the stream\'s timer thread (every period, not the real-time thread): every 10 s with a gap. */\n'
+     'static void silver_report(struct coreaudio_stream *stream)\n'
+     '{\n'
+     '    LARGE_INTEGER now;\n'
+     '    UINT32 gaps, gap_frames, min_held, rate, slow_locks, skips, skip_frames, drops, drop_max, jumps;\n'
+     '    LONGLONG max_wait;\n'
+     '    UINT64 max_lock;\n'
+     '    mach_timebase_info_data_t tb;\n'
+     '\n'
+     '    if (!stream->silver_log || stream->flow != eRender) return;\n'
+     '    NtQueryPerformanceCounter(&now, NULL);\n'
+     '    if (now.QuadPart < stream->silver_report_at) return;\n'
+     '    os_unfair_lock_lock(&stream->lock);\n'
+     '    gaps = stream->silver_gaps; gap_frames = stream->silver_gap_frames;\n'
+     '    min_held = stream->silver_min_held; max_wait = stream->silver_max_wait;\n'
+     '    slow_locks = stream->silver_slow_locks; max_lock = stream->silver_max_lock;\n'
+     '    skips = stream->silver_skips; skip_frames = stream->silver_skip_frames;\n'
+     '    stream->silver_slow_locks = stream->silver_skips = stream->silver_skip_frames = 0;\n'
+     '    stream->silver_max_lock = 0;\n'
+     '    drops = stream->silver_drops; drop_max = stream->silver_drop_max; jumps = stream->silver_jumps;\n'
+     '    stream->silver_drops = stream->silver_drop_max = stream->silver_jumps = 0;\n'
+     '    stream->silver_gaps = stream->silver_gap_frames = 0;\n'
+     '    stream->silver_min_held = ~0u; stream->silver_max_wait = 0;\n'
+     '    stream->silver_report_at = now.QuadPart + 100000000;  /* 10 s in 100 ns units */\n'
+     '    os_unfair_lock_unlock(&stream->lock);\n'
+     '    if (!gaps && !slow_locks && !skips && !drops && !jumps) return;\n'
+     '    rate = stream->fmt->nSamplesPerSec;\n'
+     '    mach_timebase_info(&tb);\n'
+     '    if (gaps) fprintf(stderr, "silver-audio: last 10 s: %u gaps, %.1f ms of silence filled in, lowest fill %.1f ms"\n'
+     '            " of %.1f ms, longest wait between the game\'s writes %.1f ms\\n", gaps,\n'
+     '            gap_frames * 1000.0 / rate, (min_held == ~0u ? 0 : min_held) * 1000.0 / rate,\n'
+     '            stream->bufsize_frames * 1000.0 / rate, max_wait / 10000.0);\n'
+     '    else fprintf(stderr, "silver-audio: last 10 s: no gaps\\n");\n'
+     '    fprintf(stderr, "silver-audio: last 10 s: the output callback waited over 2 ms for the stream lock %u times"\n'
+     '            " (longest %.1f ms); macOS skipped %u output cycles (%.1f ms)\\n", slow_locks,\n'
+     '            max_lock * (double)tb.numer / tb.denom / 1e6, skips, skip_frames * 1000.0 / rate);\n'
+     '    fprintf(stderr, "silver-audio: last 10 s: in the sound the game wrote, %u holes (longest %.1f ms), %u jumps\\n",\n'
+     '            drops, drop_max * 1000.0 / rate, jumps);\n'
+     '}\n')
+
+once('render callback lock',
+     '    struct coreaudio_stream *stream = user;\n'
+     '    UINT32 to_copy_bytes, to_copy_frames, chunk_bytes, lcl_offs_bytes;\n\n'
+     '    os_unfair_lock_lock(&stream->lock);\n',
+     '    struct coreaudio_stream *stream = user;\n'
+     '    UINT32 to_copy_bytes, to_copy_frames, chunk_bytes, lcl_offs_bytes;\n'
+     '    UINT64 silver_t0 = mach_absolute_time();  /* ' + mark + ': how long the lock takes */\n\n'
+     '    os_unfair_lock_lock(&stream->lock);\n'
+     '    silver_t0 = mach_absolute_time() - silver_t0;\n'
+     '    if(silver_t0 > stream->silver_max_lock) stream->silver_max_lock = silver_t0;\n'
+     '    if(stream->silver_lock_slow && silver_t0 > stream->silver_lock_slow) stream->silver_slow_locks++;\n'
+     '    if(ts && (ts->mFlags & kAudioTimeStampSampleTimeValid)){  /* output cycles macOS skipped */\n'
+     '        if(stream->silver_next_sample > 0 && ts->mSampleTime > stream->silver_next_sample + 0.5){\n'
+     '            stream->silver_skips++;\n'
+     '            stream->silver_skip_frames += (UINT32)(ts->mSampleTime - stream->silver_next_sample);\n'
+     '        }\n'
+     '        stream->silver_next_sample = ts->mSampleTime + nframes;\n'
+     '    }\n')
+
+once('render callback end',
+     '        silence_buffer(stream, ((BYTE *)data->mBuffers[0].mData) + to_copy_bytes, nframes - to_copy_frames);\n\n'
+     '    os_unfair_lock_unlock(&stream->lock);\n',
+     '        silence_buffer(stream, ((BYTE *)data->mBuffers[0].mData) + to_copy_bytes, nframes - to_copy_frames);\n\n'
+     '    if(stream->playing && stream->silver_float)  /* ' + mark + ' */\n'
+     '        silver_declick(stream, data->mBuffers[0].mData, to_copy_frames, nframes);\n\n'
+     '    os_unfair_lock_unlock(&stream->lock);\n')
+
+once('render callback fill',
+     '        lcl_offs_bytes = stream->lcl_offs_frames * stream->fmt->nBlockAlign;\n'
+     '        to_copy_frames = min(nframes, stream->held_frames);\n',
+     '        if(stream->held_frames < stream->silver_min_held)  /* ' + mark + ' */\n'
+     '            stream->silver_min_held = stream->held_frames;\n'
+     '        lcl_offs_bytes = stream->lcl_offs_frames * stream->fmt->nBlockAlign;\n'
+     '        to_copy_frames = min(nframes, stream->held_frames);\n')
+
+once('buffer size',
+     '    if(params->share == AUDCLNT_SHAREMODE_EXCLUSIVE)\n'
+     '        stream->bufsize_frames -= stream->bufsize_frames % stream->period_frames;\n',
+     '    if(params->share == AUDCLNT_SHAREMODE_EXCLUSIVE)\n'
+     '        stream->bufsize_frames -= stream->bufsize_frames % stream->period_frames;\n'
+     '    else if(stream->flow == eRender)  /* ' + mark + ' */\n'
+     '    {\n'
+     '        int ms = silver_env_int("WINE_SILVER_AUDIO_MIN_MS", 60);\n'
+     '        UINT32 floor_frames = ms > 0 && ms <= 1000 ? muldiv(ms, stream->fmt->nSamplesPerSec, 1000) : 0;\n'
+     '        UINT32 asked = stream->bufsize_frames;\n'
+     '\n'
+     '        if(stream->bufsize_frames < floor_frames) stream->bufsize_frames = floor_frames;\n'
+     '        stream->silver_float = silver_is_float(stream->fmt);\n'
+     '        stream->silver_log = silver_env_int("WINE_SILVER_AUDIO_LOG", 1) != 0;\n'
+     '        stream->silver_min_held = ~0u;\n'
+     '        {\n'
+     '            mach_timebase_info_data_t tb;\n'
+     '            mach_timebase_info(&tb);\n'
+     '            stream->silver_lock_slow = (UINT64)2000000 * tb.denom / tb.numer;  /* 2 ms */\n'
+     '        }\n'
+     '        if(stream->silver_log)\n'
+     '            fprintf(stderr, "silver-audio: playback stream %u Hz, %u ch, %u-bit%s, flags 0x%x, buffer %.1f ms"\n'
+     '                    " (Wine gave %.1f ms), period %.1f ms\\n", (unsigned)stream->fmt->nSamplesPerSec,\n'
+     '                    stream->fmt->nChannels, stream->fmt->wBitsPerSample, stream->silver_float ? " float" : "",\n'
+     '                    (unsigned)stream->flags, stream->bufsize_frames * 1000.0 / stream->fmt->nSamplesPerSec,\n'
+     '                    asked * 1000.0 / stream->fmt->nSamplesPerSec, stream->period / 10000.0);\n'
+     '    }\n')
+
+once('tmp buffer up front',
+     '    silence_buffer(stream, stream->local_buffer, stream->bufsize_frames);\n',
+     '    silence_buffer(stream, stream->local_buffer, stream->bufsize_frames);\n'
+     '    if(stream->flow == eRender)  /* ' + mark + ': no allocation later, while the output callback waits */\n'
+     '    {\n'
+     '        size = stream->bufsize_frames * stream->fmt->nBlockAlign;\n'
+     '        if(!NtAllocateVirtualMemory(GetCurrentProcess(), (void **)&stream->tmp_buffer, zero_bits,\n'
+     '                                    &size, MEM_COMMIT, PAGE_READWRITE))\n'
+     '            stream->tmp_buffer_frames = stream->bufsize_frames;\n'
+     '    }\n')
+
+once('latency without the lock',
+     '    OSStatus sc;\n\n'
+     '    os_unfair_lock_lock(&stream->lock);\n\n'
+     '    addr.mScope = get_scope(stream->flow);\n'
+     '    addr.mSelector = kAudioDevicePropertyLatency;\n',
+     '    OSStatus sc;\n\n'
+     '    /* ' + mark + ': no stream lock around the HAL queries (they only read fields that do not change),\n'
+     '     * so the output callback never waits for coreaudiod */\n\n'
+     '    addr.mScope = get_scope(stream->flow);\n'
+     '    addr.mSelector = kAudioDevicePropertyLatency;\n')
+once('latency unlock 1',
+     '        WARN("Couldn\'t get _Latency property: %x\\n", (int)sc);\n'
+     '        os_unfair_lock_unlock(&stream->lock);\n',
+     '        WARN("Couldn\'t get _Latency property: %x\\n", (int)sc);\n')
+once('latency unlock 2',
+     '    if(FAILED(params->result)){\n'
+     '        os_unfair_lock_unlock(&stream->lock);\n'
+     '        return STATUS_SUCCESS;\n',
+     '    if(FAILED(params->result)){\n'
+     '        return STATUS_SUCCESS;\n')
+once('latency unlock 3',
+     '    *params->latency = muldiv(latency, 10000000, stream->fmt->nSamplesPerSec) + stream->period;\n\n'
+     '    os_unfair_lock_unlock(&stream->lock);\n',
+     '    *params->latency = muldiv(latency, 10000000, stream->fmt->nSamplesPerSec) + stream->period;\n\n')
+
+once('scan what the game wrote',
+     '        if(stream->getbuf_last < 0)\n'
+     '            ca_wrap_buffer(stream->local_buffer,\n',
+     '        if(stream->silver_float)  /* ' + mark + ' */\n'
+     '            silver_scan(stream, (const float *)buffer, params->written_frames);\n\n'
+     '        if(stream->getbuf_last < 0)\n'
+     '            ca_wrap_buffer(stream->local_buffer,\n')
+
+once('release render buffer',
+     '        stream->held_frames += params->written_frames;\n'
+     '        stream->written_frames += params->written_frames;\n'
+     '        stream->getbuf_last = 0;\n',
+     '        stream->held_frames += params->written_frames;\n'
+     '        stream->written_frames += params->written_frames;\n'
+     '        stream->getbuf_last = 0;\n'
+     '        {   /* ' + mark + ': the longest wait between two writes */\n'
+     '            LARGE_INTEGER now;\n'
+     '            NtQueryPerformanceCounter(&now, NULL);\n'
+     '            if(stream->silver_last_write && now.QuadPart - stream->silver_last_write > stream->silver_max_wait)\n'
+     '                stream->silver_max_wait = now.QuadPart - stream->silver_last_write;\n'
+     '            stream->silver_last_write = now.QuadPart;\n'
+     '        }\n')
+
+once('start',
+     '        stream->playing = TRUE;\n'
+     '        params->result = S_OK;\n',
+     '        stream->playing = TRUE;\n'
+     '        stream->silver_last_write = 0;  /* ' + mark + ': no wait across a stop */\n'
+     '        params->result = S_OK;\n')
+
+once('timer loop',
+     '    while(!stream->please_quit){\n'
+     '        NtSetEvent(stream->event, NULL);\n',
+     '    while(!stream->please_quit){\n'
+     '        silver_report(stream);  /* ' + mark + ' */\n'
+     '        NtSetEvent(stream->event, NULL);\n')
+
+open(path, 'w', encoding='utf-8').write(s)
+print('applied ' + mark)
+PY
+}
+
+# A game that starts a helper process froze for 30-120 ms each time, and with it its sound: macOS
+# logged "skipping cycle due to overload" for the game's audio output 3 times at start (EpicWebHelper's
+# processes) and once ~178 s later, each 0.1-0.3 s before the new process showed up (Mac 2026-12-19,
+# M5 Pro). ntdll starts a process with a double fork(), and fork() copies the address space map of the
+# whole game (several GB under Rosetta), which holds up the game's other threads: a standalone x86_64
+# test took ~10 ms per GB touched (17-21 ms at 2 GB) against ~0.1 ms for posix_spawn. This edit starts
+# the new loader with posix_spawn instead, doing in the parent what the forked child did: the
+# __CX_UNIX_ variables, WINEDEBUG, WINESERVERSOCKET, WINEPRELOADRESERVE, WINELOADERNOEXEC and
+# WINEPRELOADERAPPNAME go into the child's environment (the parent's is not changed); setsid, the
+# stdio descriptors, the working folder and SIGPIPE's default are spawn attributes and file actions;
+# the Mac app bundle link is made as before. The double fork left the process to launchd; now a thread
+# with every signal blocked waits for it. If posix_spawn fails, the old fork path runs.
+# WINE_SILVER_SPAWN=0 turns it off.
+silver_spawn() { # <dlls/ntdll/unix>
+  python3 -I - "$1" <<'PY'
+import sys
+d = sys.argv[1]
+mark = 'silver-spawn v1'
+lpath, ppath = d + '/loader.c', d + '/process.c'
+ls = open(lpath, encoding='utf-8').read()
+ps = open(ppath, encoding='utf-8').read()
+if mark in ls and mark in ps:
+    print('already ' + mark)
+    sys.exit(0)
+if mark in ls or mark in ps:
+    sys.exit('ERROR: ' + mark + ' is in only one of loader.c and process.c')
+
+def need(s, name, text, n=1):  # n=0: at least once
+    if (s.count(text) != n) if n else not s.count(text):
+        sys.exit('ERROR: dlls/ntdll/unix is not as expected (silver-spawn): ' + name)
+
+for name, text in (('posix_spawn include', '#include <spawn.h>\n'),
+                   ('create_preloader_link', 'static char *create_preloader_link(const char *wineloader_path, const char *exe_name)\n'),
+                   ('extract_exe_name', 'static char *extract_exe_name(const char *exe_path)\n'),
+                   ('get_alternate_wineloader', 'char *get_alternate_wineloader( WORD machine )\n'),
+                   ('app bundle condition', 'if (getenv("WINEDLLPATH") || !getenv("AZUR_NO_APP_BUNDLE"))'),
+                   ('exec_wineloader reserve', 'if (pe_info->image_flags & IMAGE_FLAGS_ComPlusNativeReady) machine = native_machine;\n')):
+    need(ls, name, text)
+
+ls = ls.rstrip('\n') + '\n\n' + (
+'/* Silver Palace (runtime/build-wine.sh in silver-palace-launcher), ' + mark + ': start the loader for a\n'
+' * new process with posix_spawn, with the environment exec_wineloader and preloader_exec would set in a\n'
+' * forked child. "changes" holds NAME=value entries to set and NAME entries to remove. argv[0] and\n'
+' * argv[1] are free, as for exec_wineloader. Returns 0 or an errno value. */\n'
+'static void silver_env_change( char **env, size_t *count, char *change )\n'
+'{\n'
+'    size_t i = 0, len = strcspn( change, "=" );\n'
+'    BOOL set = change[len] == \'=\';\n'
+'\n'
+'    while (i < *count)\n'
+'    {\n'
+'        if (strncmp( env[i], change, len ) || env[i][len] != \'=\') { i++; continue; }\n'
+'        if (set) { env[i] = change; return; }\n'
+'        env[i] = env[--*count];\n'
+'    }\n'
+'    if (set) env[(*count)++] = change;\n'
+'}\n'
+'\n'
+'int silver_spawn_wineloader( pid_t *pid, char **argv, char **changes, int socketfd,\n'
+'                             const struct pe_image_info *pe_info, const char *image_path,\n'
+'                             const posix_spawn_file_actions_t *fa, const posix_spawnattr_t *attr )\n'
+'{\n'
+'    static char noexec[] = "WINELOADERNOEXEC=1";\n'
+'    WORD machine = pe_info->machine;\n'
+'    ULONGLONG res_start = pe_info->base;\n'
+'    ULONGLONG res_end = pe_info->base + pe_info->map_size;\n'
+'    char preloader_reserve[64], socket_env[64], *app_name = NULL, *app_env = NULL, *loader, **env;\n'
+'    size_t count = 0, extra = 4, i;\n'
+'    int ret = ENOENT, pass;\n'
+'\n'
+'    if (pe_info->wine_fakedll) res_start = res_end = 0;\n'
+'    if (pe_info->image_flags & IMAGE_FLAGS_ComPlusNativeReady) machine = native_machine;\n'
+'    snprintf( socket_env, sizeof(socket_env), "WINESERVERSOCKET=%u", socketfd );\n'
+'    snprintf( preloader_reserve, sizeof(preloader_reserve), "WINEPRELOADRESERVE=%x%08x-%x%08x",\n'
+'              (UINT)(res_start >> 32), (UINT)res_start, (UINT)(res_end >> 32), (UINT)res_end );\n'
+'#ifdef __APPLE__\n'
+'    if (getenv("WINEDLLPATH") || !getenv("AZUR_NO_APP_BUNDLE"))  /* as preloader_exec */\n'
+'        app_name = extract_exe_name( image_path );\n'
+'    if (app_name && asprintf( &app_env, "WINEPRELOADERAPPNAME=%s", app_name ) < 0) app_env = NULL;\n'
+'#endif\n'
+'\n'
+'    for (i = 0; changes && changes[i]; i++) extra++;\n'
+'    while (environ[count]) count++;\n'
+'    if (!(env = malloc( (count + extra + 1) * sizeof(*env) )))\n'
+'    {\n'
+'        free( app_name );\n'
+'        free( app_env );\n'
+'        return ENOMEM;\n'
+'    }\n'
+'    memcpy( env, environ, count * sizeof(*env) );\n'
+'    for (i = 0; changes && changes[i]; i++) silver_env_change( env, &count, changes[i] );\n'
+'    silver_env_change( env, &count, preloader_reserve );\n'
+'    silver_env_change( env, &count, socket_env );\n'
+'    silver_env_change( env, &count, noexec );\n'
+'    if (app_env) silver_env_change( env, &count, app_env );\n'
+'    env[count] = NULL;\n'
+'\n'
+'    for (pass = 0; pass < 2; pass++)  /* as loader_exec: the other architecture\'s loader first */\n'
+'    {\n'
+'        if (!(loader = pass ? strdup( wineloader ) : get_alternate_wineloader( machine ))) continue;\n'
+'#ifdef __APPLE__\n'
+'        if (app_name)\n'
+'        {\n'
+'            char *link = create_preloader_link( loader, app_name );\n'
+'            if (link)\n'
+'            {\n'
+'                free( loader );\n'
+'                loader = link;\n'
+'            }\n'
+'        }\n'
+'#endif\n'
+'        argv[1] = loader;\n'
+'        ret = posix_spawn( pid, loader, fa, attr, argv + 1, env );\n'
+'        argv[1] = NULL;\n'
+'        free( loader );\n'
+'        if (!ret) break;\n'
+'    }\n'
+'    free( env );\n'
+'    free( app_env );\n'
+'    free( app_name );\n'
+'    return ret;\n'
+'}\n')
+
+inc = '#include <sys/wait.h>\n'
+fn = 'static NTSTATUS spawn_process( const RTL_USER_PROCESS_PARAMETERS *params, int socketfd,\n'
+fork = '        goto done;\n\n    if (!(pid = fork()))  /* child */\n'
+for name, text in (('sys/wait.h include', inc), ('spawn_process', fn), ('the fork in spawn_process', fork),
+                   ('build_argv', 'static char **build_argv( const UNICODE_STRING *cmdline, int reserved )\n'),
+                   ('CW Hack 24717', 'static const WCHAR cx_unixW[] = {\'_\',\'_\',\'C\',\'X\',\'_\',\'U\',\'N\',\'I\',\'X\',\'_\',0};\n'),
+                   ('setsid rule', '            if ((peb->ProcessParameters && params->ProcessGroupId != peb->ProcessParameters->ProcessGroupId) ||\n')):
+    need(ps, name, text, 0 if name in ('CW Hack 24717', 'setsid rule') else 1)
+
+ps = ps.replace(inc, inc + '#include <spawn.h>    /* ' + mark + ' */\n#include <pthread.h>\n', 1)
+helper = (
+'/* Silver Palace (runtime/build-wine.sh in silver-palace-launcher), ' + mark + ': the double fork() below\n'
+' * copies the memory map of the whole process, which holds up the parent\'s other threads for tens of ms\n'
+' * in a game (its sound skipped). posix_spawn does not; this does in the parent what the forked child\n'
+' * does before exec_wineloader. Returns 0 when the process was started, else the fork path runs. */\n'
+'extern int silver_spawn_wineloader( pid_t *pid, char **argv, char **changes, int socketfd,\n'
+'                                    const struct pe_image_info *pe_info, const char *image_path,\n'
+'                                    const posix_spawn_file_actions_t *fa, const posix_spawnattr_t *attr );\n'
+'\n'
+'static void *silver_reap( void *arg )\n'
+'{\n'
+'    pid_t pid = (pid_t)(intptr_t)arg, ret;\n'
+'\n'
+'    do ret = waitpid( pid, NULL, 0 ); while (ret < 0 && errno == EINTR);\n'
+'    return NULL;\n'
+'}\n'
+'\n'
+'static int silver_spawn( const RTL_USER_PROCESS_PARAMETERS *params, int socketfd, int unixdir,\n'
+'                         char *winedebug, const struct pe_image_info *pe_info, int stdin_fd, int stdout_fd )\n'
+'{\n'
+'    static const WCHAR cx_unixW[] = {\'_\',\'_\',\'C\',\'X\',\'_\',\'U\',\'N\',\'I\',\'X\',\'_\',0};\n'
+'    const char *off = getenv( "WINE_SILVER_SPAWN" );\n'
+'    posix_spawn_file_actions_t fa;\n'
+'    posix_spawnattr_t attr;\n'
+'    pthread_attr_t tattr;\n'
+'    pthread_t thread;\n'
+'    sigset_t sigs, old;\n'
+'    char **argv, **changes, *image;\n'
+'    const WCHAR *ptr;\n'
+'    size_t n = 0, first;\n'
+'    int ret, len, in = stdin_fd, out = stdout_fd;\n'
+'    short flags = POSIX_SPAWN_SETSIGDEF;\n'
+'    pid_t pid;\n'
+'\n'
+'    if (off && *off == \'0\') return -1;\n'
+'    for (ptr = params->Environment; *ptr; ptr += wcslen( ptr ) + 1) n++;\n'
+'    if (!(changes = calloc( n + 2, sizeof(*changes) ))) return -1;\n'
+'    if (!(argv = build_argv( &params->CommandLine, 2 )))  /* (build_argv keeps its UTF-8 copy) */\n'
+'    {\n'
+'        free( changes );\n'
+'        return -1;\n'
+'    }\n'
+'    len = params->ImagePathName.Length / sizeof(WCHAR);  /* CW HACK 22144: the real image name */\n'
+'    if ((image = malloc( len * 3 + 1 )))\n'
+'    {\n'
+'        len = ntdll_wcstoumbs( params->ImagePathName.Buffer, len, image, len * 3, FALSE );\n'
+'        image[len] = 0;\n'
+'    }\n'
+'\n'
+'    n = 0;\n'
+'    if (winedebug) changes[n++] = winedebug;\n'
+'    first = n;\n'
+'    for (ptr = params->Environment; *ptr; ptr += wcslen( ptr ) + 1)  /* CW Hack 24717 */\n'
+'    {\n'
+'        const WCHAR *name = ptr + ARRAY_SIZE( cx_unixW ) - 1;\n'
+'        DWORD wlen, mb_len;\n'
+'        char *mb, *eq;\n'
+'\n'
+'        if (wcsncmp( ptr, cx_unixW, ARRAY_SIZE( cx_unixW ) - 1 ) || ptr[ARRAY_SIZE( cx_unixW )] == \'\\0\' ||\n'
+'            ptr[ARRAY_SIZE( cx_unixW )] == \'=\') continue;\n'
+'        wlen = wcslen( name );\n'
+'        mb_len = wlen * 3 + 1;\n'
+'        if (!(mb = malloc( mb_len ))) continue;\n'
+'        ntdll_wcstoumbs( name, wlen + 1, mb, mb_len, FALSE );\n'
+'        if ((eq = strchr( mb, \'=\' )) && !eq[1]) *eq = 0;  /* empty value: remove it */\n'
+'        changes[n++] = mb;\n'
+'    }\n'
+'\n'
+'    posix_spawn_file_actions_init( &fa );\n'
+'    posix_spawnattr_init( &attr );\n'
+'    if ((peb->ProcessParameters && params->ProcessGroupId != peb->ProcessParameters->ProcessGroupId) ||\n'
+'        params->ConsoleHandle == CONSOLE_HANDLE_ALLOC ||\n'
+'        params->ConsoleHandle == CONSOLE_HANDLE_ALLOC_NO_WINDOW ||\n'
+'        params->ConsoleHandle == NULL)\n'
+'    {\n'
+'        flags |= POSIX_SPAWN_SETSID;\n'
+'        in = out = -1;\n'
+'    }\n'
+'    /* as set_stdio_fd, then the child closes its extra copies */\n'
+'    if (in == -1) posix_spawn_file_actions_addopen( &fa, 0, "/dev/null", O_RDWR, 0 );\n'
+'    else if (in != 0) posix_spawn_file_actions_adddup2( &fa, in, 0 );\n'
+'    if (out == -1) posix_spawn_file_actions_addopen( &fa, 1, "/dev/null", O_RDWR, 0 );\n'
+'    else if (out != 1) posix_spawn_file_actions_adddup2( &fa, out, 1 );\n'
+'    if (stdin_fd > 1) posix_spawn_file_actions_addclose( &fa, stdin_fd );\n'
+'    if (stdout_fd > 1 && stdout_fd != stdin_fd) posix_spawn_file_actions_addclose( &fa, stdout_fd );\n'
+'    if (unixdir != -1)\n'
+'    {\n'
+'#pragma clang diagnostic push\n'
+'#pragma clang diagnostic ignored "-Wdeprecated-declarations"\n'
+'        posix_spawn_file_actions_addfchdir_np( &fa, unixdir );  /* macOS 10.15+ */\n'
+'#pragma clang diagnostic pop\n'
+'        posix_spawn_file_actions_addclose( &fa, unixdir );\n'
+'    }\n'
+'    sigemptyset( &sigs );\n'
+'    sigaddset( &sigs, SIGPIPE );\n'
+'    posix_spawnattr_setsigdefault( &attr, &sigs );\n'
+'    posix_spawnattr_setflags( &attr, flags );\n'
+'\n'
+'    ret = silver_spawn_wineloader( &pid, argv, changes, socketfd, pe_info, image ? image : argv[2], &fa, &attr );\n'
+'    if (!ret)\n'
+'    {\n'
+'        /* the double fork left the process to launchd: a thread that gets no signals waits for it */\n'
+'        sigfillset( &sigs );\n'
+'        pthread_sigmask( SIG_BLOCK, &sigs, &old );\n'
+'        pthread_attr_init( &tattr );\n'
+'        pthread_attr_setdetachstate( &tattr, PTHREAD_CREATE_DETACHED );\n'
+'        if (pthread_create( &thread, &tattr, silver_reap, (void *)(intptr_t)pid ))\n'
+'            WARN( "no thread to wait for process %d\\n", (int)pid );\n'
+'        pthread_attr_destroy( &tattr );\n'
+'        pthread_sigmask( SIG_SETMASK, &old, NULL );\n'
+'    }\n'
+'    else WARN( "posix_spawn failed (%d), using fork\\n", ret );\n'
+'\n'
+'    posix_spawn_file_actions_destroy( &fa );\n'
+'    posix_spawnattr_destroy( &attr );\n'
+'    while (n > first) free( changes[--n] );\n'
+'    free( changes );\n'
+'    free( image );\n'
+'    free( argv );\n'
+'    return ret;\n'
+'}\n\n')
+ps = ps.replace(fn, helper + fn, 1)
+ps = ps.replace(fork, '        goto done;\n\n'
+                '    if (!silver_spawn( params, socketfd, unixdir, winedebug, pe_info, stdin_fd, stdout_fd ))\n'
+                '        goto done;  /* ' + mark + ' */\n\n'
+                '    if (!(pid = fork()))  /* child */\n', 1)
+open(lpath, 'w', encoding='utf-8').write(ls)
+open(ppath, 'w', encoding='utf-8').write(ps)
 print('applied ' + mark)
 PY
 }

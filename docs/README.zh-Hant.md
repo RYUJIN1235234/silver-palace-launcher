@@ -43,10 +43,11 @@
 | MacBook Pro | M5 Max, 32-core GPU | — | 27.2.1 | D3DMetal 3.0 | ⚠️ 可以玩，有問題 | 4K 極高 + DLSS 品質：約 15 分鐘後在對話場景中 GPU 當住。關閉 MetalFX、體積霧和光照調到中後正常 | Reddit |
 | — | M4 Pro | — | 27.2.1 | D3DMetal, DX11 | ⚠️ 可以玩，有問題 | DX11 下遊戲內登入頁面是黑的。DirectX 設為自動或 DX12 後正常 | Discord |
 | Mac17,3 | M5 | 16 GB | 26.6.2 | DXMT | ✅ 可以玩 | 回報者玩過，說執行流暢 | [#11](https://github.com/SELCORE/silver-palace-launcher/issues/11) |
+| MacBook Pro 16" (MacBookPro18,1) | M1 Pro, 16-core GPU | 16 GB | 26.6.2 | D3DMetal 3.0, MetalFX | ✅ 可以玩 | 平衡設定，開啟超解析，1728x1117，60 FPS 上限：在開頭區域自由移動約 30 FPS（回報者）。啟動器記錄：前 5 分鐘平均 51 FPS，之後平均 41 FPS（GPU 每幀約 23 ms），遊戲記憶體最高 12 GB | [#15](https://github.com/SELCORE/silver-palace-launcher/issues/15) |
 | Mac17,2 | M5 | 16 GB | 26.2 | DXMT, D3DMetal | ❌ 遊戲視窗不出現 | 兩種引擎下記憶體都以每秒約 125 MB 增加，視窗始終不出現 | [#5](https://github.com/SELCORE/silver-palace-launcher/issues/5), [#6](https://github.com/SELCORE/silver-palace-launcher/issues/6) |
 | Mac16,6 | M4 Max | 36 GB | 15.5 | D3DMetal 3.0 | ❌ 遊戲視窗不出現 | 記憶體以每秒約 100 MB 增加到 27 GB，視窗不出現 | [#9](https://github.com/SELCORE/silver-palace-launcher/issues/9) |
 
-尚無回報：macOS 26.3 到 26.5、8 GB 記憶體的 Mac、M1 和 M2 晶片，以及野外和戰鬥中的 FPS 與記憶體。**加入你的 Mac：** 開啟 **設定 > 圖形 > Metal HUD**，讓遊戲保持在最前面玩一陣子，然後選擇 **回報問題 > 運作正常：分享我的 Mac 的結果**。回報會包含你的 Mac、macOS 和設定，以及上一局每分鐘的記憶體、CPU 和 FPS（視窗出現後的前 5 分鐘，通常是標題和登入，會分開計算）。不開 Metal HUD 時只有記憶體和 CPU。
+尚無回報：macOS 26.3 到 26.5、8 GB 記憶體的 Mac、標準版 M1 和 M2 晶片，以及野外和戰鬥中的 FPS 與記憶體。**加入你的 Mac：** 開啟 **設定 > 圖形 > Metal HUD**，讓遊戲保持在最前面玩一陣子，然後選擇 **回報問題 > 運作正常：分享我的 Mac 的結果**。回報會包含你的 Mac、macOS 和設定，以及上一局每分鐘的記憶體、CPU 和 FPS（視窗出現後的前 5 分鐘，通常是標題和登入，會分開計算）。不開 Metal HUD 時只有記憶體和 CPU。
 
 ## 安裝
 
@@ -56,7 +57,7 @@
 
 ## 開始使用
 
-第一次打開時會詢問啟動器的語言。可從遊戲支援的 12 種語言中選擇，之後也能在 **設定 > 啟動器** 中變更。
+第一次打開時會詢問啟動器的語言。可從遊戲支援的 12 種語言中選擇，之後也能在 **設定 > 一般** 中變更。
 
 右下角的大按鈕會顯示下一步要做的事，依序按下即可。
 
@@ -96,7 +97,7 @@ Silver Palace 是虛幻引擎 5 遊戲，因此預設圖形引擎是支援 Direc
 
 ## 啟動器更新
 
-啟動時會檢查新版本，有新版本時會先顯示更新內容再更新。會核對下載檔案的總和檢查碼與簽名，並保留替換前的版本，可在 **設定 > 啟動器** 中還原。
+啟動時會檢查新版本，有新版本時會先顯示更新內容再更新。會核對下載檔案的總和檢查碼與簽名，並保留替換前的版本，可在 **設定 > 一般** 中還原。
 
 ## 遇到問題時
 
