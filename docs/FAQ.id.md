@@ -20,7 +20,7 @@ Unduhan sudah selesai dan launcher resmi sedang memeriksa dan mengekstrak file. 
 
 ### 4. Saat memasang ke disk eksternal, file instalasi menampilkan `Storage available: -1B`
 
-Ini terjadi kalau data launcher sudah dipindah ke disk eksternal dan folder pemasangan berupa jalur `Z:\Volumes\…`. Sudah diperbaiki di Silver Wine sp12 (launcher 0.3.30): pastikan di **Pengaturan > Wine** bahwa runtime-nya sp12 atau lebih baru. Biarkan folder pemasangan bawaan `C:\Program Files\SilverPalaceLauncherGlobal`: folder ini disimpan di disk yang berisi data launcher, jadi tetap berada di disk eksternal.
+Ini terjadi kalau data launcher sudah dipindah ke disk eksternal dan folder pemasangan berupa jalur `Z:\Volumes\…`. Sudah diperbaiki di Silver Wine sp12 (launcher 0.3.30): pastikan di **Pengaturan > Lanjutan > Wine** bahwa runtime-nya sp12 atau lebih baru. Biarkan folder pemasangan bawaan `C:\Program Files\SilverPalaceLauncherGlobal`: folder ini disimpan di disk yang berisi data launcher, jadi tetap berada di disk eksternal.
 
 ### 5. Game sudah terpasang, tapi launcher minta mengunduh lagi (sekitar 123 GB)
 

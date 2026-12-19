@@ -20,7 +20,7 @@
 
 ### 4. 安裝到外接磁碟時，安裝程式顯示 `Storage available: -1B`
 
-把啟動器資料移到外接磁碟後，安裝位置是 `Z:\Volumes\…` 路徑時會發生。已在 Silver Wine sp12（啟動器 0.3.30）中修正：請在 **設定 > Wine** 中確認執行環境是 sp12 或更新。安裝位置請保留預設的 `C:\Program Files\SilverPalaceLauncherGlobal`，它儲存在放啟動器資料的磁碟上，所以最後也會裝到外接磁碟。
+把啟動器資料移到外接磁碟後，安裝位置是 `Z:\Volumes\…` 路徑時會發生。已在 Silver Wine sp12（啟動器 0.3.30）中修正：請在 **設定 > 進階 > Wine** 中確認執行環境是 sp12 或更新。安裝位置請保留預設的 `C:\Program Files\SilverPalaceLauncherGlobal`，它儲存在放啟動器資料的磁碟上，所以最後也會裝到外接磁碟。
 
 ### 5. 遊戲已經安裝，啟動器卻要求重新下載（約 123 GB）
 

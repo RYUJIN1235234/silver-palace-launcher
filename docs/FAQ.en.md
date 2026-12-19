@@ -20,7 +20,7 @@ The download is done and the official launcher is checking and unpacking the fil
 
 ### 4. Installing on an external disk, the installer says `Storage available: -1B`
 
-This happened when the launcher's data was moved to an external disk and the install folder was a `Z:\Volumes\…` path. It is fixed in Silver Wine sp12 (launcher 0.3.30): check in **Settings > Wine** that the runtime is sp12 or newer. Keep the default install folder `C:\Program Files\SilverPalaceLauncherGlobal`; it is stored on the disk that holds the launcher's data, so it ends up on the external disk anyway.
+This happened when the launcher's data was moved to an external disk and the install folder was a `Z:\Volumes\…` path. It is fixed in Silver Wine sp12 (launcher 0.3.30): check in **Settings > Advanced > Wine** that the runtime is sp12 or newer. Keep the default install folder `C:\Program Files\SilverPalaceLauncherGlobal`; it is stored on the disk that holds the launcher's data, so it ends up on the external disk anyway.
 
 ### 5. The game is installed, but the launcher asks me to download it again (about 123 GB)
 

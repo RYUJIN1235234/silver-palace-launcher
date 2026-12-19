@@ -20,7 +20,7 @@ La descarga ya terminó y el lanzador oficial está comprobando y descomprimiend
 
 ### 4. Al instalar en un disco externo, el instalador muestra `Storage available: -1B`
 
-Pasaba cuando los datos del lanzador se habían movido a un disco externo y la carpeta de instalación era una ruta `Z:\Volumes\…`. Está corregido en Silver Wine sp12 (lanzador 0.3.30): comprueba en **Configuración > Wine** que el entorno sea sp12 o posterior. Deja la carpeta de instalación predeterminada `C:\Program Files\SilverPalaceLauncherGlobal`: se guarda en el disco que tiene los datos del lanzador, así que de todos modos acaba en el disco externo.
+Pasaba cuando los datos del lanzador se habían movido a un disco externo y la carpeta de instalación era una ruta `Z:\Volumes\…`. Está corregido en Silver Wine sp12 (lanzador 0.3.30): comprueba en **Configuración > Avanzado > Wine** que el entorno sea sp12 o posterior. Deja la carpeta de instalación predeterminada `C:\Program Files\SilverPalaceLauncherGlobal`: se guarda en el disco que tiene los datos del lanzador, así que de todos modos acaba en el disco externo.
 
 ### 5. El juego está instalado, pero el lanzador me pide descargarlo otra vez (unos 123 GB)
 

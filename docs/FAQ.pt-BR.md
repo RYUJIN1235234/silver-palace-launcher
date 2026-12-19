@@ -20,7 +20,7 @@ O download já terminou e o launcher oficial está verificando e descompactando 
 
 ### 4. Ao instalar em um disco externo, o instalador mostra `Storage available: -1B`
 
-Acontecia quando os dados do launcher tinham sido movidos para um disco externo e a pasta de instalação era um caminho `Z:\Volumes\…`. Corrigido no Silver Wine sp12 (launcher 0.3.30): confira em **Ajustes > Wine** se o ambiente é sp12 ou mais novo. Mantenha a pasta de instalação padrão `C:\Program Files\SilverPalaceLauncherGlobal`: ela fica no disco que guarda os dados do launcher, então acaba no disco externo de qualquer forma.
+Acontecia quando os dados do launcher tinham sido movidos para um disco externo e a pasta de instalação era um caminho `Z:\Volumes\…`. Corrigido no Silver Wine sp12 (launcher 0.3.30): confira em **Ajustes > Avançado > Wine** se o ambiente é sp12 ou mais novo. Mantenha a pasta de instalação padrão `C:\Program Files\SilverPalaceLauncherGlobal`: ela fica no disco que guarda os dados do launcher, então acaba no disco externo de qualquer forma.
 
 ### 5. O jogo está instalado, mas o launcher pede para baixar de novo (cerca de 123 GB)
 

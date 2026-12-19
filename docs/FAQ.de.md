@@ -20,7 +20,7 @@ Der Download ist fertig, und der offizielle Launcher prüft und entpackt die Dat
 
 ### 4. Beim Installieren auf eine externe Festplatte zeigt das Installationsprogramm `Storage available: -1B`
 
-Das passierte, wenn die Launcher-Daten auf eine externe Festplatte verschoben wurden und der Installationsordner ein `Z:\Volumes\…`-Pfad war. Behoben in Silver Wine sp12 (Launcher 0.3.30): Prüfe unter **Einstellungen > Wine**, dass die Laufzeit sp12 oder neuer ist. Behalte den Standard-Installationsordner `C:\Program Files\SilverPalaceLauncherGlobal`: Er liegt auf der Festplatte mit den Launcher-Daten und landet so ohnehin auf der externen Festplatte.
+Das passierte, wenn die Launcher-Daten auf eine externe Festplatte verschoben wurden und der Installationsordner ein `Z:\Volumes\…`-Pfad war. Behoben in Silver Wine sp12 (Launcher 0.3.30): Prüfe unter **Einstellungen > Erweitert > Wine**, dass die Laufzeit sp12 oder neuer ist. Behalte den Standard-Installationsordner `C:\Program Files\SilverPalaceLauncherGlobal`: Er liegt auf der Festplatte mit den Launcher-Daten und landet so ohnehin auf der externen Festplatte.
 
 ### 5. Das Spiel ist installiert, aber der Launcher will es erneut herunterladen (etwa 123 GB)
 
