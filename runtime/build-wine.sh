@@ -40,6 +40,9 @@
 #   ntdll makes the official launcher's thread that spins in a busy loop around the clock sleep
 #   between its reads once the launcher has started the game, so it no longer keeps a CPU core busy
 #   while the game loads (silver_tzpoll; WINE_SILVER_TZPOLL=0 turns it off).
+#   ntdll: a thread that spins on SwitchToThread/Sleep(0) for half a millisecond (Unreal's render thread
+#   waiting for its RHI thread) sleeps 50 us per yield from then on instead of burning a core
+#   (silver_yield; WINE_SILVER_YIELD_SLEEP_US=0 turns it off).
 #   DXMT's Direct3D 11 has a timestamp query's value ready as soon as an event issued after it is
 #   finished; without that the game stops at start on DXMT (silver_dxmt_timestamp, in the dxmt step).
 #   DXMT's DXGI reports one graphics memory value on a Mac with unified memory (a share of the RAM)
@@ -128,6 +131,7 @@ silver_launcher_dock dlls/winemac.drv|winemac.drv: the official launcher has a D
 silver_fullscreen_dock dlls/winemac.drv|winemac.drv: while a full-screen window is on screen the app hides the Dock and the menu bar, so the screen edges do not bring them up (WINE_SILVER_FULLSCREEN_DOCK=1 turns it off)
 silver_fullscreen_corners dlls/winemac.drv|winemac.drv: while the front window is full screen, a cursor clip that covers the whole desktop keeps the pointer WINE_SILVER_EDGE_INSET points (default 2, 0 = off) inside the screen edges, so hot corners do not fire
 silver_tzpoll dlls/ntdll/unix|ntdll: once the official launcher has started the game, its thread that reads the clock in a busy loop sleeps between reads (WINE_SILVER_TZPOLL=0 turns it off)
+silver_yield dlls/ntdll/unix|ntdll: a thread that yields in a tight loop for WINE_SILVER_YIELD_SPIN_US (default 500) sleeps WINE_SILVER_YIELD_SLEEP_US (default 50, 0 = off) per yield until it does other work
 silver_pad_sdl dlls/winebus.sys|winebus: while SDL runs, DualSense and DualShock 4 go through SDL (XInput pads), not raw HID only (WineBus\Devices\054C Hidraw=1 undoes it)
 silver_pad_deadzone dlls/winebus.sys|winebus: SDL game controllers get a small stick and trigger dead zone and send no report when nothing changed (WINE_SILVER_PAD_DEADZONE, 0 = off)
 silver_volume_root dlls/kernelbase/volume.c|kernelbase: GetVolumeInformationW accepts a Mac disk's mount folder (Z:\\Volumes\\<disk>\\) that GetVolumePathNameW gives as a volume root, and GetVolumePathNameW ends that root with a backslash
@@ -1128,6 +1132,120 @@ with open(path, 'w', encoding='utf-8') as f:
 with open(path2, 'w', encoding='utf-8') as f:
     f.write(p)
 print(('replaced %s with ' % was if was else 'applied ') + mark)
+PY
+}
+
+# Unreal's render thread waits for the RHI thread in a loop around SwitchToThread/Sleep(0). On DXMT at the
+# title screen that was 2.1 million NtYieldExecution calls a second, about 17,700 per frame, and 89% of a
+# core (Mac, 2026-12-19, sp15t run P). sched_yield comes straight back when nothing else wants the core,
+# so the loop just burns it. Now a thread that has yielded without a break for WINE_SILVER_YIELD_SPIN_US
+# (default 500) sleeps WINE_SILVER_YIELD_SLEEP_US (default 50, 0 = off) per call from then on, until it
+# does anything else for a moment. Waits shorter than the spin time are never touched.
+# Not yet game-tested: compare title and the same fight with and without before any release.
+silver_yield() { # <dlls/ntdll/unix>
+  python3 -I - "$1" <<'PY'
+import sys
+path = sys.argv[1] + '/sync.c'
+mark = 'silver-yield v1'
+with open(path, encoding='utf-8') as f:
+    s = f.read()
+if mark in s:
+    print('already ' + mark)
+    sys.exit(0)
+if 'silver-yield' in s or 'silver_yield' in s:
+    sys.exit('ERROR: dlls/ntdll/unix/sync.c has another version of silver-yield: run fetch for a new tree')
+head = '''/******************************************************************
+ *		NtYieldExecution (NTDLL.@)
+ */
+NTSTATUS WINAPI NtYieldExecution(void)
+{
+'''
+if s.count(head) != 1:
+    sys.exit('ERROR: dlls/ntdll/unix/sync.c: NtYieldExecution is not where this edit expects it')
+block = '/* Silver Palace (runtime/build-wine.sh in silver-palace-launcher), ' + mark + r'''.
+ * A thread that calls NtYieldExecution (SwitchToThread, Sleep(0)) in a tight loop is waiting for
+ * another thread, and sched_yield() comes straight back when no other thread wants the core, so
+ * the loop keeps a core busy. The clock is read on every SILVER_YIELD_BATCH-th call: when a batch
+ * took less than SILVER_YIELD_BATCH_NS the thread did nothing but yield. Once that has gone on for
+ * the spin time, every call sleeps the sleep time instead of yielding, until one comes more than
+ * SILVER_YIELD_GAP_NS after the last sleep ended (the thread did other work), which starts the
+ * count again. WINE_SILVER_YIELD_SPIN_US (default 500, at most 100000) and
+ * WINE_SILVER_YIELD_SLEEP_US (default 50, at most 1000, 0 = off). */
+#define SILVER_YIELD_BATCH    64
+#define SILVER_YIELD_BATCH_NS 200000ull
+#define SILVER_YIELD_GAP_NS   30000ull
+
+struct silver_yield
+{
+    ULONGLONG    last;   /* when the last batch ended or the last sleep ended */
+    ULONGLONG    start;  /* when the run of tight batches began */
+    unsigned int calls;
+    BOOL         slow;   /* sleeping instead of yielding */
+};
+
+static __thread struct silver_yield silver_yield_state;
+
+static ULONGLONG silver_yield_now(void)
+{
+    struct timespec ts;
+
+    clock_gettime( CLOCK_MONOTONIC, &ts );
+    return ts.tv_sec * 1000000000ull + ts.tv_nsec;
+}
+
+static unsigned int silver_yield_setting( const char *name, unsigned int value, unsigned int max )
+{
+    const char *env = getenv( name );
+
+    if (env && *env >= '0' && *env <= '9') value = atoi( env );
+    return value > max ? max : value;
+}
+
+/* TRUE: slept, the caller does not yield */
+static BOOL silver_yield(void)
+{
+    static int sleep_us = -1;
+    static ULONGLONG spin_ns;
+    struct silver_yield *st = &silver_yield_state;
+    ULONGLONG now;
+
+    if (sleep_us < 0)
+    {
+        spin_ns = silver_yield_setting( "WINE_SILVER_YIELD_SPIN_US", 500, 100000 ) * 1000ull;
+        sleep_us = silver_yield_setting( "WINE_SILVER_YIELD_SLEEP_US", 50, 1000 );
+    }
+    if (!sleep_us) return FALSE;
+    if (!st->slow)
+    {
+        if (++st->calls % SILVER_YIELD_BATCH) return FALSE;
+        now = silver_yield_now();
+        if (now - st->last > SILVER_YIELD_BATCH_NS) st->start = now;
+        else if (now - st->start >= spin_ns) st->slow = TRUE;
+        st->last = now;
+        if (!st->slow) return FALSE;
+    }
+    else
+    {
+        now = silver_yield_now();
+        if (now - st->last > SILVER_YIELD_GAP_NS)
+        {
+            st->slow = FALSE;
+            st->calls = 0;
+            st->start = st->last = now;
+            return FALSE;
+        }
+    }
+    usleep( sleep_us );
+    st->last = silver_yield_now();
+    return TRUE;
+}
+
+'''
+hook = '    if (silver_yield()) return STATUS_SUCCESS;  /* ' + mark + ' */\n'
+s = s.replace(head, block + head + hook)
+with open(path, 'w', encoding='utf-8') as f:
+    f.write(s)
+print('applied ' + mark)
 PY
 }
 
