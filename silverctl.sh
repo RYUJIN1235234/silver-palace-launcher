@@ -41,7 +41,7 @@
 #
 # 앱이 읽는 출력: 'key=value' 상태 줄, '==> 단계' 줄, 'progress=<0~100> <설명>' 진행률 줄
 #
-# 설정: engine(d3dmetal/dxmt) metalfx(0/1, D3DMetal의 MetalFX로 DLSS) dx(auto/11/12) metal_hud(0/1) retina(0/1) left_cmd_ctrl(0/1) extra_args(게임에 넘길 인자)
+# 설정: engine(d3dmetal/dxmt) metalfx(0/1, D3DMetal의 MetalFX로 DLSS) dx(auto/11/12) metal_hud(0/1) retina(0/1) left_cmd_ctrl(0/1) extra_args(예전 게임 인자, 더 이상 쓰지 않아요)
 #       game_hangul(0/1, 게임 안 한글 입력) game_mode_force(0/1, Xcode 필요) auto_quit(0/1, 멈춘 게임 자동 종료) tpshell(0/1, 실버 와인)
 #       launcher_close(0/1, 게임 창이 뜨면 숨긴 공식 실행기를 꺼요) launcher_bg(0/1, 끄지 않을 때 백그라운드 우선순위로)
 #       launcher_warm(0/1, 런처 앱을 열면 공식 실행기를 숨긴 채 미리 켜 둬요)
@@ -1015,8 +1015,6 @@ cmd_play() { # [--official|--launcher|--direct]
   # 게임에만 DirectX와 추가 인자를 넘겨요 (맨 위 SilverPalaceClient.exe는 인자를 Shipping exe로 그대로 넘겨요)
   if [ "$exe" = "$(exe_of game)" ] || [[ "$exe" == *-Win64-Shipping.exe ]]; then
     case "$(setting dx)" in 11) args+=(-dx11) ;; 12) args+=(-dx12) ;; esac
-    local extra=(); read -ra extra <<< "$(setting extra_args)"
-    args+=(${extra[@]+"${extra[@]}"})
   fi
   say "실행: %s %s (엔진: %s, Wine: %s)" "$(basename "$exe")" "${args[*]:-}" "$(engine_current)" "$(runtime_active)"
   echo "기록: $log"
@@ -1806,7 +1804,7 @@ cmd_status() {
   # running: Wine이 떠 있어요. wine_busy: Wine을 바꾸거나 정리하려면 기다려야 해요 (쉬고 있는 실행기만 떠 있으면 아니에요)
   if wine_running; then
     echo "running=1"; echo "wine_busy=$(launcher_releasable && echo 0 || echo 1)"
-  elif [ -n "$(wine_orphans)" ]; then
+  elif pgrep -f "$GAME_PAT|$LAUNCHER_PAT" >/dev/null 2>&1 && [ -n "$(wine_orphans)" ]; then
     # wineserver 없이 남은 이 런처의 .exe (멈춘 게임 같은): 강제 종료 단추가 보이게 돌고 있다고 알려요
     echo "running=1"; echo "wine_busy=0"; echo "leftover=1"
   else
@@ -2011,7 +2009,9 @@ cmd_low_spec() { # <on|off>
         mkdir -p "$APP_HOME"
         for kv in $LOW_SPEC_SET; do k="${kv%%=*}"; echo "$k=$(setting "$k")"; done > "$LOW_SPEC_SAVED.tmp"
         echo "runtime_flavor=$(setting runtime_flavor)" >> "$LOW_SPEC_SAVED.tmp"
-        if b="$( (config_backup manual) 2>/dev/null)"; then echo "config_${b}" >> "$LOW_SPEC_SAVED.tmp"; fi
+        # 배터리 때문에 ‘조용히’로 바꿔 둔 상태면, 그 전 원래 설정 백업(POWER_MARK)을 되돌릴 자리로 써요
+        if [ -f "$POWER_MARK" ] && [ -d "$BACKUP_DIR/$(cat "$POWER_MARK")" ]; then echo "config_backup=$(cat "$POWER_MARK")" >> "$LOW_SPEC_SAVED.tmp"
+        elif b="$( (config_backup manual) 2>/dev/null)"; then echo "config_${b}" >> "$LOW_SPEC_SAVED.tmp"; fi
         mv "$LOW_SPEC_SAVED.tmp" "$LOW_SPEC_SAVED"
       fi
       for kv in $LOW_SPEC_SET; do cmd_set "${kv%%=*}" "${kv#*=}" >/dev/null; done
@@ -3125,7 +3125,8 @@ account_snapshot() { # <폴더> <이름>  지금 로그인 상태를 떠요
   local dst="$1" d k i=0
   d="$(hesdk_dir)"; [ -d "$d/Data" ] || die "저장된 로그인 정보가 없어요. 게임에서 한 번 로그인한 뒤에 저장해 주세요."
   rm -rf "$dst.part"; mkdir -p "$dst.part/hesdk"; chmod 700 "$dst.part"
-  ( cd "$d" && for k in * .[!.]*; do [ -e "$k" ] && [ "$k" != i18n ] && cp -Rp "$k" "$dst.part/hesdk/"; done ) || die "로그인 정보를 복사하지 못했어요."
+  ( cd "$d" && for k in * .[!.]*; do [ -e "$k" ] || continue; [ "$k" = i18n ] && continue; cp -Rp "$k" "$dst.part/hesdk/" || exit 1; done ) \
+    || { rm -rf "$dst.part"; die "로그인 정보를 복사하지 못했어요."; }
   for k in $HESDK_KEYS; do
     i=$((i + 1)); w reg export "$k" "$(winpath "$dst.part/reg$i.reg")" /y >/dev/null 2>&1 || true
   done
@@ -3134,7 +3135,7 @@ account_snapshot() { # <폴더> <이름>  지금 로그인 상태를 떠요
   rm -rf "$dst"; mv "$dst.part" "$dst"
 }
 cmd_account() { # list | save <이름> | use <id> | delete <id>
-  local id dir d f name u
+  local id dir d f k i name u
   case "${1:-list}" in
     list)
       for dir in "$ACCOUNTS_DIR"/*/; do
@@ -3155,12 +3156,20 @@ cmd_account() { # list | save <이름> | use <id> | delete <id>
       dir="$ACCOUNTS_DIR/$id"; [ -f "$dir/meta" ] || die "그런 계정 스냅샷이 없어요: %s" "$id"
       account_guard
       u="$(win_user)"
-      [ "$(account_meta "$dir" winuser)" = "$u" ] || die "이 계정은 다른 Wine(Windows 사용자 %s)에서 저장해서 여기서는 쓸 수 없어요. 게임에서 다시 로그인한 뒤 새로 저장해 주세요." "$(account_meta "$dir" winuser)"
+      { [ "$(account_meta "$dir" winuser)" = "$u" ] && [ "$(account_meta "$dir" flavor)" = "$(setting runtime_flavor)" ]; } || die "이 계정은 다른 Wine(Windows 사용자 %s)에서 저장해서 여기서는 쓸 수 없어요. 게임에서 다시 로그인한 뒤 새로 저장해 주세요." "$(account_meta "$dir" winuser), $(account_meta "$dir" flavor)"
       # 바꾸기 전 상태를 ‘직전 상태’로 떠 둬요 (잘못 바꿨으면 그걸로 되돌려요)
       if [ -d "$(hesdk_dir)/Data" ] && [ "$id" != previous ]; then account_snapshot "$ACCOUNTS_DIR/previous" "previous"; fi
+      # 지금 로그인 파일(번역 파일 i18n 빼고)을 비우고 스냅샷 것만 넣어요: 스냅샷에 없는 파일이 남아 두 계정이 섞이지 않게
       d="$(hesdk_dir)"; mkdir -p "$d"
-      ( cd "$dir/hesdk" && for f in * .[!.]*; do [ -e "$f" ] || continue; rm -rf "${d:?}/$f"; cp -Rp "$f" "$d/"; done ) || die "로그인 정보를 넣지 못했어요."
-      for f in "$dir"/reg*.reg; do [ -f "$f" ] && { w reg import "$(winpath "$f")" >/dev/null 2>&1 || warn "레지스트리 값을 넣지 못했어요: %s" "$(basename "$f")"; }; done
+      ( cd "$d" && for f in * .[!.]*; do [ -e "$f" ] || continue; [ "$f" = i18n ] && continue; rm -rf "${d:?}/$f"; done ) || die "로그인 정보를 넣지 못했어요."
+      ( cd "$dir/hesdk" && for f in * .[!.]*; do [ -e "$f" ] || continue; cp -Rp "$f" "$d/" || exit 1; done ) || die "로그인 정보를 넣지 못했어요."
+      # 레지스트리도 키를 지운 뒤 넣어요 (스냅샷에 없는 값, 예: 캐릭터가 없던 계정의 GameRoleId_SG가 남지 않게)
+      i=0
+      for k in $HESDK_KEYS; do
+        i=$((i + 1)); f="$dir/reg$i.reg"
+        w reg delete "$k" /f >/dev/null 2>&1 || true
+        if [ -f "$f" ]; then w reg import "$(winpath "$f")" >/dev/null 2>&1 || warn "레지스트리 값을 넣지 못했어요: %s" "$(basename "$f")"; fi
+      done
       wserver -w 2>/dev/null || true
       echo "account_used=$id" ;;
     delete)
@@ -3291,7 +3300,8 @@ re_escape() { printf '%s' "$1" | sed 's/[][\.*^$+?(){}|]/\\&/g'; }
 wine_running() { # 이 런처의 Wine(wineserver)이 떠 있나요? 데이터 폴더를 옮겼으면 진짜 경로로도 찾아요
   local a b
   a="$(re_escape "$WINE_DIR")"; b="$(re_escape "$(home_real)/wine")"
-  pgrep -f "($a|$b)/(lib/wine/\.\./\.\./)?bin/wineserver" >/dev/null 2>&1
+  # arm64 시험판 Wine은 wine.app/Contents/SharedSupport/wine/ 아래에 있어요 (맥 2026-12-19)
+  pgrep -f "($a|$b)/(wine\.app/Contents/SharedSupport/wine/)?(lib/wine/\.\./\.\./)?bin/wineserver" >/dev/null 2>&1
 }
 home_missing() { [ -L "$APP_HOME" ] && [ ! -d "$APP_HOME" ]; }
 mount_of() { df -P "$1" 2>/dev/null | awk 'NR == 2 {for (i = 6; i <= NF; i++) printf "%s%s", (i > 6 ? " " : ""), $i}'; }
