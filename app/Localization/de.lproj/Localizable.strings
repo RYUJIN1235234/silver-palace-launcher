@@ -738,7 +738,7 @@
 "셰이더 캐시 넣는 중" = "Shader-Cache wird eingesetzt";
 "셰이더 캐시를 풀지 못했어요." = "Shader-Cache konnte nicht entpackt werden.";
 "묶음 안에 게임 셰이더 캐시가 없어요." = "Die Datei enthält keinen Shader-Cache des Spiels.";
-"shader-cache 뒤에 info, backup, restore, import 가운데 하나를 주세요." = "Gib nach shader-cache info, backup, restore oder import an.";
+"shader-cache 뒤에 info, backup, restore, import, clear 가운데 하나를 주세요." = "Gib nach shader-cache info, backup, restore oder import, clear an.";
 "공식 실행기의 게임 다운로드 누르기" = "„Spiel herunterladen“ im offiziellen Launcher wird gedrückt";
 "공식 실행기가 게임을 받기 시작했어요" = "Der offizielle Launcher hat mit dem Download des Spiels begonnen";
 "공식 실행기 창을 열었어요. 거기서 게임 다운로드를 마저 진행해 주세요 (%@). 기록: %@" = "Offizieller Launcher geöffnet. Starte dort den Download des Spiels fertig (%@). Protokoll: %@";
@@ -759,3 +759,7 @@
 "컨트롤러 호환은 패드를 SDL로만 읽어요. 패드가 안 잡히거나 버튼이 엉뚱하게 눌릴 때 켜 보세요. 다음 게임시작부터 적용돼요." = "Die Controller-Kompatibilität liest Pads nur über SDL. Probier sie, wenn dein Controller nicht erkannt wird oder Tasten seltsam reagieren. Gilt ab dem nächsten Spielstart.";
 "dxmt_fps는 off, auto, 30, 40, 60, 90, 120" = "dxmt_fps muss off, auto, 30, 40, 60, 90 oder 120 sein";
 "DX11 프레임 제한" = "DX11-Framelimit";
+"지우기…" = "Löschen…";
+"셰이더 캐시를 지울까요?" = "Shader-Cache löschen?";
+"셰이더 캐시를 지웠어요." = "Shader-Cache gelöscht.";
+"지금 캐시를 모두 지워요. 백업은 그대로 둬요. 다음 몇 판은 캐시를 다시 만드느라 끊길 수 있어요." = "Löscht den gesamten aktuellen Cache. Backups bleiben. Die nächsten Runden können ruckeln, während der Cache neu aufgebaut wird.";

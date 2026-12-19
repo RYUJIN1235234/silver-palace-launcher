@@ -2258,6 +2258,7 @@ struct SettingsPanel: View {
     @State var envVars = ""
     @State var proxy = ""
     @State var askRollback = false
+    @State var askClearShaders = false
     @State var showD3DMetalLicense = false
     @State var askRaytracing = false
     @State var accountName = ""
@@ -2708,6 +2709,13 @@ struct SettingsPanel: View {
                         .disabled(r.shaderBackup == nil)
                     Button("내보내기…") { r.exportShaders() }.disabled(r.shaderBytes == 0)
                     Button("가져오기…") { r.importShaders() }
+                    Button("지우기…") { askClearShaders = true }.disabled(r.shaderBytes == 0)
+                        .confirmationDialog("셰이더 캐시를 지울까요?", isPresented: $askClearShaders) {
+                            Button("지우기", role: .destructive) { r.shaderCache(["clear"], done: String(localized: "셰이더 캐시를 지웠어요.")) }
+                            Button("취소", role: .cancel) {}
+                        } message: {
+                            Text("지금 캐시를 모두 지워요. 백업은 그대로 둬요. 다음 몇 판은 캐시를 다시 만드느라 끊길 수 있어요.")
+                        }
                 }
                 .disabled(r.busy || r.gameRunning)
             } header: {

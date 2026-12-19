@@ -738,7 +738,7 @@
 "셰이더 캐시 넣는 중" = "Colocando la caché de shaders";
 "셰이더 캐시를 풀지 못했어요." = "No se pudo descomprimir la caché de shaders.";
 "묶음 안에 게임 셰이더 캐시가 없어요." = "El archivo no contiene caché de shaders del juego.";
-"shader-cache 뒤에 info, backup, restore, import 가운데 하나를 주세요." = "Indica info, backup, restore o import después de shader-cache.";
+"shader-cache 뒤에 info, backup, restore, import, clear 가운데 하나를 주세요." = "Indica info, backup, restore o import, clear después de shader-cache.";
 "공식 실행기의 게임 다운로드 누르기" = "Pulsando Descargar juego en el lanzador oficial";
 "공식 실행기가 게임을 받기 시작했어요" = "El lanzador oficial empezó a descargar el juego";
 "공식 실행기 창을 열었어요. 거기서 게임 다운로드를 마저 진행해 주세요 (%@). 기록: %@" = "Se abrió el lanzador oficial. Termina allí de iniciar la descarga del juego (%@). Registro: %@";
@@ -759,3 +759,7 @@
 "컨트롤러 호환은 패드를 SDL로만 읽어요. 패드가 안 잡히거나 버튼이 엉뚱하게 눌릴 때 켜 보세요. 다음 게임시작부터 적용돼요." = "La compatibilidad de mando lee los mandos solo con SDL. Pruébala si no se detecta el mando o los botones fallan. Se aplica desde el próximo inicio.";
 "dxmt_fps는 off, auto, 30, 40, 60, 90, 120" = "dxmt_fps debe ser off, auto, 30, 40, 60, 90 o 120";
 "DX11 프레임 제한" = "Límite de fotogramas DX11";
+"지우기…" = "Borrar…";
+"셰이더 캐시를 지울까요?" = "¿Borrar la caché de shaders?";
+"셰이더 캐시를 지웠어요." = "Caché de shaders borrada.";
+"지금 캐시를 모두 지워요. 백업은 그대로 둬요. 다음 몇 판은 캐시를 다시 만드느라 끊길 수 있어요." = "Borra toda la caché actual. Las copias de seguridad se quedan. Las próximas partidas pueden ir a tirones mientras se vuelve a crear.";

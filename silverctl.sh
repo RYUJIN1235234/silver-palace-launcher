@@ -321,8 +321,8 @@ wine_env() {
   # 저장해 둔 것(C:\users\crossover)을 못 찾아 새 기기처럼 로그인부터 다시 해야 해서, 같은 이름을 쓰게 해요.
   if runtime_arm64; then extra+=(USER=crossover); fi
   # arm64 Wine의 DX12(vkd3d -> KosmicKrisp): 셰이더를 Metal용으로 바꾼 결과를 디스크에 둬요 (a4부터, 그 전 판은 이 값을 안 봐요).
-  # 안 두면 켤 때마다 전부 다시 바꾸느라 1분쯤 코어를 다 써요. 폴더는 드라이버가 만들고, 꽉 차면 오래된 것부터 지워요
-  if runtime_arm64; then extra+=("MESA_SHADER_CACHE_DIR=$KK_CACHE" MESA_SHADER_CACHE_MAX_SIZE=4G); fi
+  # 안 두면 켤 때마다 전부 다시 바꾸느라 1분쯤 코어를 다 써요. 폴더는 드라이버가 만들어요. 크기 제한은 사실상 없게 뒀고(1024G), 설정의 셰이더 캐시 > 지우기로 비워요
+  if runtime_arm64; then extra+=("MESA_SHADER_CACHE_DIR=$KK_CACHE" MESA_SHADER_CACHE_MAX_SIZE=1024G); fi
   # arm64 Wine의 MetalFX: compatdb 규칙으로 게임에만 DXMT의 NVIDIA 확장(nvext)을 켜요. 사용자가 준 규칙은 뒤에 붙여서 그쪽이 이겨요
   local nv; nv="$(arm64_nvext_rule)"
   if [ -n "$nv" ]; then extra+=("WINE_COMPATDB=$nv${WINE_COMPATDB:+$'\n'$WINE_COMPATDB}"); fi
@@ -3352,12 +3352,13 @@ shader_archive_ok() { # <tar.gz>
   done < <(tar -tzf "$1" 2>/dev/null)
   return 0
 }
-cmd_shader_cache() { # info | backup [--to <파일>] | restore [<파일>] | import <파일>
+cmd_shader_cache() { # info | backup [--to <파일>] | restore [<파일>] | import <파일> | clear
   local c f rels r tmp n
   c="$(shader_cache_root)"; [ -n "$c" ] && [ -d "$c" ] || die "macOS 캐시 폴더를 찾지 못했어요."
   case "${1:-info}" in
     info)
       for r in $SHADER_RELS; do [ -d "$c/$r" ] && echo "shader_cache=${r%%/*}|$(( $(kb_of "$c/$r") * 1024 ))"; done
+      [ ! -d "$KK_CACHE" ] || echo "shader_cache=kosmickrisp|$(( $(kb_of "$KK_CACHE") * 1024 ))"
       f="$(ls -1t "$SHADER_BK_DIR"/*.tar.gz 2>/dev/null | head -1 || true)"
       [ -z "$f" ] || echo "shader_backup=$(basename "$f")|$(wc -c < "$f" | tr -d ' ')"
       echo "shader_tag=$(shader_tag)"
@@ -3399,7 +3400,12 @@ cmd_shader_cache() { # info | backup [--to <파일>] | restore [<파일>] | impo
       rm -rf "$tmp"
       [ "$n" -gt 0 ] || die "묶음 안에 게임 셰이더 캐시가 없어요."
       echo "shader_restored=$n" ;;
-    *) die "shader-cache 뒤에 info, backup, restore, import 가운데 하나를 주세요." ;;
+    clear)   # 지금 캐시를 다 지워요 (런처 안 백업은 그대로). 다음 게임시작부터 다시 만들어져요
+      game_up && die "게임을 끈 뒤에 해 주세요. 게임이 캐시 파일을 쓰는 중이에요."
+      for r in $SHADER_RELS; do rm -rf "${c:?}/$r"; done
+      rm -rf "$KK_CACHE"
+      echo "shader_cleared=1" ;;
+    *) die "shader-cache 뒤에 info, backup, restore, import, clear 가운데 하나를 주세요." ;;
   esac
 }
 kb_of() { du -sk "$@" 2>/dev/null | awk '{s += $1} END {print s + 0}'; }
