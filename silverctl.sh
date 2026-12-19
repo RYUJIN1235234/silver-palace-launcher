@@ -182,6 +182,7 @@ cmd_set() { # <이름> <값>
     metal_hud|retina|left_cmd_ctrl|metalfx|game_hangul|game_mode_force|auto_quit|tpshell|launcher_bg|launcher_close|launcher_warm|power_preset|mem_guard|web_gpu|metal4|vram_cap|raytracing|fsr_metalfx)
       case "$v" in 0|1) ;; *) die "%s는 0 또는 1" "$k" ;; esac ;;
     extra_args) ;;
+    env_vars) env_vars_check "$v" ;;
     record) case "$v" in full|light) ;; *) die "record는 full 또는 light" ;; esac ;;
     wine_log) case "$v" in 0|1|2) ;; *) die "wine_log는 0, 1, 2" ;; esac ;;
     log_keep_days) case "$v" in 0|1|3|5|14) ;; *) die "log_keep_days는 0, 1, 3, 5, 14" ;; esac ;;
@@ -227,7 +228,7 @@ cmd_set() { # <이름> <값>
         ( preset_restore "$(cat "$POWER_MARK")" ) >/dev/null 2>&1 || true
         rm -f "$POWER_MARK"
       fi ;;
-    metalfx|metal4|raytracing|vram_cap|fsr_metalfx|tpshell|metal_hud|record|engine|wine_log|retina)
+    metalfx|metal4|raytracing|vram_cap|fsr_metalfx|tpshell|metal_hud|record|engine|wine_log|retina|env_vars)
       rm -f "$LAUNCHER_STALE"
       if launcher_up; then
         if launcher_in_use; then touch "$LAUNCHER_STALE"; else cmd_launcher_quit >/dev/null 2>&1 || true; fi
@@ -235,9 +236,32 @@ cmd_set() { # <이름> <값>
   esac
   echo "$k=$v"
 }
+# 직접 넣는 환경 변수 (설정 env_vars, 고급 탭): "이름=값 이름=값" (값에 띄어쓰기는 못 써요). Wine과 그 안의 모든 프로그램
+# (공식 실행기, 게임)이 받고, 런처가 넣는 값보다 나중에 들어가서 같은 이름이면 이 값이 이겨요. Wine이 제 파일을 찾는 데 쓰는
+# 이름과 다른 라이브러리를 끼워 넣는 이름(DYLD_*, LD_*)은 막아요: 잘못 넣으면 Wine이 아예 안 켜지거나 엉뚱한 코드가 게임에 들어가요.
+ENV_BLOCKED='^(DYLD_.*|LD_.*|WINEPREFIX|WINESERVER|WINELOADER|WINEDLLPATH|WINEARCH|PATH|HOME|TMPDIR|USER|SHELL|SILVER_HOME)$'
+env_vars_check() { # <값>  틀리면 die
+  local t n a=()
+  read -ra a <<< "$1"   # 글자 그대로 나눠요 (*나 ?를 파일 이름으로 펼치지 않아요)
+  for t in ${a[@]+"${a[@]}"}; do
+    [[ "$t" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] || die "환경 변수는 이름=값 꼴로 띄어 써 주세요: %s" "$t"
+    n="${BASH_REMATCH[1]}"
+    [[ "$n" =~ $ENV_BLOCKED ]] && die "이 이름은 런처가 직접 맞춰서 바꿀 수 없어요: %s" "$n"
+  done
+  return 0
+}
+env_vars_list() { # 설정 env_vars를 한 줄에 하나씩 (확인을 거친 것만)
+  local t a=()
+  read -ra a <<< "$(setting env_vars)"
+  for t in ${a[@]+"${a[@]}"}; do
+    [[ "$t" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] || continue
+    [[ "${BASH_REMATCH[1]}" =~ $ENV_BLOCKED ]] || printf '%s\n' "$t"
+  done
+  return 0
+}
 cmd_settings() {
   local k
-  for k in engine metalfx metal4 raytracing vram_cap fsr_metalfx dx metal_hud record retina left_cmd_ctrl extra_args game_hangul game_mode_force auto_quit tpshell launcher_bg launcher_close launcher_warm power_preset runtime_flavor game_lang log_keep_days log_max_gb mem_guard wine_log pad_icons web_gpu start_preset; do
+  for k in engine metalfx metal4 raytracing vram_cap fsr_metalfx dx metal_hud record retina left_cmd_ctrl extra_args env_vars game_hangul game_mode_force auto_quit tpshell launcher_bg launcher_close launcher_warm power_preset runtime_flavor game_lang log_keep_days log_max_gb mem_guard wine_log pad_icons web_gpu start_preset; do
     echo "$k=$(setting "$k")"
   done
   # 설정이 아니라 알림: 게임 모드를 강제로 켜는 도구(Xcode의 gamepolicyctl)가 있는지
@@ -276,10 +300,12 @@ wine_env() {
   if [ "$vc" -gt 0 ] && lib="$(res_exe spvram.dylib)"; then extra+=(SILVER_VRAM_CAP_MB="$vc" DYLD_INSERT_LIBRARIES="$lib"); fi
   # FSR 프레임 생성 -> MetalFX (fsr_metalfx, 기본 꺼짐): 게임의 amd_fidelityfx_framegeneration_dx12.dll 대신 앱에 든 다리(app/fsrmfx)를
   # Wine 내장 DLL로 올려요. 디스크의 게임 파일은 그대로지만 게임 프로세스 안에서는 AMD 서명 DLL이 바뀌어서 안티치트가 볼 수 있어요.
-  local fg; if fg="$(fsr_metalfx_dir)"; then
+  local fg uv; if fg="$(fsr_metalfx_dir)"; then
     extra+=("WINEDLLPATH=$fg${WINEDLLPATH:+:$WINEDLLPATH}" "WINEDLLOVERRIDES=${WINEDLLOVERRIDES:+$WINEDLLOVERRIDES;}amd_fidelityfx_framegeneration_dx12=b"
       "FSRMFX_LOG=Z:${LOG_DIR//\//\\}\\fsrmfx.log")   # 다리가 실제로 쓰였는지 여기 남겨요 (문제 보고에도 들어가요)
   fi
+  # 사용자가 고급 탭에 넣은 환경 변수는 맨 끝에: 같은 이름이면 위 값보다 이겨요
+  while IFS= read -r uv; do [ -z "$uv" ] || extra+=("$uv"); done < <(env_vars_list)
   # ROSETTA_ADVERTISE_AVX=1: Rosetta can run AVX/AVX2 but hides them (and OSXSAVE/XCR0) from CPUID by default.
   # The game's network plugin uses libsodium AES-256-GCM, which needs AVX; without it the client refuses to
   # connect ("AES-256-GCM is unavailable") and Start on the title screen does nothing.

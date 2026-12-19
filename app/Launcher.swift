@@ -1038,6 +1038,16 @@ final class Runner: ObservableObject {
             self.showNotice(done)
         }
     }
+    /// 고급 탭의 환경 변수 칸: silverctl이 이름을 확인해요. 틀리면 알리고 칸을 저장된 값으로 되돌려요.
+    func setEnvVars(_ v: String, revert: @escaping (String) -> Void) {
+        let t = v.trimmingCharacters(in: .whitespaces)
+        run(["set", "env_vars", t], quiet: true) { out, ok in
+            if ok { self.settings["env_vars"] = t; revert(t); return }
+            let msg = out.split(separator: "\n").last(where: { $0.hasPrefix("오류: ") }).map { L10n.message(String($0.dropFirst(4))) }
+            self.showNotice(msg ?? String(localized: "환경 변수를 저장하지 못했어요."))
+            revert(self.settings["env_vars"] ?? "")
+        }
+    }
     func toggle(_ k: String) -> Binding<Bool> {
         Binding(get: { self.settings[k] == "1" },
                 set: { v in self.settings[k] = v ? "1" : "0"; self.run(["set", k, v ? "1" : "0"], quiet: true) })
@@ -2147,7 +2157,7 @@ struct SettingsPanel: View {
     @Binding var motionBackground: Bool
     let close: () -> Void
     @Binding var tab: Int          // 메인 창이 열 칸을 정해요 (오류·알림의 해결 단추)
-    @State var extraArgs = ""
+    @State var envVars = ""
     @State var askRollback = false
     @State var showD3DMetalLicense = false
     @State var askRaytracing = false
@@ -2203,7 +2213,7 @@ struct SettingsPanel: View {
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.08)))
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .shadow(color: .black.opacity(0.5), radius: 24, y: 8)
-        .onAppear { extraArgs = r.settings["extra_args"] ?? "" }
+        .onAppear { envVars = r.settings["env_vars"] ?? "" }
     }
 
     // 칸 번호 (오류·알림의 해결 단추가 이 번호로 열어요)
@@ -2562,12 +2572,20 @@ struct SettingsPanel: View {
                         Button(r.verdict == nil ? "검사하기" : "다시 검사") { r.probe() }.disabled(r.busy || !r.hasGame)
                     }
                 }
-                TextField("게임 인자", text: $extraArgs, prompt: Text("예: -windowed"))
-                    .onSubmit { r.run(["set", "extra_args", extraArgs], quiet: true); r.settings["extra_args"] = extraArgs }
             } header: {
                 Text("게임 찾기와 검사")
             } footer: {
-                FoldNote(lines: ["런처가 게임이나 공식 실행기를 못 찾을 때 직접 고르거나 다시 찾아요. 게임 인자는 게임시작 때 덧붙여요."])
+                FoldNote(lines: ["런처가 게임이나 공식 실행기를 못 찾을 때 직접 고르거나 다시 찾아요."])
+            }
+            Section {
+                TextField("환경 변수", text: $envVars, prompt: Text(verbatim: "D3DM_MTL4=1 MTL_HUD_ENABLED=1"))
+                    .font(.system(size: 12, design: .monospaced))
+                    .onSubmit { r.setEnvVars(envVars) { envVars = $0 } }
+            } header: {
+                Text("환경 변수")
+            } footer: {
+                FoldNote(lines: ["이름=값을 띄어 써서 넣고 Return을 누르세요. Wine, 공식 실행기, 게임이 모두 받고, 런처가 넣는 값과 이름이 같으면 이 값을 써요. 다음 게임시작부터 적용돼요.",
+                                 "DYLD_, WINEPREFIX처럼 Wine이 켜지는 데 필요한 이름은 넣을 수 없어요. 게임이 안 켜지면 칸을 비우세요."])
             }
             Section {
                 Toggle("런처를 열면 공식 실행기 미리 켜 두기", isOn: r.toggle("launcher_warm"))
