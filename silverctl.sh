@@ -318,10 +318,10 @@ wine_env() {
     extra+=("http_proxy=$px" "https_proxy=$px" "HTTP_PROXY=$px" "HTTPS_PROXY=$px" "ALL_PROXY=$px" "no_proxy=localhost,127.0.0.1" "NO_PROXY=localhost,127.0.0.1")
   fi
   # 사용자가 고급 탭에 넣은 환경 변수는 맨 끝에: 같은 이름이면 위 값보다 이겨요
-  # DXMT_CONFIG를 직접 넣었으면 프레임 제한 값을 앞에 붙여 합쳐요 (뒤에 있는 사용자 값이 이겨요)
+  # DXMT_CONFIG를 직접 넣었으면 프레임 제한 값을 앞에 붙여 합쳐요 (사용자가 직접 프레임 제한을 적었으면 그 값만 둬요)
   while IFS= read -r uv; do
     [ -n "$uv" ] || continue
-    if [ "$fc" -gt 0 ] && [[ "$uv" == DXMT_CONFIG=* ]]; then uv="DXMT_CONFIG=d3d11.preferredMaxFrameRate=$fc;${uv#DXMT_CONFIG=}"; fi
+    if [ "$fc" -gt 0 ] && [[ "$uv" == DXMT_CONFIG=* ]] && [[ "$uv" != *preferredMaxFrameRate* ]]; then uv="DXMT_CONFIG=d3d11.preferredMaxFrameRate=$fc;${uv#DXMT_CONFIG=}"; fi
     extra+=("$uv")
   done < <(env_vars_list)
   # ROSETTA_ADVERTISE_AVX=1: Rosetta can run AVX/AVX2 but hides them (and OSXSAVE/XCR0) from CPUID by default.

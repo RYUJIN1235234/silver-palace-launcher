@@ -2514,7 +2514,7 @@ struct SettingsPanel: View {
                         ForEach(["30", "40", "60", "90", "120"], id: \.self) { Text(verbatim: "\($0) FPS").tag($0) }
                     }.labelsHidden().fixedSize()
                 }
-                .disabled((r.settings["engine"] ?? "d3dmetal") != "dxmt")
+                .disabled((r.settings["engine"] ?? "d3dmetal") != "dxmt" && !r.arm64Wine)   // arm64 Wine은 늘 DXMT예요
             } header: {
                 Text("화면")
             } footer: {
