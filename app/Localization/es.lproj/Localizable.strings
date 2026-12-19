@@ -743,4 +743,3 @@
 "공식 실행기가 게임을 받기 시작했어요" = "El lanzador oficial empezó a descargar el juego";
 "공식 실행기 창을 열었어요. 거기서 게임 다운로드를 마저 진행해 주세요 (%@). 기록: %@" = "Se abrió el lanzador oficial. Termina allí de iniciar la descarga del juego (%@). Registro: %@";
 "공식 실행기 창을 열었어요. 거기서 설치 위치를 확인하고 게임 다운로드를 마저 진행해 주세요." = "Se abrió el lanzador oficial. Revisa allí la ubicación de instalación y termina de iniciar la descarga del juego.";
-"바로 게임시작: 런처를 열고 몇 초 뒤 준비가 되면 게임시작을 대신 눌러요. 업데이트를 받는 중이거나 런처 업데이트가 있으면 누르지 않아요." = "Inicio directo: unos segundos después de abrir el launcher, pulsa Iniciar juego por ti cuando todo esté listo. No lo hace si se está descargando una actualización o hay una del launcher pendiente.";

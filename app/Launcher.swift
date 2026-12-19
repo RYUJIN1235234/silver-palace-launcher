@@ -91,13 +91,6 @@ final class Runner: ObservableObject {
     func start() {
         guard timer == nil else { return }
         refresh(); readUpdateResult { self.checkUpdate() }; poll()   // 되돌린 결과를 읽은 뒤에 확인해요 (되돌린 버전을 다시 깔지 않게)
-        // 런처를 열면 바로 게임시작 (설정 > 일반, 기본 꺼짐): 받기 상태까지 한 번 읽은 뒤에 눌러요. 받는 중, 게임 중,
-        // 준비가 안 됐으면 누르지 않아요. 공식 실행기는 그대로 숨긴 채로 써요.
-        if UserDefaults.standard.bool(forKey: Self.playOnOpenKey) {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
-                MainActor.assumeIsolated { if self.canPlay && self.newVersion == nil { self.play() } }
-            }
-        }
         run(["logs-prune"], quiet: true)   // 오래된 로그와 보고서 지우기 (설정 > 고급)
         timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { _ in
             MainActor.assumeIsolated { Runner.shared.poll() }
@@ -754,7 +747,6 @@ final class Runner: ObservableObject {
 
     // MARK: 게임시작 자동 재시도
     static let playRetryKey = "autoPlayRetry"
-    static let playOnOpenKey = "playOnOpen"
     static let playRetryDelays = [5, 10, 20]   // 1, 2, 3번째 다시 시도 전에 기다리는 초
     /// 다음 다시 시도까지 남은 초와 몇 번째인지 (기다리는 중일 때만)
     @Published var playRetry: (left: Int, attempt: Int)?
@@ -2346,7 +2338,6 @@ struct SettingsPanel: View {
     @AppStorage("autoUpdateCheck") var autoUpdateCheck = true
     @AppStorage("autoUpdateInstall") var autoUpdateInstall = true   // Runner.autoInstallKey
     @AppStorage("autoPlayRetry") var autoPlayRetry = true   // Runner.playRetryKey
-    @AppStorage("playOnOpen") var playOnOpen = false         // Runner.playOnOpenKey
     @AppStorage("autoPatchCheck") var autoPatchCheck = true   // Runner.patchCheckKey
     @AppStorage("gameLanguageFollows") var gameLanguageFollows = true   // AppLanguage.followGameKey
     /// '새 버전 자동 확인'과 '알아서 설치'를 스위치 하나로: 켜면 둘 다 켜고, 끄면 둘 다 꺼요 (확인만 켠 예전 값은 켜진 것으로 보여요)
@@ -2713,7 +2704,6 @@ struct SettingsPanel: View {
                 Toggle("게임 패치 자동 확인", isOn: $autoPatchCheck)
                 Toggle("게임시작이 안 되면 다시 시도", isOn: $autoPlayRetry)
                     .onChange(of: autoPlayRetry) { _, on in if !on { r.cancelPlayRetry() } }
-                Toggle("런처를 열면 바로 게임시작", isOn: $playOnOpen)
                 Toggle("게임하는 동안 macOS 게임 모드 켜기", isOn: r.toggle("game_mode_force"))
                     .disabled(r.settings["game_mode_tool"] != "1")
             } header: {
@@ -2722,7 +2712,6 @@ struct SettingsPanel: View {
                 FoldNote(lines: ["미리 켜 두면 게임시작이 빨라져요. 공식 실행기는 창 없이 켜져 업데이트를 확인한 뒤 멈춰 있어서 CPU를 쓰지 않고, 런처를 닫으면 같이 꺼져요.",
                                  "공식 실행기를 끄지 않으면 게임하는 동안 CPU 코어 하나를 계속 써요.",
                                  "패치 자동 확인: 런처 창을 닫고 메뉴 막대에만 있을 때 6시간마다, 전원이 연결되어 있으면 공식 실행기를 창 없이 잠깐 켜서 패치가 있으면 받아요.",
-                                 "바로 게임시작: 런처를 열고 몇 초 뒤 준비가 되면 게임시작을 대신 눌러요. 업데이트를 받는 중이거나 런처 업데이트가 있으면 누르지 않아요.",
                                  "다시 시도: 공식 실행기나 게임이 뜨지 않으면 5초, 10초, 20초 뒤에 세 번까지 게임시작을 다시 눌러요. 서버 접속 대기는 게임 안에서 해요.",
                                  r.settings["game_mode_tool"] == "1"
                                      ? "게임 모드는 CPU와 GPU를 게임에 먼저 주고 컨트롤러와 에어팟의 지연을 줄여요. Wine 게임은 macOS가 알아보지 못할 때가 많아서 게임하는 동안만 강제로 켜고, 끝나면 원래대로 돌려놔요."
