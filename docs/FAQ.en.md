@@ -36,7 +36,7 @@ The launcher lost track of the game. It searches again every 30 seconds while op
 
 ### 8. How do I check or repair the game files?
 
-The launcher never touches game files. **Advanced > Find and Check the Game > Game Folder Check** only checks what the game needs (engine, DX11/DX12, anti-cheat). Downloading, patching and repairing are the official launcher's job; to see it press **Show Launcher** on the main screen.
+The launcher never touches game files. Downloading, patching and repairing are the official launcher's job; to see it press **Show Launcher** on the main screen.
 
 ### 9. Can the launcher pre-download the next update?
 
@@ -50,7 +50,7 @@ The official launcher lost a file (d3d9.dll) after an engine switch. It's put ba
 
 ### 11. The game window never shows up and memory keeps growing
 
-This happens on macOS 26.2 and older (15 too). Updating macOS to 27 fixed it for everyone who tried. **Advanced > Troubleshooting > Memory guard (before the game window appears)** stops the game before it eats all your memory.
+This happens on macOS 26.2 and older (15 too). Updating macOS to 27 fixed it for everyone who tried. The launcher's memory guard (always on) stops the game before it eats all your memory.
 
 ### 12. The game froze, or Wine keeps running after I quit
 
@@ -88,7 +88,7 @@ That's DX11. Set **Graphics > Graphics Engine** > DirectX to **Auto** or DX12.
 
 ### 20. Login fails with error -21001, or the login page keeps loading
 
-The game couldn't reach its config or login servers. Windows players get this too, so it's the network, not Wine. Check that `login.elementagames.com` opens in your browser, then try another network (a phone hotspot worked for one player) or a VPN to Singapore or Japan. If you use a proxy, put it in **Advanced > Environment variables > Proxy** as `host:port` or `socks5://host:port`. Downloads and login traffic go through it; whether the game itself follows it isn't confirmed yet. Leave it empty to turn it off.
+The game couldn't reach its config or login servers. Windows players get this too, so it's the network, not Wine. Check that `login.elementagames.com` opens in your browser, then try another network (a phone hotspot worked for one player) or a VPN to Singapore or Japan. If you use a proxy, put it in **Advanced > Environment variables > Proxy** as `host:port` or `socks5://host:port`. It's handed to the official launcher, the game and its login page, but we haven't confirmed yet which of them actually use it. Leave it empty to turn it off.
 
 ### 21. I play on more than one account. Can I switch quickly?
 
@@ -114,7 +114,7 @@ Turn off **Graphics > Display > Retina resolution (sharper but heavier)**. It tu
 
 ### 26. The game freezes for good (GPU hang), sometimes with a “Turn off Metal 4” notice
 
-Every GPU freeze we've seen so far happened with Metal 4. It's off by default now; if you turned it on, turn off **Advanced > Graphics > Render with Metal 4** or press **Turn off Metal 4** on the notice. If it still freezes in heavy scenes, turn off **Graphics > Graphics Engine > MetalFX upscaler (DLSS)** and lower volumetric fog and lighting in the game.
+Every GPU freeze we've seen so far happened with Metal 4. It's off by default now; if you turned it on, turn off **Experimental > Graphics > Render with Metal 4** or press **Turn off Metal 4** on the notice. If it still freezes in heavy scenes, turn off **Graphics > Graphics Engine > MetalFX upscaler (DLSS)** and lower volumetric fog and lighting in the game.
 
 ### 27. Freezes in cutscenes, broken graphics, or a weaker Mac
 
@@ -126,7 +126,7 @@ Yes, **Graphics > Display > DX11 frame limit** (30/40/60/90/120 or Auto). It onl
 
 ### 29. How do I see FPS?
 
-Turn on **Graphics > Display > Metal HUD (shows FPS and GPU time)**. The main screen also shows your average FPS if **Advanced > Graphics > Game recording** isn't set to minimum.
+Turn on **Graphics > Display > Metal HUD (shows FPS and GPU time)**.
 
 ### 30. The first sessions stutter a lot
 
@@ -174,7 +174,7 @@ Pick **Graphics > Game graphics > Quiet** (60 FPS, lower quality) and turn on **
 
 ### 40. What's arm64 Wine?
 
-**Experimental > Wine > arm64 Wine (without Rosetta)** runs Wine and graphics without Rosetta. Needs macOS 27 or newer. It's experimental: only checked up to the game window, it draws with a different translator instead of D3DMetal and MetalFX, and nobody knows yet how the anti-cheat sees it. Turning it off goes back to the normal Wine.
+**Experimental > Wine > arm64 Wine (without Rosetta)** runs Wine and graphics without Rosetta. Needs macOS 27 or newer. It's experimental: only checked up to the game window, it draws with a different translator instead of D3DMetal (MetalFX only with DirectX 11 chosen), and nobody knows yet how the anti-cheat sees it. Turning it off goes back to the normal Wine.
 
 ### 41. Custom environment variables
 
