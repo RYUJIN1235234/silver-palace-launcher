@@ -2199,7 +2199,7 @@ cmd_status() {
   echo "incident=$(incident_latest)"
   echo "shader_warm_due=$(shader_warm_due && echo 1 || echo 0)"
   echo "shader_warm_running=$(warm_running && echo 1 || echo 0)"   # "<때> <종류> <zip>": 멈춤이나 크래시 순간에 떠 둔 마지막 보고서
-  cmd_playtime | grep -E '^(playtime_(total|today|week|sessions)|fps_(avg|low|games))='
+  cmd_playtime | grep -E '^(playtime_(total|today|week|sessions)|fps_(avg|low|games)|power_(cpu_w|gpu_w|games)|temp_(cpu|gpu)_c|sensor_games)='
 }
 # 한 번에 점검: "check=<항목>|<ok|warn|fail>|<값>" 줄을 찍어요 (앱이 항목마다 설명과 고치기 단추를 붙여요).
 # 아무것도 켜거나 바꾸지 않아요. 항목: disk runtime prefix rosetta graphics game launcher download space leftovers network
@@ -3296,6 +3296,8 @@ perf_begin() { # 새 판: 앞 판 기록(3분 넘게 적힌 것)은 .prev로 남
 perf_summary() { # <기록 파일> <EARLY 분>
   LC_ALL=C awk -v early="$2" '
     /^#/ { next }
+    NF >= 13 { p = $3; if ($10 != "-" && $11 != "-") { wn[p]++; wc[p] += $10; wg[p] += $11 }
+      if ($12 != "-" && $12 + 0 > tc[p]) tc[p] = $12 + 0; if ($13 != "-" && $13 + 0 > tg[p]) tg[p] = $13 + 0 }
     NF >= 9 { p = $3; seen[p] = 1; n[p]++; m[p] += $5; if ($5 + 0 > mx[p]) mx[p] = $5 + 0; c[p] += $6
       if ($4 == "y" && $7 != "-") { fn[p]++; fs[p] += $7; gs[p] += $9; if (!(p in lo) || ($8 + 0 < lo[p])) lo[p] = $8 + 0 } }
     END {
@@ -3303,6 +3305,8 @@ perf_summary() { # <기록 파일> <EARLY 분>
       for (p = 0; p <= 2; p++) {
         if (!seen[p]) continue
         printf "%s: %d min, game memory avg %.1f GB, peak %.1f GB, CPU avg %d%% (100%% = one core)", name[p], n[p], m[p] / n[p] / 1024, mx[p] / 1024, c[p] / n[p]
+        if (wn[p]) printf ", power avg CPU %.1f W GPU %.1f W", wc[p] / wn[p], wg[p] / wn[p]
+        if (tc[p] || tg[p]) printf ", hottest CPU %s C GPU %s C", (tc[p] ? tc[p] : "?"), (tg[p] ? tg[p] : "?")
         if (fn[p]) printf ", FPS avg %d, lowest second %d, GPU %.1f ms a frame (%d min in front with Metal HUD)\n", fs[p] / fn[p], lo[p], gs[p] / fn[p], fn[p]
         else if (p) printf ", FPS not recorded (turn on Metal HUD in Settings > Graphics and keep the game in front)\n"
         else printf "\n"
@@ -3323,13 +3327,32 @@ perf_report() { # 보고서의 State 아래에 넣는 줄들: 마지막 판, 그
 # 지난 뒤(타이틀·로그인 말고 실제로 노는 때), 게임이 맨 앞이던 분만 세요. 잰 분이 없으면 적지 않아요. 최근 50판만 남겨요.
 fps_history_add() {
   local line
-  line="$(LC_ALL=C awk '!/^#/ && NF >= 9 && $3 == 2 && $4 == "y" && $7 ~ /^[0-9]+$/ { n++; s += $7; if (lo == "" || $8 + 0 < lo) lo = $8 + 0 }
-    END { if (n) printf "%.0f %d %d\n", s / n, lo, n }' "$PERF_SERIES" 2>/dev/null || true)"
+  # 그 뒤 네 칸: 같은 분들의 CPU/GPU 평균 전력(W)과 가장 높았던 CPU/GPU 온도(°C) (spsensors, 못 읽었으면 -)
+  line="$(LC_ALL=C awk '!/^#/ && NF >= 9 && $3 == 2 && $4 == "y" && $7 ~ /^[0-9]+$/ { n++; s += $7; if (lo == "" || $8 + 0 < lo) lo = $8 + 0
+      if (NF >= 13) { if ($10 != "-") { c += $10; nc++ } if ($11 != "-") { g += $11; ng++ }
+        if ($12 != "-" && $12 + 0 > ct) ct = $12 + 0; if ($13 != "-" && $13 + 0 > gt) gt = $13 + 0 } }
+    END { if (n) printf "%.0f %d %d %s %s %s %s\n", s / n, lo, n, nc ? sprintf("%.1f", c / nc) : "-", ng ? sprintf("%.1f", g / ng) : "-", ct ? sprintf("%.0f", ct) : "-", gt ? sprintf("%.0f", gt) : "-" }' "$PERF_SERIES" 2>/dev/null || true)"
   [ -n "$line" ] || return 0
   echo "$(date +%s) $line" >> "$FPS_HISTORY"
   tail -n 50 "$FPS_HISTORY" > "$FPS_HISTORY.tmp" 2>/dev/null && mv -f "$FPS_HISTORY.tmp" "$FPS_HISTORY" || rm -f "$FPS_HISTORY.tmp"
 }
+# 전력과 온도 (spsensors, 관리자 암호 없이 읽어요): 게임하는 동안 10초마다 한 줄을 SENSOR_SERIES에 적고, 1분마다 성능 줄에
+# 그 1분의 평균 CPU/GPU 전력(W)과 가장 높았던 CPU/GPU 온도(°C)를 붙여요. 못 읽는 맥이면 "-"예요.
+sensors_start() { # 도우미를 켜고 pid를 sp에 둬요 (감시꾼 셸에서 바로 불러요: 도우미는 부모가 없어지면 스스로 꺼져요)
+  local b; b="$(res_exe spsensors)" && [ -x "$b" ] || return 0
+  : > "$SENSOR_SERIES" 2>/dev/null || return 0
+  "$b" 10 >> "$SENSOR_SERIES" 2>/dev/null &
+  sp=$!
+}
+sensors_since() { # <epoch>  그 뒤 줄들의 "<CPU W 평균> <GPU W 평균> <CPU °C 최고> <GPU °C 최고>" (없으면 "- - - -")
+  LC_ALL=C awk -v t="$1" '$1 > t && NF >= 5 {
+      if ($2 != "-") { c += $2; nc++ } if ($3 != "-") { g += $3; ng++ }
+      if ($4 != "-" && $4 + 0 > ct) ct = $4 + 0; if ($5 != "-" && $5 + 0 > gt) gt = $5 + 0 }
+    END { printf "%s %s %s %s\n", nc ? sprintf("%.1f", c / nc) : "-", ng ? sprintf("%.1f", g / ng) : "-", ct ? sprintf("%.0f", ct) : "-", gt ? sprintf("%.0f", gt) : "-" }' \
+    "$SENSOR_SERIES" 2>/dev/null || echo "- - - -"
+}
 cmd_play_watch() {
+  local sp="" pw
   local i now start="" seen="" hb=0 pid cpu lg t quiet low=0 hung=0 hung_at=0 fp bg=0 want armed mc=0 wc=0 wp="" w0 mfx mtl4
   local inc_done=0 warm=0 k
   local pt=0 pcs="" wt="" hl="" hoff=0 hfr=-1 ph cs mb hud sz fa fl gm rec glp=""
@@ -3355,6 +3378,7 @@ cmd_play_watch() {
   : > "$MEM_SERIES"; w0="$(date +%s)"
   rec=full   # 기록 수준 설정은 0.4.3에서 뺐어요 (늘 전체)
   perf_begin
+  sensors_start
   if [ "$(setting game_mode_force)" = 1 ]; then game_mode_force_begin; fi
   while game_up; do
     sleep 3
@@ -3420,7 +3444,8 @@ cmd_play_watch() {
         fi
       fi
       read -r fa fl gm t <<< "$hud"; if [[ "$t" =~ ^-?[0-9]+$ ]]; then hfr=$t; fi
-      echo "$(( (now - w0) / 60 )) $(date +%H:%M) $ph $([ "$fp" = "$pid" ] && echo y || echo n) ${mb:-0} $(( (cs - pcs) * 100 / (now - pt) )) $fa $fl $gm" >> "$PERF_SERIES"
+      pw="$(sensors_since "$pt")"
+      echo "$(( (now - w0) / 60 )) $(date +%H:%M) $ph $([ "$fp" = "$pid" ] && echo y || echo n) ${mb:-0} $(( (cs - pcs) * 100 / (now - pt) )) $fa $fl $gm $pw" >> "$PERF_SERIES"
       pcs="$cs"; pt=$now
     fi
     if [ $hung = 1 ] && [ "$(setting auto_quit)" = 1 ] && [ $((now - hung_at)) -ge $HANG_QUIT_AFTER ]; then
@@ -3429,6 +3454,7 @@ cmd_play_watch() {
       break
     fi
   done
+  if [ -n "$sp" ]; then kill "$sp" 2>/dev/null || true; fi
   if [ $warm = 1 ]; then rm -f "$PLAY_OPEN"; else
     echo "$start $(date +%s)" > "$PLAY_OPEN"; play_session_close
     fps_history_add
@@ -3483,6 +3509,13 @@ cmd_playtime() { # 모두, 오늘, 최근 7일, 판 수, 마지막 판 (초)
   # 최근 5판의 FPS: 잰 분만큼 무게를 둔 평균, 판마다 가장 낮은 1초의 평균, 판 수
   tail -n 5 "$FPS_HISTORY" 2>/dev/null | LC_ALL=C awk '$2 ~ /^[0-9]+$/ && $4 ~ /^[0-9]+$/ && $4 > 0 { g++; m += $4; s += $2 * $4; l += $3 }
     END { if (g) printf "fps_avg=%.0f\nfps_low=%.0f\nfps_games=%d\n", s / m, l / g, g; else print "fps_games=0" }' || true
+  # 최근 5판의 전력과 온도 (0.4.4부터 적어요): 잰 분만큼 무게를 둔 CPU/GPU 평균 전력, 판마다 가장 높았던 온도의 평균
+  tail -n 5 "$FPS_HISTORY" 2>/dev/null | LC_ALL=C awk '$4 ~ /^[0-9]+$/ && $4 > 0 && NF >= 8 {
+      if ($5 != "-" && $6 != "-") { pm += $4; c += $5 * $4; g += $6 * $4; pg++ }
+      if ($7 != "-") { ct += $7; nct++ } if ($8 != "-") { gt += $8; ngt++ } }
+    END { if (pg) printf "power_cpu_w=%.1f\npower_gpu_w=%.1f\npower_games=%d\n", c / pm, g / pm, pg
+          if (nct) printf "temp_cpu_c=%.0f\n", ct / nct; if (ngt) printf "temp_gpu_c=%.0f\n", gt / ngt
+          print "sensor_games=" (pg > nct ? (pg > ngt ? pg : ngt) : (nct > ngt ? nct : ngt)) }' || true
 }
 
 # ---------- 문제 보고서 ----------
@@ -3675,7 +3708,7 @@ cmd_report() { # [--app <런처 앱>] [--incident <종류>]  logs/report-*.txt�
     report_tail "Crash record" "$cr" 80
     report_tail "Memory guard report" "$mq" 120
     if [ -s "$MEM_SERIES" ]; then report_tail "Memory before the game window, last game start (time, all Wine MB, game MB, processes, pressure, game CPU time, game threads)" "$MEM_SERIES" 30; fi
-    report_tail "Performance per minute, last game (minutes since start, time, phase 0 no window yet / 1 first $PERF_EARLY min / 2 after, game in front, game MB, CPU %, FPS avg, lowest second, GPU ms)" "$PERF_SERIES" 70
+    report_tail "Performance per minute, last game (minutes since start, time, phase 0 no window yet / 1 first $PERF_EARLY min / 2 after, game in front, game MB, CPU %, FPS avg, lowest second, GPU ms, CPU W, GPU W, hottest CPU C, hottest GPU C)" "$PERF_SERIES" 70
     report_tail "Game and official launcher search history" "$EXES_HISTORY" 15
     report_tail "Launcher play log" "$(newest "$LOG_DIR"/play-*.log)" 30
     if [ -z "$dg" ] || [ "$dlog" != "$ll" ]; then report_tail "Official launcher log" "$ll" 20; fi   # 진단 기록이면 아래 요약이 대신해요

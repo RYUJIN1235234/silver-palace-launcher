@@ -448,6 +448,12 @@ final class Runner: ObservableObject {
     var fpsGames: Int { Int(status["fps_games"] ?? "") ?? 0 }
     var fpsAvg: Int? { fpsGames > 0 ? Int(status["fps_avg"] ?? "") : nil }
     var fpsLow: Int? { fpsGames > 0 ? Int(status["fps_low"] ?? "") : nil }
+    /// 최근 5판의 평균 전력(W)과 판마다 가장 높았던 온도의 평균(°C) (spsensors, 0.4.4부터; 기록이 없으면 nil)
+    var powerCPU: Double? { Double(status["power_cpu_w"] ?? "") }
+    var powerGPU: Double? { Double(status["power_gpu_w"] ?? "") }
+    var tempCPU: Int? { Int(status["temp_cpu_c"] ?? "") }
+    var tempGPU: Int? { Int(status["temp_gpu_c"] ?? "") }
+    var sensorGames: Int { Int(status["sensor_games"] ?? "") ?? 0 }
 
     /// 메뉴 막대 맨 위 한 줄
     var menuStatusLine: String {
@@ -2230,6 +2236,20 @@ struct ContentView: View {
             GridRow {
                 stat("이번 주", Fmt.duration(r.playedWeek))
                 fpsStat
+            }
+            // 전력과 온도: 평균 FPS와 같은 분(게임이 맨 앞, 타이틀 뒤)에 잰 값. 기록이 생긴 뒤에만 보여요
+            if r.sensorGames > 0 {
+                GridRow {
+                    if let c = r.powerCPU, let g = r.powerGPU {
+                        stat("평균 전력", String(format: "%.0f W", c + g), note: String(format: "CPU %.0f · GPU %.0f", c, g))
+                            .help("최근 5판에서 게임이 맨 앞에 있던 때의 칩 전력 평균이에요 (CPU + GPU).")
+                    } else { stat("평균 전력", "—") }
+                    if r.tempCPU != nil || r.tempGPU != nil {
+                        stat("최고 온도", (r.tempCPU ?? r.tempGPU).map { "\($0)°C" } ?? "—",
+                             note: r.tempCPU != nil ? r.tempGPU.map { "GPU \($0)°C" } : nil)
+                            .help("최근 5판에서 판마다 가장 뜨거웠던 CPU 온도의 평균이에요. 옆은 GPU예요. 너무 뜨거우면 맥이 스스로 속도를 낮춰요.")
+                    } else { stat("최고 온도", "—") }
+                }
             }
         }
     }
