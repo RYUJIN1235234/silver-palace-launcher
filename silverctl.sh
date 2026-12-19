@@ -3234,6 +3234,13 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
     if [ -n "$sl" ]; then printf '\n### Silver Wine notes in the official launcher log\n```\n%s\n```\n' "$sl"; fi
     report_tail "Game log" "$gl" 60
     report_tail "FSR frame generation -> MetalFX bridge log (fsr_metalfx)" "$LOG_DIR/fsrmfx.log" 30
+    if [ "$(setting fsr_metalfx)" = 1 ]; then   # 다리가 왜 안 쓰였는지 보려고: 쓸 수 있는 상태인지와 게임이 켤 때 읽는 Engine.ini 줄들
+      printf '\n### FSR frame generation state\n```\nbridge usable: %s, applied mark: %s\n' \
+        "$(fsr_metalfx_dir >/dev/null 2>&1 && echo yes || echo no)" "$([ -f "$FSR_FG_MARK" ] && tr '\n' ' ' < "$FSR_FG_MARK" || echo none)"
+      awk '{ sub(/\r$/, "") } /^\[/ { sec = $0 } /FI\.Load|DLSSG\.Load|FrameGen|FrameInterp/ { print sec " " $0 }' \
+        "$(saved_dir)/Config/WindowsClient/Engine.ini" 2>/dev/null | LC_ALL=C cut -c1-200 | head -n 20
+      printf '```\n'
+    fi
     if [ -n "$gfx" ] && [ -f "$gfx" ]; then report_tail "Graphics check-up (./silverctl.sh gfx-probe)" "$gfx" 120; fi
     if [ -n "$dg" ]; then
       printf '\n### Diagnostic log (%s)\n```\n%s\n```\n' "$(basename "$dlog")" "$dg"
