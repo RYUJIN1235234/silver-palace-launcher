@@ -433,25 +433,26 @@ final class Runner: ObservableObject {
             logLine(text)
             showNotice(text, actions: actions)
         }
-        // 게임이 그래픽 멈춤(UE의 GPUCrash/Hang)으로 꺼졌으면 한 번 알려요 (gpu_crash="<때> <그때 MetalFX 0/1>"). 그때 MetalFX가
-        // 켜져 있었고 지금도 켜져 있으면 끄는 버튼을 같이 보여요. MetalFX를 끌지는 사용자가 골라요.
+        // 게임이 GPU 멈춤으로 꺼졌으면 한 번 알려요 (gpu_crash="<때> <그때 MetalFX 0/1> <그때 Metal 4 0/1>"). 그때 켜져 있었고
+        // 지금도 켜져 있는 것을 끄는 버튼을 같이 보여요: 멈춤 기록이 모두 Metal 4였어서 Metal 4가 먼저예요. 끌지는 사용자가 골라요.
         let gc = (s["gpu_crash"] ?? "").split(separator: " ")
-        if gc.count == 2, let t = Double(gc[0]), t > UserDefaults.standard.double(forKey: "gpuCrashSeen") {
+        if gc.count >= 2, let t = Double(gc[0]), t > UserDefaults.standard.double(forKey: "gpuCrashSeen") {
             UserDefaults.standard.set(t, forKey: "gpuCrashSeen")
             cancelPlayRetry()
             var actions: [(title: String, run: () -> Void)] = [(title: String(localized: "문제 보고…"), run: { self.makeReport() })]
-            let text: String
-            if gc[1] == "1" && settings["metalfx"] != "0" {
-                text = String(localized: "게임이 그래픽 멈춤(GPU 응답 없음)으로 꺼졌어요. MetalFX(DLSS)를 켠 채 높은 그래픽 설정으로 하다가 대화 장면으로 넘어갈 때 이렇게 꺼졌다는 보고가 있어요. MetalFX를 끄고 게임 안 안티에일리어싱을 TSR이나 FSR로 바꾸고, 볼류메트릭 안개와 조명 품질을 중간으로 낮추면 나아질 수 있어요.")
-                actions.insert((title: String(localized: "MetalFX 끄기"), run: {
-                    self.settings["metalfx"] = "0"
-                    self.run(["set", "metalfx", "0"], quiet: true) { _, ok in
-                        if !ok { self.refresh(); return }
-                        self.showNotice(String(localized: "MetalFX를 껐어요. 다음에 게임을 켜면 게임 설정에서 안티에일리어싱을 TSR이나 FSR로 골라 주세요."))
-                    }
-                }), at: 0)
-            } else {
-                text = String(localized: "게임이 그래픽 멈춤(GPU 응답 없음)으로 꺼졌어요. 게임 안 그래픽 설정(해상도, 볼류메트릭 안개와 조명 품질)을 낮추면 나아질 수 있어요. 문제 보고를 보내 주면 원인을 찾는 데 도움이 돼요.")
+            var text = String(localized: "게임이 그래픽 멈춤(GPU 응답 없음)으로 꺼졌어요.")
+            let mtl4 = gc.count >= 3 && gc[2] == "1" && settings["metal4"] != "0"
+            let mfx = gc[1] == "1" && settings["metalfx"] != "0"
+            if mtl4 {
+                text += " " + String(localized: "지금까지 확인된 GPU 멈춤은 모두 Metal 4로 그릴 때였어요. Metal 4를 끄면 나아질 가능성이 커요.")
+                actions.insert((title: String(localized: "Metal 4 끄기"), run: { self.turnOff("metal4", String(localized: "Metal 4를 껐어요. 다음 게임시작부터 Metal 3 방식으로 그려요.")) }), at: 0)
+            }
+            if mfx {
+                text += " " + String(localized: "MetalFX(DLSS)를 켠 채 높은 그래픽 설정에서 멈췄다는 보고도 있어요. 그래도 멈추면 MetalFX를 끄고 게임 안 안티에일리어싱을 TSR이나 FSR로 바꿔 보세요.")
+                actions.insert((title: String(localized: "MetalFX 끄기"), run: { self.turnOff("metalfx", String(localized: "MetalFX를 껐어요. 다음에 게임을 켜면 게임 설정에서 안티에일리어싱을 TSR이나 FSR로 골라 주세요.")) }), at: mtl4 ? 1 : 0)
+            }
+            if !mtl4 && !mfx {
+                text += " " + String(localized: "게임 안 그래픽 설정(해상도, 볼류메트릭 안개와 조명 품질)을 낮추면 나아질 수 있어요. 문제 보고를 보내 주면 원인을 찾는 데 도움이 돼요.")
             }
             logLine(text)
             showNotice(text, actions: actions)
@@ -1028,6 +1029,14 @@ final class Runner: ObservableObject {
                         then?()
                     }
                 })
+    }
+    /// 설정 하나를 끄고, 되면 알려요 (GPU 멈춤 알림의 단추)
+    func turnOff(_ k: String, _ done: String) {
+        settings[k] = "0"
+        run(["set", k, "0"], quiet: true) { _, ok in
+            if !ok { self.refresh(); return }
+            self.showNotice(done)
+        }
     }
     func toggle(_ k: String) -> Binding<Bool> {
         Binding(get: { self.settings[k] == "1" },
@@ -2604,7 +2613,7 @@ struct SettingsPanel: View {
             } header: {
                 Text("그래픽")
             } footer: {
-                FoldNote(lines: ["게임을 하다가 화면이 굳으면 꺼 보세요. 끄면 D3DMetal 4가 DX12를 예전 Metal 3 방식으로 그려요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요.",
+                FoldNote(lines: ["기본은 꺼져 있어요. 켜면 D3DMetal 4가 DX12를 Metal 4 방식으로 그리는데, 지금까지 확인된 GPU 멈춤은 모두 이때였어요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요.",
                                  "메모리가 16GB 이하인 맥에서만 걸려요. D3DMetal이 게임에 알려 주는 그래픽 메모리를 맥 메모리의 절반으로 줄여서 (16GB 맥은 8GB) macOS와 Wine이 쓸 메모리를 남겨요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요.",
                                  r.settings["record"] == "light"
                                      ? "게임하는 동안 플레이 시간만 적어요. 메인 화면의 평균 FPS와 문제 보고의 성능 기록이 비어요."
