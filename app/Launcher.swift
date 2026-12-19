@@ -1097,17 +1097,18 @@ final class Runner: ObservableObject {
 
     // MARK: 셰이더 캐시 (D3DMetal, DXMT가 번역해 둔 게임 셰이더, macOS 캐시 폴더)
     @Published var shaderBytes: Int64 = 0
+    @Published var shaderBackupBytes: Int64 = 0   // 백업과 내보내기에 들어가는 몫 (arm64 DX12 저장분은 빼요: 크고, 드라이버가 바뀌면 못 써요)
     @Published var shaderBackup: String?   // 런처 안에 있는 가장 최근 백업 파일 이름
     private var shaderTag = ""               // 내보낼 파일 이름에 붙는 게임 버전과 칩 (v1.0.0.17_M5Pro)
     func loadShaderInfo() {
         run(["shader-cache", "info"], quiet: true) { out, _ in
-            var total: Int64 = 0, backup: String?
+            var total: Int64 = 0, base: Int64 = 0, backup: String?
             if let t = Runner.parse(out)["shader_tag"] { self.shaderTag = t }
             for l in out.split(separator: "\n") {
-                if l.hasPrefix("shader_cache="), let n = l.split(separator: "|").last.flatMap({ Int64($0) }) { total += n }
+                if l.hasPrefix("shader_cache="), let n = l.split(separator: "|").last.flatMap({ Int64($0) }) { total += n; if !l.hasPrefix("shader_cache=kosmickrisp|") { base += n } }
                 if l.hasPrefix("shader_backup=") { backup = l.dropFirst("shader_backup=".count).split(separator: "|").first.map(String.init) }
             }
-            self.shaderBytes = total; self.shaderBackup = backup
+            self.shaderBytes = total; self.shaderBackupBytes = base; self.shaderBackup = backup
         }
     }
     func shaderCache(_ args: [String], done: String) {
@@ -2704,10 +2705,10 @@ struct SettingsPanel: View {
                 }
                 HStack {
                     Button("백업") { r.shaderCache(["backup"], done: String(localized: "셰이더 캐시를 백업했어요.")) }
-                        .disabled(r.shaderBytes == 0)
+                        .disabled(r.shaderBackupBytes == 0)
                     Button("백업으로 되돌리기") { r.shaderCache(["restore"], done: String(localized: "셰이더 캐시를 백업으로 되돌렸어요.")) }
                         .disabled(r.shaderBackup == nil)
-                    Button("내보내기…") { r.exportShaders() }.disabled(r.shaderBytes == 0)
+                    Button("내보내기…") { r.exportShaders() }.disabled(r.shaderBackupBytes == 0)
                     Button("가져오기…") { r.importShaders() }
                     Button("지우기…") { askClearShaders = true }.disabled(r.shaderBytes == 0)
                         .confirmationDialog("셰이더 캐시를 지울까요?", isPresented: $askClearShaders) {

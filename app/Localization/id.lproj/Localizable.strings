@@ -738,7 +738,7 @@
 "셰이더 캐시 넣는 중" = "Memasang cache shader";
 "셰이더 캐시를 풀지 못했어요." = "Cache shader tidak bisa dibongkar.";
 "묶음 안에 게임 셰이더 캐시가 없어요." = "File ini tidak berisi cache shader game.";
-"shader-cache 뒤에 info, backup, restore, import, clear 가운데 하나를 주세요." = "Berikan info, backup, restore, atau import, clear setelah shader-cache.";
+"shader-cache 뒤에 info, backup, restore, import, clear 가운데 하나를 주세요." = "Berikan info, backup, restore, import, atau clear setelah shader-cache.";
 "공식 실행기의 게임 다운로드 누르기" = "Menekan Unduh Game di launcher resmi";
 "공식 실행기가 게임을 받기 시작했어요" = "Launcher resmi mulai mengunduh game";
 "공식 실행기 창을 열었어요. 거기서 게임 다운로드를 마저 진행해 주세요 (%@). 기록: %@" = "Launcher resmi sudah dibuka. Lanjutkan mulai unduh game di sana (%@). Log: %@";

@@ -738,7 +738,7 @@
 "셰이더 캐시 넣는 중" = "Mise en place du cache de shaders";
 "셰이더 캐시를 풀지 못했어요." = "Impossible de décompresser le cache de shaders.";
 "묶음 안에 게임 셰이더 캐시가 없어요." = "Le fichier ne contient pas de cache de shaders du jeu.";
-"shader-cache 뒤에 info, backup, restore, import, clear 가운데 하나를 주세요." = "Indique info, backup, restore ou import, clear après shader-cache.";
+"shader-cache 뒤에 info, backup, restore, import, clear 가운데 하나를 주세요." = "Indique info, backup, restore, import ou clear après shader-cache.";
 "공식 실행기의 게임 다운로드 누르기" = "Appui sur Télécharger le jeu dans le lanceur officiel";
 "공식 실행기가 게임을 받기 시작했어요" = "Le lanceur officiel a commencé à télécharger le jeu";
 "공식 실행기 창을 열었어요. 거기서 게임 다운로드를 마저 진행해 주세요 (%@). 기록: %@" = "Lanceur officiel ouvert. Terminez-y le lancement du téléchargement du jeu (%@). Journal : %@";
