@@ -67,6 +67,11 @@ final class Runner: ObservableObject {
     @Published var cleanItems: [CleanItem] = []
     @Published var rollbackVersion: String?
     @Published var report: ReportDraft?
+    /// 맥북 에어용 설정 창 (AirPresetSheet)
+    @Published var airSheet = false
+    @Published var airPlan: [AirChange] = []
+    @Published var airFG = ""          // usable, 아니면 못 쓰는 까닭 (silverctl air_fg_state)
+    @Published var airGameLater = false   // 게임 설정 파일이 아직 없어요: 해상도와 프레임 제한은 다음 게임시작 때
     @Published var releaseNotes: String?
     @Published var releaseURL: String?
     @Published var releaseVersion: String?   // 변경 사항을 불러온 릴리스의 버전 (태그에서 v를 뗀 것)
@@ -400,6 +405,12 @@ final class Runner: ObservableObject {
         guard !s.isEmpty else { return }
         let was = gameRunning, first = !statusLoaded, wasMissing = homeMissing
         status = s
+        // 맥북 에어면 에어용 설정을 한 번 권해요 (처음 설정이 끝난 뒤, 게임이 꺼져 있을 때). 나중에는 설정 > 그래픽에서 켜요
+        if isAir && !airPreset && !gameRunning && !UserDefaults.standard.bool(forKey: "airOffered")
+            && !UserDefaults.standard.bool(forKey: "needSetupMode") && report == nil && !showUpdate {
+            UserDefaults.standard.set(true, forKey: "airOffered")
+            openAirSheet()
+        }
         // 데이터 폴더를 옮겨 둔 외장 디스크가 빠져 있으면 한 번 알려요 (다시 연결하면 상태 확인에서 저절로 이어져요)
         if homeMissing && !wasMissing {
             notice = String(localized: "‘\(homeDisk)’ 디스크가 연결되어 있지 않아요. 게임과 Wine이 이 디스크에 있어서, 연결하기 전에는 게임을 켜거나 받을 수 없어요. 디스크를 연결하면 런처가 저절로 알아채고 이어서 쓸 수 있어요.")
@@ -528,6 +539,36 @@ final class Runner: ObservableObject {
     /// 새 Wine을 못 받으면 쓰던 Wine이 그대로 남아서, 고른 값도 원래대로 돌려요.
     /// 저사양 호환: 문제가 잦은 그래픽 기능을 끄고 가벼운 값으로 한 번에 바꿔요. 끄면 켜기 전 값으로 돌려요.
     /// 저사양 Wine이 준비돼 있으면 그것도 바꿔 끼워요 (내려받기가 있어서 silverctl이 알려 주면 여기서 해요).
+    var isAir: Bool { status["mac_air"] == "1" }
+    var airPreset: Bool { status["air_preset"] == "1" }
+    struct AirChange: Hashable { let key: String, from: String, to: String }
+    /// 바뀔 것을 먼저 읽고 창을 열어요 (프레임 생성은 쓸 수 있으면 켜는 쪽으로 보여 줘요)
+    func openAirSheet() {
+        run(["air-preset", "plan", "--fg", "1"], quiet: true) { out, _ in
+            var plan: [AirChange] = []
+            for l in out.split(separator: "\n") {
+                if l.hasPrefix("air_change=") {
+                    let f = l.dropFirst("air_change=".count).split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+                    if f.count == 3 { plan.append(AirChange(key: f[0], from: f[1], to: f[2])) }
+                } else if l.hasPrefix("air_fg=") { self.airFG = String(l.dropFirst("air_fg=".count)) }
+                else if l.hasPrefix("air_game=") { self.airGameLater = l.hasSuffix("=later") }
+            }
+            self.airPlan = plan
+            self.airSheet = true
+        }
+    }
+    /// 맥북 에어용 설정: 기본 해상도, 60 FPS 제한, 고르면 프레임 생성(FSR -> MetalFX, 60). 끄면 켜기 전 값으로 돌려요
+    func setAirPreset(_ on: Bool, fg: Bool = false) {
+        status["air_preset"] = on ? "1" : "0"
+        run(on ? ["air-preset", "on", "--fg", fg ? "1" : "0"] : ["air-preset", "off"]) { out, ok in
+            self.refresh()
+            guard ok else { return }
+            let m = Runner.parse(out)
+            self.showNotice(!on ? String(localized: "에어용 설정을 끄고 전에 쓰던 값으로 돌렸어요.")
+                            : m["air_game"] == "later" ? String(localized: "에어용 설정을 켰어요. 해상도와 프레임 제한은 게임을 처음 켠 다음 게임시작 때 들어가요.")
+                            : String(localized: "에어용 설정을 켰어요. 다음 게임시작부터 적용돼요."))
+        }
+    }
     func setLowSpec(_ on: Bool) {
         status["low_spec"] = on ? "1" : "0"
         run(["low-spec", on ? "on" : "off"]) { out, ok in
@@ -1564,6 +1605,7 @@ struct ContentView: View {
         .sheet(isPresented: $showLog) { LogSheet(r: r) }
         .sheet(isPresented: $r.showUpdate) { UpdateSheet(r: r, art: official.background) }
         .sheet(item: $r.report) { d in ReportSheet(r: r, draft: d) }
+        .sheet(isPresented: $r.airSheet) { AirPresetSheet(r: r) }
         .alert("설치된 실행 파일을 찾지 못했어요", isPresented: $askExe) {
             Button("게임 실행 파일 고르기…") { r.pickExe("game") }
             Button("나중에", role: .cancel) {}
@@ -2440,6 +2482,15 @@ struct SettingsPanel: View {
     }
     var graphicsTab: some View {
         Form {
+            if r.isAir || r.airPreset {
+                Section {
+                    Toggle("맥북 에어용 설정", isOn: Binding(get: { r.airPreset },
+                                                         set: { on in if on { r.openAirSheet() } else { r.setAirPreset(false) } }))
+                        .disabled(r.busy || r.gameRunning)
+                    Text("팬이 없는 맥북 에어에서 열을 덜 내게 기본 해상도, 60 FPS 제한, 쓸 수 있으면 프레임 생성을 한 번에 켜요. 끄면 켜기 전 값으로 돌아가요.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
             Section {
                 LabeledContent("엔진") {
                     Picker("엔진", selection: r.binding("engine")) {

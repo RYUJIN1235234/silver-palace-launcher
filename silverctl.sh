@@ -1130,6 +1130,7 @@ cmd_play() { # [--official|--launcher|--direct]
   if macos_old; then warn "macOS 26.2에서는 게임 창이 뜨지 않고 메모리만 늘어난다는 보고가 있어요. 26.6과 27에서는 게임이 켜졌어요. 게임이 안 켜지면 macOS를 업데이트해 주세요."; fi
   if ! game_up; then   # 그래픽이나 언어를 못 바꿔도 게임은 켜요
     ( start_preset_apply ) || true
+    ( air_pending_apply ) || true
     power_preset || true
     ( dx_apply ) || true
     ( hdr_off_apply ) >/dev/null 2>&1 || true
@@ -1944,6 +1945,8 @@ cmd_status() {
   echo "runtime_latest=$RUNTIME_NAME"
   echo "runtime_flavor=$(setting runtime_flavor)"
   echo "low_spec=$([ -f "$LOW_SPEC_SAVED" ] && echo 1 || echo 0)"
+  echo "mac_air=$(mac_air && echo 1 || echo 0)"
+  echo "air_preset=$([ -f "$AIR_SAVED" ] && echo 1 || echo 0)"
   echo "runtime_lite=$(lite_ready && echo 1 || echo 0)"
   echo "runtime_arm64=$(arm64_ready && echo 1 || { [ -n "$ARM64_SHA256" ] && echo macos || echo 0; })"   # macos: 나와 있지만 이 macOS에서는 안 돼요
   need="$(space_need)"; echo "disk_need=$need"
@@ -2192,6 +2195,120 @@ cmd_low_spec() { # <on|off>
       echo "low_spec=off" ;;
     *) die "low-spec 뒤에 on 또는 off를 주세요." ;;
   esac
+}
+# 맥북 에어 (팬 없음, 디스코드에 에어 사용자가 많아요): 팬이 없어서 오래 하면 열 때문에 느려져요. 에어용 설정 한 번으로
+# 기본(Retina 아닌) 해상도, 60 FPS 제한, 쓸 수 있으면 FSR 프레임 생성 -> MetalFX(화면 60, 실제로 그리는 건 30)를 켜요.
+# 켜기 전 값은 air-preset.saved에 적어 두고 off로 그 값만 돌려요 (그 사이에 바꾼 다른 게임 설정은 그대로 둬요).
+# 게임 설정 파일이 아직 없으면(처음 설치) 게임 쪽은 다음 게임시작 때 넣어요 (AIR_PENDING, air_game_apply).
+AIR_SAVED="$APP_HOME/air-preset.saved"
+AIR_PENDING="$APP_HOME/.air-preset-game"
+AIR_MODELS=" MacBookAir10,1 Mac14,2 Mac14,15 Mac15,12 Mac15,13 Mac16,12 Mac16,13 "   # M1-M4 에어 (모두 팬이 없어요)
+mac_air() { # 이 맥이 Apple Silicon 맥북 에어인가요. 모르는 모델 번호는 system_profiler의 모델 이름으로 한 번 보고 적어 둬요
+  local m c="$APP_HOME/.mac-air" v=""
+  m="$(sysctl -n hw.model 2>/dev/null || true)"
+  [ "$(uname -m)" = arm64 ] && [ -n "$m" ] || return 1
+  case "$m" in MacBookAir*) return 0 ;; MacBookPro*|Macmini*|iMac*|MacPro*) return 1 ;; esac
+  case "$AIR_MODELS" in *" $m "*) return 0 ;; esac
+  [ -f "$c" ] && v="$(awk -v m="$m" '$1 == m { print $2; exit }' "$c" 2>/dev/null)"
+  if [ -z "$v" ]; then
+    case "$(system_profiler SPHardwareDataType 2>/dev/null | awk -F': ' '/Model Name/ { print $2; exit }')" in
+      *"MacBook Air"*) v=1 ;; ?*) v=0 ;; *) return 1 ;;   # 못 읽으면 적지 않고 다음에 다시 봐요
+    esac
+    mkdir -p "$APP_HOME"; echo "$m $v" > "$c" 2>/dev/null || true
+  fi
+  [ "$v" = 1 ]
+}
+air_fg_state() { # 프레임 생성(FSR -> MetalFX)을 쓸 수 있으면 usable, 아니면 왜 못 쓰는지
+  local v
+  if runtime_arm64; then echo arm64; return; fi
+  [ "$(engine_current)" = d3dmetal ] || { echo engine; return; }
+  v="$(cut -d. -f1 "$ENGINE_DIR/d3dmetal/VERSION" 2>/dev/null || true)"
+  [[ "$v" =~ ^[0-9]+$ ]] && [ "$v" -ge 4 ] || { echo d3dmetal4; return; }
+  res_exe fsrmfx/x86_64-windows/amd_fidelityfx_framegeneration_dx12.dll >/dev/null 2>&1 || { echo missing; return; }
+  echo usable
+}
+air_points() { # 기본 해상도 = 주 화면의 포인트 크기 (앱이 SILVER_DISPLAY="가로x세로@배율"로 넘겨요). 모르면 빈 줄
+  local d="${SILVER_DISPLAY:-}"
+  [[ "$d" =~ ^([0-9]+)x([0-9]+)@[0-9]+$ ]] && echo "${BASH_REMATCH[1]} ${BASH_REMATCH[2]}"
+  return 0
+}
+AIR_GUS_KEYS="FrameRateLimit ResolutionSizeX ResolutionSizeY LastUserConfirmedResolutionSizeX LastUserConfirmedResolutionSizeY"
+air_game_want() { # <키>  에어용 설정이 게임 설정 파일에 넣는 값 (없으면 빈 줄)
+  local w h; read -r w h <<< "$(air_points)"
+  case "$1" in
+    FrameRateLimit) echo "60.000000" ;;
+    *ResolutionSizeX) echo "${w:-}" ;; *ResolutionSizeY) echo "${h:-}" ;;
+  esac
+}
+air_game_apply() { # 게임 설정 파일에 60 FPS 제한과 기본 해상도를 넣어요. 바꾸기 전 값은 air-preset.saved에 (처음 한 번만)
+  local f k v cur
+  f="$(gus_file)"; [ -f "$f" ] || return 1
+  ( config_backup auto ) >/dev/null 2>&1 || true
+  for k in $AIR_GUS_KEYS; do
+    v="$(air_game_want "$k")"; [ -n "$v" ] || continue
+    cur="$(ini_get "$f" /Script/Engine.GameUserSettings "$k")"
+    grep -q "^gus_$k=" "$AIR_SAVED" 2>/dev/null || echo "gus_$k=$cur" >> "$AIR_SAVED"
+    [ "$cur" = "$v" ] || ini_set "$f" /Script/Engine.GameUserSettings "$k" "$v"
+  done
+  rm -f "$AIR_PENDING" "$POWER_MARK"   # 배터리 프리셋이 되돌릴 때 이 값을 덮지 않게
+}
+air_pending_apply() { [ -f "$AIR_PENDING" ] && [ -f "$AIR_SAVED" ] || return 0; air_game_apply || true; }   # 게임시작 직전 (cmd_play)
+# 바뀔 것: "air_change=<이름>|<지금>|<바뀔 값>" (같으면 빼요), 프레임 생성 상태 air_fg=, 게임 설정 파일이 있는지 air_game=
+air_plan() { # <fg 0|1>
+  local fg="$1" f k v cur
+  if [ "$(setting retina)" != 0 ]; then echo "air_change=retina|1|0"; fi
+  f="$(gus_file)"
+  if [ -f "$f" ]; then
+    echo "air_game=file"
+    cur="$(ini_get "$f" /Script/Engine.GameUserSettings FrameRateLimit | cut -d. -f1)"
+    [ "$cur" = 60 ] || echo "air_change=fps|${cur:-?}|60"
+    v="$(air_points | tr ' ' x)"
+    cur="$(ini_get "$f" /Script/Engine.GameUserSettings ResolutionSizeX)x$(ini_get "$f" /Script/Engine.GameUserSettings ResolutionSizeY)"
+    [ -z "$v" ] || [ "$cur" = "$v" ] || echo "air_change=resolution|$cur|$v"
+  else
+    echo "air_game=later"; echo "air_change=fps|?|60"
+    v="$(air_points | tr ' ' x)"; [ -z "$v" ] || echo "air_change=resolution|?|$v"
+  fi
+  echo "air_fg=$(air_fg_state)"
+  if [ "$fg" = 1 ] && [ "$(air_fg_state)" = usable ]; then
+    [ "$(setting metalfx)" = 1 ] || echo "air_change=metalfx|0|1"
+    [ "$(setting fsr_metalfx)" = 1 ] || echo "air_change=fsr_metalfx|0|1"
+    [ "$(setting fsr_fps)" = 60 ] || echo "air_change=fsr_fps|$(setting fsr_fps)|60"
+  fi
+}
+cmd_air_preset() { # <plan|on|off> [--fg 0|1]
+  local a="${1:-}" fg=0 k v
+  [ "${2:-}" = --fg ] && fg="${3:-0}"
+  case "$a" in
+    plan) echo "mac_air=$(mac_air && echo 1 || echo 0)"; air_plan "$fg"; return 0 ;;
+    on|off) game_up && die "게임을 끈 뒤에 바꿔 주세요." ;;
+    *) die "air-preset 뒤에 plan, on, off 가운데 하나를 주세요." ;;
+  esac
+  if [ "$a" = on ]; then
+    if [ ! -f "$AIR_SAVED" ]; then
+      mkdir -p "$APP_HOME"
+      for k in retina metalfx fsr_metalfx fsr_fps; do echo "$k=$(setting "$k")"; done > "$AIR_SAVED"
+    fi
+    cmd_set retina 0 >/dev/null
+    if [ "$fg" = 1 ] && [ "$(air_fg_state)" = usable ]; then
+      cmd_set metalfx 1 >/dev/null; cmd_set fsr_metalfx 1 >/dev/null; cmd_set fsr_fps 60 >/dev/null; echo "air_fg_on=1"
+    fi
+    if air_game_apply; then echo "air_game=applied"; else : > "$AIR_PENDING"; echo "air_game=later"; fi
+    echo "air_preset=on"
+  else
+    [ -f "$AIR_SAVED" ] || { echo "air_preset=off"; return 0; }
+    local f; f="$(gus_file)"
+    while IFS='=' read -r k v; do
+      case "$k" in
+        gus_*) if [ -f "$f" ]; then   # 전에 없던 키는 지워요
+                 if [ -n "$v" ]; then ini_set "$f" /Script/Engine.GameUserSettings "${k#gus_}" "$v"; else ini_del "$f" /Script/Engine.GameUserSettings "${k#gus_}"; fi
+               fi ;;
+        retina|metalfx|fsr_metalfx|fsr_fps) cmd_set "$k" "$v" >/dev/null 2>&1 || true ;;
+      esac
+    done < "$AIR_SAVED"
+    rm -f "$AIR_SAVED" "$AIR_PENDING"
+    echo "air_preset=off"
+  fi
 }
 # 배터리라서 ‘조용히’로 바꿔 둔 값(프레임 제한과 품질 단계)만 백업 값으로 돌려요. 그 사이에 바꾼 다른 설정(해상도 등)은 그대로 둬요
 preset_restore() { # <백업 id>
@@ -3568,7 +3685,7 @@ cmd_uninstall() { # --keep-game | --all
     home_missing && die "데이터 폴더가 있는 디스크가 연결되어 있지 않아요: %s" "$(readlink "$APP_HOME")"
     rm -rf "$WINE_DIR" "$RUNTIMES_DIR" "$ENGINE_DIR" "$CACHE_DIR" "$LOG_DIR" "$SETTINGS" "$APP_HOME/exes.conf" \
       "$KEEPER_PID" "$SHOW_FLAG" "$LAUNCHER_STALE" "$WARM_FLAG" "$PAUSED_FLAG" "$APP_HOME"/.runtime-new.* "$APP_HOME/.runtime-old" \
-      "$APP_HOME/accounts" "$APP_HOME/low-spec.saved" "$APP_HOME/low-spec.fsrmark" "$APP_HOME/shader-backups"   # 저장한 로그인은 게임과 같이 남기지 않아요
+      "$APP_HOME/accounts" "$APP_HOME/low-spec.saved" "$APP_HOME/low-spec.fsrmark" "$AIR_SAVED" "$AIR_PENDING" "$APP_HOME/shader-backups"   # 저장한 로그인은 게임과 같이 남기지 않아요
     echo "게임과 공식 실행기는 여기에 남겨 뒀어요: $PREFIX"
     echo "uninstalled=keep-game"
   fi
@@ -3885,7 +4002,7 @@ main() {
     open-c) cmd_open_c ;; open-game) cmd_open_game ;;
     check-update) cmd_check_update "$@" ;; self-update) cmd_self_update "$@" ;; update-result) cmd_update_result ;;
     self-rollback) cmd_self_rollback "$@" ;; link-game) cmd_link_game "$@" ;; find-exes) need_prefix; EXES_WHY=find-exes find_exes ;;
-    preset) cmd_preset "$@" ;; low-spec) cmd_low_spec "$@" ;; config-backup) cmd_config_backup "$@" ;; config-backups) cmd_config_backups ;; config-restore) cmd_config_restore "$@" ;;
+    preset) cmd_preset "$@" ;; low-spec) cmd_low_spec "$@" ;; air-preset) cmd_air_preset "$@" ;; config-backup) cmd_config_backup "$@" ;; config-backups) cmd_config_backups ;; config-restore) cmd_config_restore "$@" ;;
     shader-cache) cmd_shader_cache "$@" ;; account) cmd_account "$@" ;;
     probe) cmd_probe "$@" ;; play) cmd_play "$@" ;; stop) cmd_stop ;; repair) cmd_repair ;; status) cmd_status ;; logs) cmd_logs ;;
     download-status) cmd_download_status ;; download-resume) cmd_download_resume ;; game-update) cmd_game_update "$@" ;; launcher-keeper) cmd_launcher_keeper ;;

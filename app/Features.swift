@@ -605,6 +605,88 @@ struct ReportSheet: View {
     }
 }
 
+// MARK: - MacBook Air preset
+
+/// 맥북 에어용 설정 창: 바뀌는 것을 지금 값과 함께 보여 주고 한 번에 켜요. 켜기 전 값은 silverctl이 air-preset.saved에 적어 둬요
+struct AirPresetSheet: View {
+    @ObservedObject var r: Runner
+    @Environment(\.dismiss) private var dismiss
+    @State private var fg = true
+    static let fgKeys: Set<String> = ["metalfx", "fsr_metalfx", "fsr_fps"]
+    var usable: Bool { r.airFG == "usable" }
+    var rows: [Runner.AirChange] { r.airPlan.filter { fg && usable || !Self.fgKeys.contains($0.key) } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("맥북 에어용 설정").font(.system(size: 15, weight: .semibold))
+            Text("이 맥은 팬이 없는 맥북 에어예요. 오래 하면 열 때문에 느려질 수 있어서 아래 값을 한 번에 바꿔요. 바꾸기 전 값은 적어 두고, 설정 > 그래픽에서 끄면 그대로 돌아가요.")
+                .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 6) {
+                if rows.isEmpty { Text("이미 에어에 맞는 값이에요.").font(.system(size: 12)) }
+                ForEach(rows, id: \.self) { c in
+                    HStack {
+                        Text(Self.name(c.key)).font(.system(size: 12, weight: .medium))
+                        Spacer()
+                        Text(verbatim: Self.value(c.key, c.from) + "  →  " + Self.value(c.key, c.to))
+                            .font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Ink.well))
+            if r.airGameLater {
+                Text("게임 설정 파일은 게임을 한 번 켜야 생겨요. 해상도와 프레임 제한은 그다음 게임시작 때 넣어요.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            if usable {
+                Toggle("프레임 생성도 켜기 (실험)", isOn: $fg)
+                Text("화면에는 60 FPS로 보이고 실제로 그리는 프레임은 30이라 맥이 덜 뜨거워져요. 입력은 조금 늦게 느껴질 수 있어요. 게임 안에서 AMD의 서명된 파일 대신 런처의 파일이 쓰여서, 안티치트(ACE)가 이를 문제 삼으면 계정이 정지될 수 있어요.")
+                    .font(.caption).foregroundStyle(Ink.waiting).fixedSize(horizontal: false, vertical: true)
+            } else if let why = Self.fgWhy(r.airFG) {
+                Text(why).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Spacer()
+                Button("나중에") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("켜기") { r.setAirPreset(true, fg: fg && usable); dismiss() }
+                    .keyboardShortcut(.defaultAction).disabled(r.busy || r.gameRunning)
+            }
+        }
+        .padding(20)
+        .frame(width: 480)
+        .background(Ink.ground)
+    }
+
+    static func name(_ k: String) -> LocalizedStringKey {
+        switch k {
+        case "retina": return "Retina 해상도"
+        case "resolution": return "게임 해상도"
+        case "fps": return "게임 프레임 제한"
+        case "metalfx": return "MetalFX 업스케일러 (DLSS)"
+        case "fsr_metalfx": return "FSR 프레임 생성을 MetalFX로 (실험)"
+        case "fsr_fps": return "프레임 생성 프레임 제한"
+        default: return LocalizedStringKey(k)
+        }
+    }
+    static func value(_ k: String, _ v: String) -> String {
+        if v == "?" { return String(localized: "아직 없음") }
+        switch k {
+        case "retina", "metalfx", "fsr_metalfx": return v == "1" ? String(localized: "켬") : String(localized: "끔")
+        case "fps", "fsr_fps": return v == "off" || v == "0" ? String(localized: "끔") : v + " FPS"
+        default: return v
+        }
+    }
+    static func fgWhy(_ s: String) -> String? {
+        switch s {
+        case "d3dmetal4": return String(localized: "프레임 생성은 D3DMetal 4가 있어야 해요. 설정 > 그래픽에서 받은 뒤 이 설정을 다시 켜면 같이 켤 수 있어요.")
+        case "engine": return String(localized: "프레임 생성은 D3DMetal 엔진에서만 돼요.")
+        case "arm64": return String(localized: "arm64 Wine에서는 프레임 생성을 쓸 수 없어요.")
+        case "missing": return String(localized: "이 런처에는 프레임 생성 파일이 없어요.")
+        default: return nil
+        }
+    }
+}
+
 // MARK: - Update notes
 
 struct UpdateSheet: View {
