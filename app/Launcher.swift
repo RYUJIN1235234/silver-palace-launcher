@@ -1202,11 +1202,11 @@ final class OfficialArt: ObservableObject {
     /// The official manifest's language key for the launcher's current language (see Language.swift).
     static func preferredLang() -> String { AppLanguage.current.officialCode }
 
-    /// 공식 실행기의 template 폴더 (Wine 사용자 이름은 crossover 등으로 달라요)
+    /// 공식 실행기의 template 폴더 (Wine 사용자 이름은 crossover예요. 0.4.2의 arm64 Wine은 맥 계정 이름을 써서 다른 폴더가 남아 있을 수 있어요)
     func templateDir() -> URL? {
         let users = home.appendingPathComponent("prefix/drive_c/users")
         let fm = FileManager.default
-        for u in (try? fm.contentsOfDirectory(atPath: users.path)) ?? [] {
+        for u in ["crossover"] + ((try? fm.contentsOfDirectory(atPath: users.path)) ?? []) {
             let t = users.appendingPathComponent(u).appendingPathComponent("AppData/Roaming/SilverPalaceLauncherGlobal/template")
             if fm.fileExists(atPath: t.appendingPathComponent("manifest.json").path) { return t }
         }
