@@ -56,7 +56,7 @@ Belum ada laporan: macOS 26.3 sampai 26.5, Mac dengan 8 GB, chip M1 dan M2, sert
 
 ## Memulai
 
-Saat pertama kali dibuka, launcher akan menanyakan bahasa. Anda bisa memilih dari 12 bahasa yang didukung game dan menggantinya nanti di **Pengaturan > Launcher**.
+Saat pertama kali dibuka, launcher akan menanyakan bahasa. Anda bisa memilih dari 12 bahasa yang didukung game dan menggantinya nanti di **Pengaturan > Umum**.
 
 Tombol besar di kanan bawah menunjukkan langkah berikutnya. Cukup tekan sesuai urutan.
 
@@ -96,7 +96,7 @@ Silver Palace adalah game Unreal Engine 5, jadi mesin grafis bawaannya adalah D3
 
 ## Pembaruan launcher
 
-Saat dibuka, launcher memeriksa versi baru; jika ada, launcher menampilkan perubahannya lalu memperbarui diri. File yang diunduh diperiksa checksum dan tanda tangannya, dan versi sebelumnya disimpan sehingga bisa dikembalikan di **Pengaturan > Launcher**.
+Saat dibuka, launcher memeriksa versi baru; jika ada, launcher menampilkan perubahannya lalu memperbarui diri. File yang diunduh diperiksa checksum dan tanda tangannya, dan versi sebelumnya disimpan sehingga bisa dikembalikan di **Pengaturan > Umum**.
 
 ## Jika ada masalah
 

@@ -56,7 +56,7 @@ Aún sin informes: macOS 26.3 a 26.5, Mac con 8 GB, chips M1 y M2, y FPS y memor
 
 ## Primeros pasos
 
-La primera vez que lo abres, el lanzador te pregunta el idioma. Puedes elegir entre los 12 idiomas del juego y cambiarlo después en **Configuración > Lanzador**.
+La primera vez que lo abres, el lanzador te pregunta el idioma. Puedes elegir entre los 12 idiomas del juego y cambiarlo después en **Configuración > General**.
 
 El botón grande de abajo a la derecha muestra el siguiente paso. Solo tienes que pulsarlo en orden.
 
@@ -96,7 +96,7 @@ La **compatibilidad con tpshell** de **Avanzado > Antitrampas** viene desactivad
 
 ## Actualizaciones del lanzador
 
-Al iniciarse, el lanzador busca una versión nueva; si la hay, muestra las novedades y se actualiza. Comprueba la suma de verificación y la firma del archivo descargado y conserva la versión anterior, que puedes restaurar en **Configuración > Lanzador**.
+Al iniciarse, el lanzador busca una versión nueva; si la hay, muestra las novedades y se actualiza. Comprueba la suma de verificación y la firma del archivo descargado y conserva la versión anterior, que puedes restaurar en **Configuración > General**.
 
 ## Si algo falla
 

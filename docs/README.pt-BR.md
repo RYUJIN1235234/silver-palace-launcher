@@ -56,7 +56,7 @@ Ainda sem relatos: macOS 26.3 a 26.5, Macs com 8 GB, chips M1 e M2, e FPS e mem�
 
 ## Primeiros passos
 
-Na primeira vez, o launcher pergunta o idioma. Você pode escolher entre os 12 idiomas do jogo e mudar depois em **Ajustes > Launcher**.
+Na primeira vez, o launcher pergunta o idioma. Você pode escolher entre os 12 idiomas do jogo e mudar depois em **Ajustes > Geral**.
 
 O botão grande no canto inferior direito mostra o próximo passo. É só apertar na ordem.
 
@@ -96,7 +96,7 @@ A **compatibilidade com tpshell** em **Avançado > Anticheat** vem desativada em
 
 ## Atualizações do launcher
 
-Ao abrir, o launcher procura uma versão nova; se houver, mostra as novidades e se atualiza. Ele confere o checksum e a assinatura do arquivo baixado e guarda a versão anterior, que pode ser restaurada em **Ajustes > Launcher**.
+Ao abrir, o launcher procura uma versão nova; se houver, mostra as novidades e se atualiza. Ele confere o checksum e a assinatura do arquivo baixado e guarda a versão anterior, que pode ser restaurada em **Ajustes > Geral**.
 
 ## Se algo der errado
 

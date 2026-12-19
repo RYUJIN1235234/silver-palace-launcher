@@ -57,13 +57,13 @@ Not reported yet: macOS 26.3 to 26.5, Macs with 8 GB, M1 and M2 chips, and FPS a
 ## Using the app
 
 The window follows the layout of the same author's Azur Promilia launcher. The top shows the official launcher's own
-background art (or, if you turn it on in Settings > Launcher, the hero video from the official website, playing silently);
+background art (or, if you turn it on in Settings > General, the hero video from the official website, playing silently);
 the bar at the bottom holds a readiness card, the title, one big button and **Settings**. Art and video come from the
 official sources and are stored only on your Mac (they are not in this repository or in releases).
 
 On first launch the launcher asks for its language. It offers the 12 languages the game ships (Korean, English, Japanese,
 Simplified and Traditional Chinese, Thai, French, German, Spanish, Russian, Portuguese and Indonesian) and preselects your
-Mac's language, or English. You can change it later in Settings > Launcher.
+Mac's language, or English. You can change it later in Settings > General.
 
 The big button walks you through the steps:
 1. **Set Up**: downloads the Silver Wine runtime (about 295 MB) and creates the Windows environment.
@@ -77,7 +77,7 @@ The big button walks you through the steps:
    checks a one-time launch value (`-Key`, shared memory and a pipe) from the launcher and quits within seconds without it.
    The launcher presses the official launcher's own Start button, so that value never passes through this app.
    If the official launcher or the game does not come up, it presses Start again after 5, 10 and 20 seconds (Settings >
-   Launcher > Retry when Play fails; a banner shows the countdown with **Try Now** and **Stop**).
+   Advanced > Retry when Play fails; a banner shows the countdown with **Try Now** and **Stop**).
 
 **Settings** (⌘,) slides in from the right: Game / Wine (the Silver Wine in use, winecfg, terminal) / Graphics (D3DMetal or DXMT,
 MetalFX, GPTK import, Retina, Metal HUD, macOS Game Mode) / Launcher (language, after the game, menu bar and shortcuts, playtime,
@@ -111,7 +111,7 @@ one go, and offers a fix button where there is one. It changes nothing by itself
 - **Report a Problem**: builds an English report (environment, state and recent logs) with email addresses, your user name,
   home folder path and launch tokens hidden, lets you read and edit it, then opens a prefilled GitHub issue. You may write the description in your own language.
 - **Game Mode**: optionally forces macOS Game Mode on while you play (uses `gamepolicyctl`, which comes with Xcode).
-- **Controller button icons** (Settings > Advanced > Controller): the game reads controllers only as XInput (Xbox) pads, so
+- **Controller button icons** (Settings > Game > Controller): the game reads controllers only as XInput (Xbox) pads, so
   a DualSense shows Y A X prompts. Choose PlayStation and the launcher sets the game's own `SP.KeyIcon.ForceDeviceSet`
   value in the user config file `Engine.ini` before play, so the game uses its PS5 button icons (Xbox forces the Xbox
   icons; Game default removes the line). Game files are not touched.
@@ -128,12 +128,12 @@ While you play, a few more things happen on their own:
 
 - The official launcher runs only to start the game and while it downloads or patches the game. While this launcher's
   window is open, it starts the official launcher hidden in advance and pauses it (`SIGSTOP`) once it has checked for
-  updates, so Play only wakes it and presses its Start button, and the main screen shows each step (Settings > Launcher >
+  updates, so Play only wakes it and presses its Start button, and the main screen shows each step (Settings > Advanced >
   **Pre-start the official launcher when this launcher opens**, on by default). Closing the window or quitting the app
   quits it.
 - The official launcher keeps one CPU core busy even after the game is up. The game keeps running without it once it has
   started, but quitting it earlier made the game quit too, so the launcher quits it once the game window is up and the
-  game has run for 2 minutes (Settings > Launcher > **Quit the official launcher once the game window is up**, on by default). A window you
+  game has run for 2 minutes (Settings > Advanced > **Quit the official launcher once the game window is up**, on by default). A window you
   opened with **Show Launcher** and a launcher that is downloading are left alone. With the setting off, the launcher is
   moved to macOS background priority (`taskpolicy -b`) instead, and back when the game ends or when you open its window
   (`./silverctl.sh set launcher_bg 0` turns that off too).
@@ -146,11 +146,11 @@ While you play, a few more things happen on their own:
 ### Launcher updates
 
 On start and every 3 hours the launcher checks the latest GitHub release. When a newer version exists it shows a banner
-with **Update** and **What's New** (the release notes). With Settings > Launcher > Install new versions automatically (on
+with **Update** and **What's New** (the release notes). With Settings > General > Update the launcher automatically (on
 by default) it updates by itself when the window opens, unless the game runs, Game Start or a download is in progress, or
 the official launcher window is shown. Updating downloads `SilverPalaceLauncher.zip`, checks its SHA-256 (computed by GitHub), bundle ID,
 version and code signature, then quits and reopens as the new version. The version it replaced is kept, so Settings >
-Launcher can roll back to it. It only replaces the app inside /Applications or ~/Applications. Game updates are done by
+General can roll back to it. It only replaces the app inside /Applications or ~/Applications. Game updates are done by
 the official launcher.
 
 ### Publishing a release
@@ -181,18 +181,18 @@ distribution of the whole D3DMetal.framework and the redist files (sections 2A(i
 release of this repo has the GPTK 4.0 beta 4 `redist` folder, unmodified, with Apple's License.rtf. On macOS 27 the
 launcher shows that license in Settings > Graphics > Get D3DMetal 4 and downloads it only after you agree
 (`./silverctl.sh d3dmetal-license`, `./silverctl.sh get-d3dmetal --accept`); it checks the SHA-256 and Apple's
-signature before installing. The `d3dmetal-3.0` release holds GPTK 3.0 the same way: Settings > Graphics > D3DMetal
-version switches between 4.0 beta (default) and 3.0 (`get-d3dmetal --accept 3`; 3.0 also runs below macOS 27).
+signature before installing. The `d3dmetal-3.0` release holds GPTK 3.0 the same way: Settings > Graphics > D3DMetal >
+Change… switches between 4.0 beta (default) and 3.0 (`get-d3dmetal --accept 3`; 3.0 also runs below macOS 27).
 This launcher is free, which that license requires. You can still download
-"Evaluation environment for Windows games" from developer.apple.com and import it yourself (Settings > Graphics >
-Import…); on older macOS, use GPTK 3.0 that way. If a Mac on macOS 27 still has an imported D3DMetal 3,
+"Evaluation environment for Windows games" from developer.apple.com and import it yourself (Settings > Graphics > D3DMetal >
+Change… > Import…); on older macOS, use GPTK 3.0 that way. If a Mac on macOS 27 still has an imported D3DMetal 3,
 Settings > Graphics suggests getting D3DMetal 4.
 
 On Macs with 16 GB of memory or less, D3DMetal would tell the game it can use about two thirds of the Mac's memory as
 graphics memory (Metal's recommended working set, about 10.7 GB on a 16 GB Mac). The launcher lowers that to half of the
 Mac's memory (8 GB on a 16 GB Mac) so macOS and Wine keep enough: `spvram.dylib` (`app/spvram.m`) is loaded into the
 Wine processes and caps `recommendedMaxWorkingSetSize`, which D3DMetal passes on to the game. Setting `vram_cap`
-(Settings > Graphics) is off by default until it has been tried in game (ACE has not been tested with it); Macs with more than 16 GB are not touched. `SILVER_VRAM_CAP_MB=<MB>`
+(Settings > Advanced) is off by default until it has been tried in game (ACE has not been tested with it); Macs with more than 16 GB are not touched. `SILVER_VRAM_CAP_MB=<MB>`
 forces a value for testing.
 
 ## Command line
@@ -249,7 +249,7 @@ Since sp13 the Dock and menu bar stay hidden while the game is full screen and i
 - `install-runtime` replaces the Wine in `wine/` in place. It refuses while the game, the official launcher or any other
   Wine program runs, and puts the old Wine back if the swap fails.
 - When a launcher update brings a newer Silver Wine, the app replaces it by itself the next time nothing is running.
-  Settings > Wine has the same action as a button.
+  Settings > Advanced > Wine has the same action as a button.
 - `install-runtime --from <tar.xz>` installs a Wine you built yourself (for example with `runtime/build-wine.sh`). It is
   named after its `.silver-wine` marker, and the launcher never replaces it by itself; `install-runtime` without
   `--from` goes back to Silver Wine.
@@ -263,7 +263,7 @@ The game folder contains Tencent's Anti-Cheat Expert (ACE), which stock Wine can
 ported the ACE patches of Linux dw-proton to CrossOver 26.3, and Silver Wine builds them in: Rosetta 2 exception fixes
 (`0F 1F` NOP, privileged instructions), msync fixes for UE5's many worker threads, the ntoskrnl kernel functions,
 callbacks and server objects that ACE's kernel component needs, and NtDelayExecution waits on QPC. Silver Wine's
-`.silver-wine` marker says `ace=builtin`, so they are always on; Settings > Advanced only has the tpshell switch (see
+`.silver-wine` marker says `ace=builtin`, so they are always on; Settings > Experimental only has the tpshell switch (see
 `set tpshell` above). No patch files are stored here: `runtime/build-wine.sh` downloads them at pinned commits, and its
 header lists each one.
 

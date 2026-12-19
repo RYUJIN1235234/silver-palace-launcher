@@ -56,7 +56,7 @@ Noch keine Berichte: macOS 26.3 bis 26.5, Macs mit 8 GB, M1- und M2-Chips sowie 
 
 ## Erste Schritte
 
-Beim ersten Start fragt der Launcher nach seiner Sprache. Du kannst aus den 12 Sprachen des Spiels wählen und sie später unter **Einstellungen > Launcher** ändern.
+Beim ersten Start fragt der Launcher nach seiner Sprache. Du kannst aus den 12 Sprachen des Spiels wählen und sie später unter **Einstellungen > Allgemein** ändern.
 
 Die große Taste unten rechts zeigt den nächsten Schritt. Drück sie einfach der Reihe nach.
 
@@ -96,7 +96,7 @@ Die **tpshell-Kompatibilität** unter **Erweitert > Anti-Cheat** ist bei neuen I
 
 ## Launcher-Updates
 
-Beim Start sucht der Launcher nach einer neuen Version; gibt es eine, zeigt er die Neuerungen und aktualisiert sich. Er prüft Prüfsumme und Signatur der geladenen Datei und behält die vorherige Version, die du unter **Einstellungen > Launcher** wiederherstellen kannst.
+Beim Start sucht der Launcher nach einer neuen Version; gibt es eine, zeigt er die Neuerungen und aktualisiert sich. Er prüft Prüfsumme und Signatur der geladenen Datei und behält die vorherige Version, die du unter **Einstellungen > Allgemein** wiederherstellen kannst.
 
 ## Wenn etwas nicht klappt
 
