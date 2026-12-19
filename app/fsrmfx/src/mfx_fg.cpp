@@ -132,7 +132,9 @@ struct MfxFgContext {
     bool loggedFallback = false;
     bool noHudless = false;
     bool noRealOut = false;
-    bool forceAsync = false; // FSRMFX_ASYNC=1: run the MetalFX step on the swapchain's async queue (test knob)
+    // Run the MetalFX step on the swapchain's async queue so it overlaps the game's rendering: about 5% more
+    // frames on an M5 Pro (title and field). FSRMFX_ASYNC=0 turns it off.
+    bool forceAsync = true;
 
     // FSRMFX_TIMING=1: GPU time of the MetalFX step, logged every few hundred generated frames
     struct Timing {
@@ -569,7 +571,10 @@ ffxReturnCode_t MfxFgProvider::CreateContext(ffxContext* context, ffxCreateConte
     c->displaySize = desc->displaySize;
     c->noHudless = EnvOn("FSRMFX_NO_HUDLESS");
     c->noRealOut = EnvOn("FSRMFX_NO_REALOUT");
-    c->forceAsync = EnvOn("FSRMFX_ASYNC");
+    {
+        char v[8] = {};
+        if (GetEnvironmentVariableA("FSRMFX_ASYNC", v, sizeof v) > 0 && v[0] == '0') c->forceAsync = false;
+    }
     if (EnvOn("FSRMFX_TIMING")) TimingInit(c);
     mfx_log("frame generation context %ux%u (max render %ux%u, flags 0x%X): in-between frames come from MetalFX",
             desc->displaySize.width, desc->displaySize.height, desc->maxRenderSize.width, desc->maxRenderSize.height, desc->flags);

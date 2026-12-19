@@ -26,4 +26,4 @@ Test knobs (environment, read when the game creates frame generation):
 - `FSRMFX_TIMING=1`: meant to log the GPU time of the MetalFX step, but D3DMetal returns the same timestamp at both ends, so nothing is logged; use the Metal HUD GPU times instead.
 - `FSRMFX_NO_REALOUT=1`: don't ask NGX for its copy of the real frame.
 - `FSRMFX_NO_HUDLESS=1`: don't pass the HUD-less color.
-- `FSRMFX_ASYNC=1`: let the swapchain run the MetalFX step on its async queue, overlapping the game's rendering (about 5% more frames at the title screen, not checked in the field yet).
+- `FSRMFX_ASYNC=0`: don't run the MetalFX step on the swapchain's async queue (on by default: about 5% more frames on an M5 Pro, 97 vs 92 shown at the same field spot).
