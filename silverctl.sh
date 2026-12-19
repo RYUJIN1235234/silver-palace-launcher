@@ -41,7 +41,7 @@
 #
 # 앱이 읽는 출력: 'key=value' 상태 줄, '==> 단계' 줄, 'progress=<0~100> <설명>' 진행률 줄
 #
-# 설정: engine(d3dmetal/dxmt) metalfx(0/1, D3DMetal의 MetalFX로 DLSS) dx(auto/11/12) metal_hud(0/1) retina(0/1) left_cmd_ctrl(0/1) extra_args(게임에 넘길 인자)
+# 설정: engine(d3dmetal/dxmt) metalfx(0/1, D3DMetal의 MetalFX로 DLSS) dx(auto/11/12) metal_hud(0/1) retina(0/1) left_cmd_ctrl(0/1) extra_args(예전 게임 인자, 더 이상 쓰지 않아요)
 #       game_hangul(0/1, 게임 안 한글 입력) game_mode_force(0/1, Xcode 필요) auto_quit(0/1, 멈춘 게임 자동 종료) tpshell(0/1, 실버 와인)
 #       launcher_close(0/1, 게임 창이 뜨면 숨긴 공식 실행기를 꺼요) launcher_bg(0/1, 끄지 않을 때 백그라운드 우선순위로)
 #       launcher_warm(0/1, 런처 앱을 열면 공식 실행기를 숨긴 채 미리 켜 둬요)
@@ -165,7 +165,7 @@ download() {
 # ---------- 설정 ----------
 setting_default() {
   case "$1" in
-    engine) echo d3dmetal ;; dx) echo auto ;; runtime_flavor) echo standard ;; pad_icons) echo game ;; metal_hud|retina|game_mode_force|auto_quit|power_preset|wine_log|web_gpu|vram_cap|raytracing|fsr_metalfx) echo 0 ;;
+    engine) echo d3dmetal ;; dx) echo auto ;; dxmt_fps) echo off ;; runtime_flavor) echo standard ;; pad_icons) echo game ;; metal_hud|retina|game_mode_force|auto_quit|power_preset|wine_log|web_gpu|vram_cap|raytracing|fsr_metalfx|accounts|pad_sdl) echo 0 ;;
     left_cmd_ctrl|game_hangul|tpshell|launcher_bg|launcher_close|launcher_warm|mem_guard) echo 1 ;; record) echo full ;; metalfx) echo "$METALFX_DEFAULT" ;; metal4) echo 0 ;; log_keep_days|log_max_gb) echo 0 ;; *) echo "" ;;
   esac
 }
@@ -179,9 +179,12 @@ cmd_set() { # <이름> <값>
   case "$k" in
     engine) case "$v" in d3dmetal|dxmt) ;; *) die "engine은 d3dmetal 또는 dxmt" ;; esac ;;
     dx) case "$v" in auto|11|12) ;; *) die "dx는 auto, 11, 12" ;; esac ;;
-    metal_hud|retina|left_cmd_ctrl|metalfx|game_hangul|game_mode_force|auto_quit|tpshell|launcher_bg|launcher_close|launcher_warm|power_preset|mem_guard|web_gpu|metal4|vram_cap|raytracing|fsr_metalfx)
+    metal_hud|retina|left_cmd_ctrl|metalfx|game_hangul|game_mode_force|auto_quit|tpshell|launcher_bg|launcher_close|launcher_warm|power_preset|mem_guard|web_gpu|metal4|vram_cap|raytracing|fsr_metalfx|accounts|pad_sdl)
       case "$v" in 0|1) ;; *) die "%s는 0 또는 1" "$k" ;; esac ;;
     extra_args) ;;
+    env_vars) env_vars_check "$v" ;;
+    dxmt_fps) case "$v" in off|auto|30|40|60|90|120) ;; *) die "dxmt_fps는 off, auto, 30, 40, 60, 90, 120" ;; esac ;;
+    proxy) [ -z "$v" ] || [[ "$v" =~ ^((https?|socks5h?)://)?[A-Za-z0-9.-]+:[0-9]{1,5}$ ]] || die "프록시는 주소:포트 꼴로 넣어 주세요 (예: 127.0.0.1:7890, socks5://127.0.0.1:1080)." ;;
     record) case "$v" in full|light) ;; *) die "record는 full 또는 light" ;; esac ;;
     wine_log) case "$v" in 0|1|2) ;; *) die "wine_log는 0, 1, 2" ;; esac ;;
     log_keep_days) case "$v" in 0|1|3|5|14) ;; *) die "log_keep_days는 0, 1, 3, 5, 14" ;; esac ;;
@@ -227,7 +230,7 @@ cmd_set() { # <이름> <값>
         ( preset_restore "$(cat "$POWER_MARK")" ) >/dev/null 2>&1 || true
         rm -f "$POWER_MARK"
       fi ;;
-    metalfx|metal4|raytracing|vram_cap|fsr_metalfx|tpshell|metal_hud|record|engine|wine_log|retina)
+    metalfx|metal4|raytracing|vram_cap|fsr_metalfx|tpshell|metal_hud|record|engine|wine_log|retina|env_vars|proxy|dxmt_fps|pad_sdl)
       rm -f "$LAUNCHER_STALE"
       if launcher_up; then
         if launcher_in_use; then touch "$LAUNCHER_STALE"; else cmd_launcher_quit >/dev/null 2>&1 || true; fi
@@ -235,9 +238,32 @@ cmd_set() { # <이름> <값>
   esac
   echo "$k=$v"
 }
+# 직접 넣는 환경 변수 (설정 env_vars, 고급 탭): "이름=값 이름=값" (값에 띄어쓰기는 못 써요). Wine과 그 안의 모든 프로그램
+# (공식 실행기, 게임)이 받고, 런처가 넣는 값보다 나중에 들어가서 같은 이름이면 이 값이 이겨요. Wine이 제 파일을 찾는 데 쓰는
+# 이름과 다른 라이브러리를 끼워 넣는 이름(DYLD_*, LD_*)은 막아요: 잘못 넣으면 Wine이 아예 안 켜지거나 엉뚱한 코드가 게임에 들어가요.
+ENV_BLOCKED='^(DYLD_.*|LD_.*|WINEPREFIX|WINESERVER|WINELOADER|WINEDLLPATH|WINEARCH|PATH|HOME|TMPDIR|USER|SHELL|SILVER_HOME)$'
+env_vars_check() { # <값>  틀리면 die
+  local t n a=()
+  read -ra a <<< "$1"   # 글자 그대로 나눠요 (*나 ?를 파일 이름으로 펼치지 않아요)
+  for t in ${a[@]+"${a[@]}"}; do
+    [[ "$t" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] || die "환경 변수는 이름=값 꼴로 띄어 써 주세요: %s" "$t"
+    n="${BASH_REMATCH[1]}"
+    [[ "$n" =~ $ENV_BLOCKED ]] && die "이 이름은 런처가 직접 맞춰서 바꿀 수 없어요: %s" "$n"
+  done
+  return 0
+}
+env_vars_list() { # 설정 env_vars를 한 줄에 하나씩 (확인을 거친 것만)
+  local t a=()
+  read -ra a <<< "$(setting env_vars)"
+  for t in ${a[@]+"${a[@]}"}; do
+    [[ "$t" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] || continue
+    [[ "${BASH_REMATCH[1]}" =~ $ENV_BLOCKED ]] || printf '%s\n' "$t"
+  done
+  return 0
+}
 cmd_settings() {
   local k
-  for k in engine metalfx metal4 raytracing vram_cap fsr_metalfx dx metal_hud record retina left_cmd_ctrl extra_args game_hangul game_mode_force auto_quit tpshell launcher_bg launcher_close launcher_warm power_preset runtime_flavor game_lang log_keep_days log_max_gb mem_guard wine_log pad_icons web_gpu start_preset; do
+  for k in engine metalfx metal4 raytracing vram_cap fsr_metalfx dx metal_hud record retina left_cmd_ctrl extra_args env_vars game_hangul game_mode_force auto_quit tpshell launcher_bg launcher_close launcher_warm power_preset runtime_flavor game_lang log_keep_days log_max_gb mem_guard wine_log pad_icons web_gpu start_preset accounts proxy dxmt_fps pad_sdl; do
     echo "$k=$(setting "$k")"
   done
   # 설정이 아니라 알림: 게임 모드를 강제로 켜는 도구(Xcode의 gamepolicyctl)가 있는지
@@ -276,10 +302,31 @@ wine_env() {
   if [ "$vc" -gt 0 ] && lib="$(res_exe spvram.dylib)"; then extra+=(SILVER_VRAM_CAP_MB="$vc" DYLD_INSERT_LIBRARIES="$lib"); fi
   # FSR 프레임 생성 -> MetalFX (fsr_metalfx, 기본 꺼짐): 게임의 amd_fidelityfx_framegeneration_dx12.dll 대신 앱에 든 다리(app/fsrmfx)를
   # Wine 내장 DLL로 올려요. 디스크의 게임 파일은 그대로지만 게임 프로세스 안에서는 AMD 서명 DLL이 바뀌어서 안티치트가 볼 수 있어요.
-  local fg; if fg="$(fsr_metalfx_dir)"; then
+  local fg uv; if fg="$(fsr_metalfx_dir)"; then
     extra+=("WINEDLLPATH=$fg${WINEDLLPATH:+:$WINEDLLPATH}" "WINEDLLOVERRIDES=${WINEDLLOVERRIDES:+$WINEDLLOVERRIDES;}amd_fidelityfx_framegeneration_dx12=b"
       "FSRMFX_LOG=Z:${LOG_DIR//\//\\}\\fsrmfx.log")   # 다리가 실제로 쓰였는지 여기 남겨요 (문제 보고에도 들어가요)
   fi
+  # DX11 프레임 제한 (설정 dxmt_fps, DXMT일 때만): DXMT가 화면에 내보내는 프레임 수를 묶어요. auto는 화면 주사율을
+  # 60 근처로 나눠 떨어지게 (120Hz -> 60, 144Hz -> 72, 60Hz -> 60). 주사율은 앱이 SILVER_REFRESH로 넘겨요.
+  local fc; fc="$(dxmt_fps_value)"
+  if [ "$fc" -gt 0 ]; then extra+=("DXMT_CONFIG=d3d11.preferredMaxFrameRate=$fc;"); fi
+  # 프록시 (설정 proxy, 고급 탭): curl을 쓰는 프로그램이 읽는 환경 값으로 넘겨요 (Windows 인터넷 설정 쪽은 apply_settings).
+  # 게임 쪽 HeSDK와 언리얼이 이 값을 따르는지는 아직 확인하지 못했어요.
+  local px; px="$(setting proxy)"
+  if [ -n "$px" ]; then
+    case "$px" in *://*) ;; *) px="http://$px" ;; esac
+    extra+=("http_proxy=$px" "https_proxy=$px" "HTTP_PROXY=$px" "HTTPS_PROXY=$px" "ALL_PROXY=$px" "no_proxy=localhost,127.0.0.1" "NO_PROXY=localhost,127.0.0.1")
+  fi
+  # Windows 사용자 이름: 기본 Wine(CrossOver 소스)은 늘 crossover인데 arm64 Wine은 맥 계정 이름($USER)을 써요. 그러면 실행기와 게임이
+  # 저장해 둔 것(C:\users\crossover)을 못 찾아 새 기기처럼 로그인부터 다시 해야 해서, 같은 이름을 쓰게 해요.
+  if runtime_arm64; then extra+=(USER=crossover); fi
+  # 사용자가 고급 탭에 넣은 환경 변수는 맨 끝에: 같은 이름이면 위 값보다 이겨요
+  # DXMT_CONFIG를 직접 넣었으면 프레임 제한 값을 앞에 붙여 합쳐요 (사용자가 직접 프레임 제한을 적었으면 그 값만 둬요)
+  while IFS= read -r uv; do
+    [ -n "$uv" ] || continue
+    if [ "$fc" -gt 0 ] && [[ "$uv" == DXMT_CONFIG=* ]] && [[ "$uv" != *preferredMaxFrameRate* ]]; then uv="DXMT_CONFIG=d3d11.preferredMaxFrameRate=$fc;${uv#DXMT_CONFIG=}"; fi
+    extra+=("$uv")
+  done < <(env_vars_list)
   # ROSETTA_ADVERTISE_AVX=1: Rosetta can run AVX/AVX2 but hides them (and OSXSAVE/XCR0) from CPUID by default.
   # The game's network plugin uses libsodium AES-256-GCM, which needs AVX; without it the client refuses to
   # connect ("AES-256-GCM is unavailable") and Start on the title screen does nothing.
@@ -291,6 +338,16 @@ wine_env() {
       DYLD_FALLBACK_LIBRARY_PATH="$WINE_DIR/lib:$WINE_DIR/lib/external:/usr/lib" \
       DYLD_FALLBACK_FRAMEWORK_PATH="$WINE_DIR/lib/external" ${extra[@]+"${extra[@]}"}
     exec "$@" )
+}
+dxmt_fps_value() {
+  local v r; v="$(setting dxmt_fps)"
+  [ "$(engine_current)" = dxmt ] || { echo 0; return; }
+  case "$v" in
+    auto) r="${SILVER_REFRESH:-60}"; [[ "$r" =~ ^[0-9]+$ ]] && [ "$r" -gt 0 ] || r=60
+          awk -v r="$r" 'BEGIN { d = int(r / 60); if (d < 1) d = 1; v = r / d; if (v != int(v)) v = int(v) + 1; print v }' ;;
+    30|40|60|90|120) echo "$v" ;;
+    *) echo 0 ;;
+  esac
 }
 # 그래픽 메모리 상한 (MB, 0이면 걸지 않아요): D3DMetal을 쓰고 설정 vram_cap이 켜져 있고 맥 메모리가 16GB 이하일 때 맥 메모리의 절반.
 # 16GB 맥은 8GB예요. 시험용으로 SILVER_VRAM_CAP_MB를 주면 맥 메모리와 상관없이 그 값을 써요 (0이면 끔).
@@ -515,6 +572,27 @@ apply_settings() {
   for exe in SilverPalaceClient-Win64-Shipping.exe SilverPalaceClient.exe; do
     reg_set "HKCU\\Software\\Wine\\AppDefaults\\$exe\\Mac Driver" ImeFallback "$(yn game_hangul)"
   done
+  # 컨트롤러 호환 (설정 pad_sdl, YAAGL과 같은 값): 패드를 원시 HID 대신 SDL로 읽어요. 실버 와인 sp10부터는 SDL이 있으면
+  # 듀얼센스는 이미 SDL로 읽어서, 다른 패드가 안 잡히거나 버튼이 이상할 때 켜 봐요. winebus는 Wine이 켜질 때 읽어요.
+  reg_dword 'HKLM\System\CurrentControlSet\Services\winebus' DisableHidraw "$([ "$(setting pad_sdl)" = 1 ] && echo 1 || echo 0)"
+  [ "$(setting pad_sdl)" != 1 ] || reg_dword 'HKLM\System\CurrentControlSet\Services\winebus' "Enable SDL" 1
+  # 프록시: Windows 인터넷 설정(WinINet, WinHTTP가 IE 설정을 읽을 때)에도 적어요. socks는 "socks=주소:포트" 꼴이에요.
+  # 로컬 주소는 늘 바로 가요 (게임 로그인이 localhost로 돌아오는 창을 써요).
+  local px; px="$(setting proxy)"
+  if [ -n "$px" ]; then
+    case "$px" in socks5*://*) px="socks=${px#*://}" ;; *://*) px="${px#*://}" ;; esac
+    reg_dword 'HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings' ProxyEnable 1
+    reg_set 'HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings' ProxyServer "$px"
+    reg_set 'HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings' ProxyOverride "<local>;localhost;127.0.0.1"
+  elif grep -q 'Internet Settings\\ProxyServer=' "$APPLIED" 2>/dev/null; then
+    reg_dword 'HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings' ProxyEnable 0
+  fi
+}
+reg_dword() { # <키> <이름> <숫자>
+  local id="$1\\$2"
+  grep -qxF "$id=dword:$3" "$APPLIED" 2>/dev/null && return 0
+  reg_add "$1" /v "$2" /t REG_DWORD /d "$3"
+  { grep -vF "$id=" "$APPLIED" 2>/dev/null || true; printf '%s=dword:%s\n' "$id" "$3"; } > "$APPLIED.tmp" && mv "$APPLIED.tmp" "$APPLIED"
 }
 
 # ---------- 그래픽 엔진 ----------
@@ -742,8 +820,25 @@ cmd_install_launcher() { # [설치 프로그램 .exe]
   echo "설치 창이 뜨면 안내대로 진행해요. 설치 위치는 C:\\Program Files\\SilverPalaceLauncherGlobal 그대로 두세요 (Z:\\Volumes\\… 경로를 고르면 남은 공간이 -1B로 나와요)."
   echo "설치가 끝나고 창을 닫으면 런처가 실행 파일을 찾아요."
   apply_settings
-  (cd "$(dirname "$exe")" && w "$exe") >"$log" 2>&1 || warn "설치 프로그램이 오류로 끝났어요. 로그: %s" "$log"
-  wserver -w 2>/dev/null || true
+  # 설치 프로그램은 마지막에 공식 실행기를 켜요. 예전에는 모든 Wine 프로세스가 끝나기를(wineserver -w) 기다려서, 공식 실행기를
+  # 닫아도(트레이로 숨어요) ‘설치 프로그램 실행’에서 계속 멈춰 있었어요 (12/16 폴란드 보고). 이제 설치 프로그램이 끝나거나,
+  # 실행기가 설치되어 떠 있으면 다음으로 넘어가요. 떠 있는 실행기는 다운로드가 그대로 이어 써요 (game_update_start).
+  local pid rc=0 t=0
+  (cd "$(dirname "$exe")" && w "$exe") >"$log" 2>&1 & pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    sleep 2
+    if launcher_up; then t=$((t + 2)); [ "$t" -ge 10 ] && break; fi   # 실행기가 뜬 뒤 10초 (설치 프로그램이 마무리할 시간)
+  done
+  if ! kill -0 "$pid" 2>/dev/null; then
+    wait "$pid" || rc=$?
+    [ "$rc" = 0 ] || warn "설치 프로그램이 오류로 끝났어요. 로그: %s" "$log"
+  fi
+  # 실행기가 떠 있지 않을 때만 남은 Wine 프로세스를 기다려요 (최대 60초)
+  if ! launcher_up; then
+    wserver -w >/dev/null 2>&1 & pid=$!
+    t=0; while kill -0 "$pid" 2>/dev/null && [ "$t" -lt 60 ]; do sleep 1; t=$((t + 1)); done
+    kill "$pid" 2>/dev/null || true
+  fi
   say "설치된 실행 파일 찾기"
   EXES_WHY=install find_exes
   if [ -z "$(exe_of game)" ] && [ -z "$(exe_of launcher)" ]; then
@@ -825,6 +920,39 @@ cmd_get_game() { # [--force]  --force: 남은 공간이 모자라도 받아요
     case "$exe" in "$INSTALLER_DIR"/*) rm -f "$exe" ;; esac
   fi
   game_update_start 0
+  first_download_press
+}
+# 처음 설치: 새로 깔린 공식 실행기는 노란 ‘게임 다운로드’ 단추(게임 시작과 같은 자리)를 누를 때까지 아무것도 받지 않아요
+# (12/16 폴란드 보고: 다운로드를 눌러도 아무 일이 없었어요). 게임이 없고 받다 만 파일도 없으면 그 단추를 실행기가 직접
+# 누르게 해요 (게임시작처럼 spwin /start). 받는 폴더가 생기면 바로 멈춰요: 다시 누르면 받기가 멈출 수 있어요.
+# 누르면 ‘설치 경로 선택’ 창(544x354)이 떠요 (12/18 맥에서 확인): 추천 경로(C:\Program Files\SilverPalaceLauncherGlobal\
+# Silver Palace), 필요한 공간 115GB와 남은 공간, ‘지금 검색하기’ 링크, 노란 ‘설치하기’ 단추(창의 0.5, 0.87). 약관은 없어요.
+# 그 크기의 창에서만 설치하기를 눌러요 (FIRST_DL_OK_AT, SPWIN_DIALOG_SIZE; ‘로컬 게임 찾기’ 창은 더 작아요; 바로 위 0.79에 ‘지금 검색하기’ 링크가 있어서 게임시작 알림의 0.83은 안 써요).
+# 받기가 시작되지 않으면 실행기 창을 보여 줘서 사용자가 마저 누르게 해요.
+# 결과는 first_download=ok | manual 줄로 남겨요 (manual이면 앱이 안내를 띄워요).
+FIRST_DL_OK_AT=(0.5 0.87)
+FIRST_DL_WAIT=30   # 단추를 누르고 받기가 시작되기를 기다리는 시간 (초). 지나면 실행기 창을 보여 줘요
+first_download_press() {
+  local e dl r log
+  [ -z "$(exe_of game)" ] || return 0
+  dl="$(game_dir)/Downloading"
+  if [ -n "$(find "$dl" -type f 2>/dev/null | head -1)" ]; then return 0; fi   # 받다 만 파일이 있으면 실행기가 스스로 이어 받거나, ‘이어 받기’가 맡아요
+  e="$(spwin_exe)" || return 0
+  log="$LOG_DIR/first-download-$(date +%Y%m%d-%H%M%S).log"
+  say "공식 실행기의 게임 다운로드 누르기"
+  r=nowindow
+  if spwin /wait 60 >"$log" 2>&1; then
+    sleep 4   # 새 실행기는 공지와 버전을 받아 온 뒤에야 단추가 눌려요
+    # 받기가 시작되면 큰 단추가 일시정지로 바뀌어서, 큰 단추는 20초 뒤에야 다시 눌러요 (그 사이 받는 폴더가 생기면 끝나요).
+    # 누르기 전부터 창이 떠 있으면(사용자가 열어 둔 설치 경로 창) 누르지 않고 실행기를 보여 줘요 (result=dialog)
+    r="$(SPWIN_DIALOG_SIZE=544x354 SPWIN_SKIP_IF_DIALOG=1 SPWIN_EVERY_MS=20000 SPWIN_MAX_CLICKS=2 SPWIN_SHOW_FLAG="$(winpath "$SHOW_FLAG")" \
+        w "$e" /start "${START_AT[@]}" "${FIRST_DL_OK_AT[@]}" "$FIRST_DL_WAIT" "$(winpath "$dl")" 2>/dev/null | tr -d '\r' | tee -a "$log" | awk -F= '$1=="result" {print $2}')" || true   # spwin은 download(4), dialog(6)도 0이 아닌 코드로 끝나요 (set -e)
+  fi
+  if [ "$r" = download ]; then say "공식 실행기가 게임을 받기 시작했어요"; echo "first_download=ok"; return 0; fi
+  # 실행기 창(과 누른 뒤에 뜬 창)을 보여 줘요. 사용자가 거기서 마저 진행해요
+  touch "$SHOW_FLAG"; launcher_resume; spwin /show >/dev/null 2>&1 || true
+  warn "공식 실행기 창을 열었어요. 거기서 게임 다운로드를 마저 진행해 주세요 (%s). 기록: %s" "${r:-none}" "$log"
+  echo "first_download=manual"
 }
 cmd_set_exe() { # <game|launcher> <파일>
   local k="${1:?game 또는 launcher}" f="${2:?.exe 파일을 주세요}" g l
@@ -989,8 +1117,6 @@ cmd_play() { # [--official|--launcher|--direct]
   # 게임에만 DirectX와 추가 인자를 넘겨요 (맨 위 SilverPalaceClient.exe는 인자를 Shipping exe로 그대로 넘겨요)
   if [ "$exe" = "$(exe_of game)" ] || [[ "$exe" == *-Win64-Shipping.exe ]]; then
     case "$(setting dx)" in 11) args+=(-dx11) ;; 12) args+=(-dx12) ;; esac
-    local extra=(); read -ra extra <<< "$(setting extra_args)"
-    args+=(${extra[@]+"${extra[@]}"})
   fi
   say "실행: %s %s (엔진: %s, Wine: %s)" "$(basename "$exe")" "${args[*]:-}" "$(engine_current)" "$(runtime_active)"
   echo "기록: $log"
@@ -1078,7 +1204,23 @@ secs_since() { if [ -n "$1" ]; then awk -v a="$1" -v b="$2" 'BEGIN {printf "%.1f
 # 맥 경로를 Wine 안 경로로 (C: 드라이브 안이면 C:\…, 아니면 맥 전체가 보이는 Z:\…)
 winpath() { local p="$1"; case "$p" in "$DRIVE_C"/*) p="C:${p#"$DRIVE_C"}" ;; *) p="Z:$p" ;; esac; printf '%s' "${p//\//\\}"; }
 
-cmd_stop() { launcher_resume; rm -f "$WARM_FLAG"; [ -x "$WINE_DIR/bin/wineserver" ] && wserver -k 2>/dev/null || true; echo "Wine 프로세스를 모두 껐어요."; }
+# 강제 종료 단추: 게임, 공식 실행기, 이 런처의 Wine을 모두 꺼요. wineserver -k로 먼저 정리하고, 5초 안에 안 꺼진 것
+# (멈춘 게임, wineserver가 먼저 없어진 뒤 남은 .exe)은 이 런처의 Wine으로 확인된 것만 KILL로 꺼요. 다른 Wine은 건드리지 않아요.
+cmd_stop() {
+  local i p lw
+  launcher_resume; rm -f "$WARM_FLAG"
+  [ -x "$WINE_DIR/bin/wineserver" ] && { wserver -k 2>/dev/null || true; }
+  for i in 1 2 3 4 5 6 7 8 9 10; do { wine_running || game_up || launcher_up; } || break; sleep 0.5; done
+  if wine_running || game_up; then
+    lw="$(wine_pids_lsof both)"
+    for p in $lw $(game_pids_wine "$lw"); do kill -KILL "$p" 2>/dev/null || true; done
+    for i in 1 2 3 4 5 6; do wine_running || break; sleep 0.5; done
+  fi
+  launcher_up && launcher_signal KILL
+  wine_orphans_kill
+  rm -f "$PAUSED_FLAG"
+  echo "Wine 프로세스를 모두 껐어요."
+}
 # 고치기 단추: 런처 쪽 상태만 처음처럼 맞춰요. 게임 파일은 건드리지 않아요 (게임 파일 검사는 공식 실행기 몫이에요).
 #   남은 Wine 프로세스와 표시 파일 정리 → Wine이 안 돌면 다시 깔기 → 레지스트리 설정 다시 쓰기 → 그래픽 파일 다시 넣기
 cmd_repair() {
@@ -1339,15 +1481,17 @@ launcher_kill() {
 # 환경 변수 WINEPREFIX가 이 런처의 것인 프로세스만 골라요.
 # wineserver 없이 남은 .exe 가운데 이 런처의 Wine으로 돈 것만 꺼요. macOS의 ps는 다른 프로세스의 환경 변수(WINEPREFIX)를
 # 보여 주지 않아서 (맥 2026-12-12), 그 프로세스가 연 실행 파일·라이브러리(lsof txt)가 이 런처의 Wine 폴더에 있는지 봐요.
-wine_orphans_kill() {
+wine_orphans() { # 찍기만 해요 (한 줄에 pid 하나)
   local p real
   real="$(home_real)/wine/"
   for p in $(pgrep -f '\.exe' 2>/dev/null || true); do
     # grep -q는 첫 줄에서 멈춰서 lsof가 SIGPIPE로 끝나면 pipefail 때문에 거짓이 돼요. 그래서 끝까지 읽고 세요
-    [ "$(lsof -a -p "$p" -d txt -Fn 2>/dev/null | grep -cE "^n($(re_escape "$WINE_DIR/")|$(re_escape "$real"))" || true)" -gt 0 ] \
-      && kill -KILL "$p" 2>/dev/null || true
+    [ "$(timed 3 lsof -a -p "$p" -d txt -Fn 2>/dev/null | grep -cE "^n($(re_escape "$WINE_DIR/")|$(re_escape "$real"))" || true)" -gt 0 ] \
+      && echo "$p"
   done
+  return 0
 }
+wine_orphans_kill() { local p; for p in $(wine_orphans); do kill -KILL "$p" 2>/dev/null || true; done; }
 # 적어 둔 pid만 멈춰요. 멈춘 다음에 다시 봐요: 그사이 게임시작이나 ‘실행기 보기’가 실행기를 깨웠으면 멈춘 걸 풀어요
 # (깨운 뒤에 멈춰 두지 않게)
 launcher_pause() {
@@ -1478,6 +1622,8 @@ cmd_game_update() { # [--show] [--force]  공식 실행기를 창 없이 띄워 
   need_prefix; need_launcher
   [ $force = 1 ] || space_check
   game_update_start $show
+  # 공식 실행기는 깔렸는데 게임이 없으면 앱의 다운로드 단추가 이 명령을 불러요. 그때도 ‘게임 받기’를 대신 눌러요
+  [ $show = 1 ] || first_download_press
 }
 # 진단 기록 (설정 wine_log): 게임이 창 없이 멈추거나 메모리만 느는 맥에서, Wine이 무엇을 하고 있었는지 적어 보내게 해요.
 # 게임은 공식 실행기의 자식이라 실행기를 켤 때 준 값을 물려받고, 적는 곳도 실행기 로그예요.
@@ -1746,6 +1892,7 @@ cmd_status() {
   echo "ace=$(ace_builtin && echo 내장 || echo 없음)"
   echo "runtime_latest=$RUNTIME_NAME"
   echo "runtime_flavor=$(setting runtime_flavor)"
+  echo "low_spec=$([ -f "$LOW_SPEC_SAVED" ] && echo 1 || echo 0)"
   echo "runtime_lite=$(lite_ready && echo 1 || echo 0)"
   echo "runtime_arm64=$(arm64_ready && echo 1 || { [ -n "$ARM64_SHA256" ] && echo macos || echo 0; })"   # macos: 나와 있지만 이 macOS에서는 안 돼요
   need="$(space_need)"; echo "disk_need=$need"
@@ -1761,6 +1908,9 @@ cmd_status() {
   # running: Wine이 떠 있어요. wine_busy: Wine을 바꾸거나 정리하려면 기다려야 해요 (쉬고 있는 실행기만 떠 있으면 아니에요)
   if wine_running; then
     echo "running=1"; echo "wine_busy=$(launcher_releasable && echo 0 || echo 1)"
+  elif pgrep -f "$GAME_PAT|$LAUNCHER_PAT" >/dev/null 2>&1 && [ -n "$(wine_orphans)" ]; then
+    # wineserver 없이 남은 이 런처의 .exe (멈춘 게임 같은): 강제 종료 단추가 보이게 돌고 있다고 알려요
+    echo "running=1"; echo "wine_busy=0"; echo "leftover=1"
   else
     echo "running=0"; echo "wine_busy=0"
   fi
@@ -1871,8 +2021,9 @@ cmd_open_game() {
 cmd_wine_terminal() {
   need_prefix
   local rc; rc="$(mktemp)"
+  ! runtime_arm64 || echo 'export USER=crossover' > "$rc"   # wine_env와 같아요
   printf 'export ROSETTA_ADVERTISE_AVX=1 WINEPREFIX=%q PATH=%q:$PATH DYLD_FALLBACK_LIBRARY_PATH=%q\ncd %q\necho "Wine 환경이 잡혔어요: wine, winecfg, regedit"\n' \
-    "$PREFIX" "$WINE_DIR/bin" "$WINE_DIR/lib:$WINE_DIR/lib/external:/usr/lib" "$DRIVE_C" > "$rc"
+    "$PREFIX" "$WINE_DIR/bin" "$WINE_DIR/lib:$WINE_DIR/lib/external:/usr/lib" "$DRIVE_C" >> "$rc"
   osascript -e "tell application \"Terminal\" to do script \"source '$rc'\"" >/dev/null
 }
 cmd_setup() {
@@ -1897,7 +2048,7 @@ saved_dir() { # 게임 폴더 안 Saved (이 게임은 여기에 써요, 맥 202
   local g a
   g="$(game_dir)/SilverPalace/Saved"
   if [ ! -f "$g/Config/WindowsClient/GameUserSettings.ini" ]; then
-    for a in "$DRIVE_C"/users/*/AppData/Local/SilverPalace/Saved; do
+    for a in "$DRIVE_C"/users/crossover/AppData/Local/SilverPalace/Saved "$DRIVE_C"/users/*/AppData/Local/SilverPalace/Saved; do
       [ -f "$a/Config/WindowsClient/GameUserSettings.ini" ] && { echo "$a"; return; }
     done
   fi
@@ -1948,6 +2099,43 @@ cmd_preset() { # <quiet|balanced|performance>
   rm -f "$POWER_MARK"   # 직접 고른 프리셋이 이제 원래 설정이에요
   [ -z "$(setting start_preset)" ] || cmd_set start_preset "" >/dev/null   # 처음 설정에서 고른 프리셋은 이제 안 써요
   echo "preset=$p"
+}
+# 저사양 호환 (고급 탭 단추 하나): 게임이 멈추거나 그래픽이 깨질 때 먼저 해 볼 값을 한꺼번에 켜요. 켜기 전 값은 low-spec.saved에
+# 적어 두고 off로 그대로 돌려요. 게임 그래픽은 ‘조용히’ 프리셋 (그 전 게임 설정은 수동 백업으로 떠 둬요). 저사양 Wine으로
+# 바꾸는 건 내려받기가 있어서 앱이 따로 해요 (runtime_suggest=lite).
+LOW_SPEC_SAVED="$APP_HOME/low-spec.saved"
+LOW_SPEC_SET="metal4=0 metalfx=0 raytracing=0 fsr_metalfx=0 vram_cap=1 metal_hud=0 wine_log=0 mem_guard=1 launcher_close=1"
+cmd_low_spec() { # <on|off>
+  local kv k v b=""
+  game_up && die "게임을 끈 뒤에 바꿔 주세요."
+  case "${1:-}" in
+    on)
+      if [ ! -f "$LOW_SPEC_SAVED" ]; then
+        mkdir -p "$APP_HOME"
+        for kv in $LOW_SPEC_SET; do k="${kv%%=*}"; echo "$k=$(setting "$k")"; done > "$LOW_SPEC_SAVED.tmp"
+        echo "runtime_flavor=$(setting runtime_flavor)" >> "$LOW_SPEC_SAVED.tmp"
+        # 배터리 때문에 ‘조용히’로 바꿔 둔 상태면, 그 전 원래 설정 백업(POWER_MARK)을 되돌릴 자리로 써요
+        if [ -f "$POWER_MARK" ] && [ -d "$BACKUP_DIR/$(cat "$POWER_MARK")" ]; then echo "config_backup=$(cat "$POWER_MARK")" >> "$LOW_SPEC_SAVED.tmp"
+        elif b="$( (config_backup manual) 2>/dev/null)"; then echo "config_${b}" >> "$LOW_SPEC_SAVED.tmp"; fi
+        mv "$LOW_SPEC_SAVED.tmp" "$LOW_SPEC_SAVED"
+      fi
+      for kv in $LOW_SPEC_SET; do cmd_set "${kv%%=*}" "${kv#*=}" >/dev/null; done
+      if ( preset_write quiet ) >/dev/null 2>&1; then rm -f "$POWER_MARK"; echo "preset=quiet"; else echo "preset=skipped"; fi
+      if lite_ready && [ "$(setting runtime_flavor)" = standard ]; then echo "runtime_suggest=lite"; fi
+      echo "low_spec=on" ;;
+    off)
+      [ -f "$LOW_SPEC_SAVED" ] || { echo "low_spec=off"; return 0; }
+      while IFS='=' read -r k v; do
+        case "$k" in
+          config_backup) ( cmd_config_restore "$v" ) >/dev/null 2>&1 || true ;;
+          runtime_flavor) [ "$v" = "$(setting runtime_flavor)" ] || echo "runtime_suggest=$v" ;;
+          *) case " $LOW_SPEC_SET " in *" $k="*) cmd_set "$k" "$v" >/dev/null 2>&1 || true ;; esac ;;
+        esac
+      done < "$LOW_SPEC_SAVED"
+      rm -f "$LOW_SPEC_SAVED"
+      echo "low_spec=off" ;;
+    *) die "low-spec 뒤에 on 또는 off를 주세요." ;;
+  esac
 }
 # 배터리라서 ‘조용히’로 바꿔 둔 값(프레임 제한과 품질 단계)만 백업 값으로 돌려요. 그 사이에 바꾼 다른 설정(해상도 등)은 그대로 둬요
 preset_restore() { # <백업 id>
@@ -3021,6 +3209,179 @@ clean_paths() { # <항목> → 지울 경로 (한 줄에 하나)
   esac
   return 0
 }
+# ---------- 계정 전환 (실험, 설정 accounts, 기본 꺼짐) ----------
+# 게임 안 로그인(HeSDK)이 기억해 둔 상태는 게임 폴더의 SilverPalace/Saved/HeSDKGlobal/(Data/HeSDK, HeSDK.crc, .kv_mk.bin 등)과
+# 레지스트리 HKCU·HKLM\Software\HESDK(GameUserID_SG, GameRoleId_SG)에 있어요 (맥 2026-12-19). 이걸 통째로 떠 두고 바꿔 끼워요.
+# .kv_mk.bin은 Wine의 CryptProtectData로 잠겨 있고 그 열쇠에 Windows 사용자 이름이 섞여요 (Wine crypt32 load_encryption_key):
+# 사용자 이름이 다른 Wine(x86 crossover / arm64 맥 사용자 이름)에서 뜬 스냅샷은 열리지 않아서 바꾸지 않아요.
+# 스냅샷은 로그인 정보라 이 맥에만 두고(700/600), 문제 보고·로그·내보내기 어디에도 넣지 않아요. 번역 파일(i18n)은 빼요.
+ACCOUNTS_DIR="$APP_HOME/accounts"
+HESDK_KEYS='HKCU\Software\HESDK HKLM\Software\HESDK'
+hesdk_dir() { echo "$(saved_dir)/HeSDKGlobal"; }
+win_user() { w cmd /c 'echo %USERNAME%' 2>/dev/null | tr -d '\r' | awk 'NF {l = $0} END {print l}'; }
+account_meta() { awk -F= -v k="$2" '$1==k {sub(/^[^=]*=/, ""); print; exit}' "$1/meta" 2>/dev/null; }
+account_guard() {
+  [ "$(setting accounts)" = 1 ] || die "계정 전환은 설정 > 실험에서 켜야 써요."
+  need_prefix
+  game_up && die "게임을 끈 뒤에 해 주세요."
+  wine_idle || die "게임과 공식 실행기를 끈 뒤에 해 주세요."
+}
+account_snapshot() { # <폴더> <이름>  지금 로그인 상태를 떠요
+  local dst="$1" d k i=0
+  d="$(hesdk_dir)"; [ -d "$d/Data" ] || die "저장된 로그인 정보가 없어요. 게임에서 한 번 로그인한 뒤에 저장해 주세요."
+  rm -rf "$dst.part"; mkdir -p "$dst.part/hesdk"; chmod 700 "$dst.part"
+  ( cd "$d" && for k in * .[!.]*; do [ -e "$k" ] || continue; [ "$k" = i18n ] && continue; cp -Rp "$k" "$dst.part/hesdk/" || exit 1; done ) \
+    || { rm -rf "$dst.part"; die "로그인 정보를 복사하지 못했어요."; }
+  # 키가 있는데 못 떴으면 멈춰요. 키가 아예 없으면 meta에 적어 둬요 (바꿀 때 그 키를 지우기만 해요)
+  : > "$dst.part/meta"
+  for k in $HESDK_KEYS; do
+    i=$((i + 1))
+    if ! w reg export "$k" "$(winpath "$dst.part/reg$i.reg")" /y >/dev/null 2>&1 || [ ! -s "$dst.part/reg$i.reg" ]; then
+      rm -f "$dst.part/reg$i.reg"
+      if w reg query "$k" >/dev/null 2>&1; then rm -rf "$dst.part"; die "로그인 정보를 복사하지 못했어요."; fi
+      echo "reg$i=absent" >> "$dst.part/meta"
+    fi
+  done
+  printf 'name=%s\nsaved=%s\nwinuser=%s\nflavor=%s\nwine=%s\n' "$2" "$(date '+%Y-%m-%d %H:%M')" "$(win_user)" "$(setting runtime_flavor)" "$(runtime_active)" >> "$dst.part/meta"
+  chmod -R go-rwx "$dst.part"
+  rm -rf "$dst"; mv "$dst.part" "$dst"
+}
+cmd_account() { # list | save <이름> | use <id> | delete <id>
+  local id dir d f k i name u
+  case "${1:-list}" in
+    list)
+      for dir in "$ACCOUNTS_DIR"/*/; do
+        [ -f "$dir/meta" ] || continue; dir="${dir%/}"
+        echo "account=$(basename "$dir")|$(account_meta "$dir" name)|$(account_meta "$dir" saved)"
+      done
+      return 0 ;;
+    save)
+      name="$(printf '%s' "${2:-}" | tr -d '\n\r|' | cut -c1-40)"; [ -n "$name" ] || die "계정 이름을 넣어 주세요."
+      account_guard
+      mkdir -p "$ACCOUNTS_DIR"; chmod 700 "$ACCOUNTS_DIR"
+      id="$(date +%Y%m%d-%H%M%S)"
+      account_snapshot "$ACCOUNTS_DIR/$id" "$name"
+      wserver -w 2>/dev/null || true
+      echo "account_saved=$id" ;;
+    use)
+      id="${2:-}"; case "$id" in ""|*/*|.*) die "계정 이름이 올바르지 않아요: %s" "$id" ;; esac
+      dir="$ACCOUNTS_DIR/$id"; [ -f "$dir/meta" ] || die "그런 계정 스냅샷이 없어요: %s" "$id"
+      account_guard
+      u="$(win_user)"
+      { [ "$(account_meta "$dir" winuser)" = "$u" ] && [ "$(account_meta "$dir" flavor)" = "$(setting runtime_flavor)" ]; } || die "이 계정은 다른 Wine(Windows 사용자 %s)에서 저장해서 여기서는 쓸 수 없어요. 게임에서 다시 로그인한 뒤 새로 저장해 주세요." "$(account_meta "$dir" winuser), $(account_meta "$dir" flavor)"
+      # Wine 판이 바뀌었으면 알리기만 해요 (로그인 열쇠는 Windows 사용자 이름에 묶여서, 판만 달라도 보통은 열려요)
+      f="$(account_meta "$dir" wine)"
+      [ -z "$f" ] || [ "$f" = "$(runtime_active)" ] || warn "이 계정은 다른 Wine 판(%s)에서 저장했어요. 바꾼 뒤 로그인을 다시 하라고 하면 다시 로그인하고 새로 저장해 주세요." "$f"
+      # 스냅샷이 온전한지 먼저 봐요 (레지스트리 파일이 있거나, 저장할 때 키가 없었다고 적혀 있어야 해요)
+      i=0; for k in $HESDK_KEYS; do
+        i=$((i + 1))
+        [ -s "$dir/reg$i.reg" ] || [ "$(account_meta "$dir" "reg$i")" = absent ] || die "그런 계정 스냅샷이 없어요: %s" "$id"
+      done
+      # 바꾸기 전 상태를 ‘직전 상태’로 떠 둬요 (잘못 바꿨으면 그걸로 되돌려요)
+      if [ -d "$(hesdk_dir)/Data" ] && [ "$id" != previous ]; then account_snapshot "$ACCOUNTS_DIR/previous" "previous"; fi
+      # 스냅샷 파일을 옆 폴더에 먼저 다 복사한 뒤에, 지금 로그인 파일(번역 파일 i18n 빼고)을 비우고 옮겨 넣어요.
+      # 복사가 중간에 실패해도 지금 로그인은 그대로고, 스냅샷에 없는 파일이 남아 두 계정이 섞이지도 않아요.
+      d="$(hesdk_dir)"; mkdir -p "$d"
+      f="$(mktemp -d "$(dirname "$d")/.hesdk-swap.XXXXXX")"
+      cp -Rp "$dir/hesdk/." "$f/" || { rm -rf "$f"; die "로그인 정보를 넣지 못했어요."; }
+      ( cd "$d" && for k in * .[!.]*; do [ -e "$k" ] || continue; [ "$k" = i18n ] && continue; rm -rf "${d:?}/$k"; done ) || { rm -rf "$f"; die "로그인 정보를 넣지 못했어요."; }
+      ( cd "$f" && for k in * .[!.]*; do [ -e "$k" ] || continue; mv "$k" "$d/" || exit 1; done ) || die "로그인 정보를 넣지 못했어요."
+      rm -rf "$f"
+      # 레지스트리도 키를 지운 뒤 넣어요 (스냅샷에 없는 값, 예: 캐릭터가 없던 계정의 GameRoleId_SG가 남지 않게)
+      i=0
+      for k in $HESDK_KEYS; do
+        i=$((i + 1)); f="$dir/reg$i.reg"
+        w reg delete "$k" /f >/dev/null 2>&1 || true
+        if [ -f "$f" ]; then w reg import "$(winpath "$f")" >/dev/null 2>&1 || warn "레지스트리 값을 넣지 못했어요: %s" "$(basename "$f")"; fi
+      done
+      wserver -w 2>/dev/null || true
+      echo "account_used=$id" ;;
+    delete)
+      id="${2:-}"; case "$id" in ""|*/*|.*) die "계정 이름이 올바르지 않아요: %s" "$id" ;; esac
+      [ -d "$ACCOUNTS_DIR/$id" ] && rm -rf "${ACCOUNTS_DIR:?}/$id"
+      echo "account_deleted=$id" ;;
+    *) die "account 뒤에 list, save, use, delete 가운데 하나를 주세요." ;;
+  esac
+}
+# ---------- 셰이더 캐시 ----------
+# 그래픽 엔진이 게임 셰이더를 번역해 둔 캐시는 프리픽스 밖, macOS 사용자 캐시 폴더(getconf DARWIN_USER_CACHE_DIR)에 있어요
+# (맥 2026-12-19): d3dm/<게임 exe>/shaders.cache/MTLGPUFamilyApple*/ (D3DMetal, 약 700MB), dxmt/<게임 exe>/ (DXMT),
+# app.mach9/dxmt/<게임 exe>/ (arm64 Wine의 DXMT). 같은 폴더에 다른 앱 캐시도 있어서 게임 exe 폴더만 정확히 골라요.
+# Apple Metal 드라이버 캐시(<번들 id>.<exe>/com.apple.metal)는 macOS 업데이트마다 새로 만들어져서 담지 않아요.
+# 캐시는 GPU 세대와 D3DMetal/DXMT 판에 묶여 있어서, 다른 맥이나 다른 판의 캐시는 엔진이 알아서 버리고 새로 만들어요.
+SHADER_EXE="SilverPalaceClient-Win64-Shipping.exe"
+SHADER_RELS="d3dm/$SHADER_EXE dxmt/$SHADER_EXE app.mach9/dxmt/$SHADER_EXE"
+SHADER_BK_DIR="$APP_HOME/shader-backups"
+SHADER_BK_KEEP=2
+# 묶음 안에 적어 두는 정보 (맨 위 silver-shaders.txt): 칩, macOS, 게임, Wine 판. 다른 칩의 캐시를 넣으면 알려요.
+mac_chip() { sysctl -n machdep.cpu.brand_string 2>/dev/null | sed 's/^Apple //' || echo unknown; }
+shader_tag() { local g c; g="$(game_version)"; c="$(mac_chip | tr -cd 'A-Za-z0-9')"; echo "v${g:-unknown}_${c:-mac}" | tr -c 'A-Za-z0-9._\n-' '_'; }
+shader_cache_root() { getconf DARWIN_USER_CACHE_DIR 2>/dev/null | sed 's:/*$::'; }
+shader_rels_present() { local c r; c="$(shader_cache_root)"; for r in $SHADER_RELS; do [ -d "$c/$r" ] && echo "$r"; done; return 0; }
+# 가져올 묶음 검사: 위 세 폴더 아래의 보통 파일과 폴더만 (절대 경로, .., 링크, 장치 파일이 있으면 거절해요)
+shader_archive_ok() { # <tar.gz>
+  local e r ok
+  tar -tzf "$1" >/dev/null 2>&1 || return 1
+  tar -tvzf "$1" 2>/dev/null | awk '{ t = substr($1, 1, 1); if (t != "-" && t != "d") bad = 1 } END { exit bad }' || return 1
+  while IFS= read -r e; do
+    e="${e#./}"; [ -n "$e" ] || continue
+    case "$e" in /*|*..*) return 1 ;; esac
+    ok=0; for r in $SHADER_RELS; do case "$e" in "$r"|"$r"/*) ok=1 ;; esac; done
+    case "$e" in d3dm|d3dm/|dxmt|dxmt/|app.mach9|app.mach9/|app.mach9/dxmt|app.mach9/dxmt/|silver-shaders.txt) ok=1 ;; esac
+    [ "$ok" = 1 ] || return 1
+  done < <(tar -tzf "$1" 2>/dev/null)
+  return 0
+}
+cmd_shader_cache() { # info | backup [--to <파일>] | restore [<파일>] | import <파일>
+  local c f rels r tmp n
+  c="$(shader_cache_root)"; [ -n "$c" ] && [ -d "$c" ] || die "macOS 캐시 폴더를 찾지 못했어요."
+  case "${1:-info}" in
+    info)
+      for r in $SHADER_RELS; do [ -d "$c/$r" ] && echo "shader_cache=${r%%/*}|$(( $(kb_of "$c/$r") * 1024 ))"; done
+      f="$(ls -1t "$SHADER_BK_DIR"/*.tar.gz 2>/dev/null | head -1 || true)"
+      [ -z "$f" ] || echo "shader_backup=$(basename "$f")|$(wc -c < "$f" | tr -d ' ')"
+      echo "shader_tag=$(shader_tag)"
+      return 0 ;;
+    backup)
+      game_up && die "게임을 끈 뒤에 해 주세요. 게임이 캐시 파일을 쓰는 중이에요."
+      rels="$(shader_rels_present)"; [ -n "$rels" ] || die "아직 셰이더 캐시가 없어요. 게임을 한 번 해 본 뒤에 백업해 주세요."
+      if [ "${2:-}" = --to ]; then f="${3:?저장할 파일}"; else mkdir -p "$SHADER_BK_DIR"; f="$SHADER_BK_DIR/shaders-$(date +%Y%m%d-%H%M%S).tar.gz"; fi
+      say "셰이더 캐시 묶는 중"
+      tmp="$(mktemp -d)"
+      printf 'chip=%s\nmacos=%s\ngame=%s\nwine=%s\nengine=%s\n' "$(mac_chip)" "$(sw_vers -productVersion 2>/dev/null || echo ?)" \
+        "$(game_version)" "$(runtime_active)" "$(engine_current 2>/dev/null || echo ?)" > "$tmp/silver-shaders.txt"
+      # shellcheck disable=SC2086
+      ( cd "$c" && COPYFILE_DISABLE=1 tar -czf "$f.part" -C "$tmp" silver-shaders.txt -C "$c" $rels ) || { rm -rf "$f.part" "$tmp"; die "셰이더 캐시를 묶지 못했어요."; }
+      rm -rf "$tmp"
+      mv "$f.part" "$f"
+      if [ "${2:-}" != --to ]; then
+        ls -1t "$SHADER_BK_DIR"/*.tar.gz 2>/dev/null | tail -n +$((SHADER_BK_KEEP + 1)) | while IFS= read -r r; do rm -f "$r"; done
+      fi
+      echo "shader_saved=$f" ;;
+    restore|import)
+      game_up && die "게임을 끈 뒤에 해 주세요. 게임이 캐시 파일을 쓰는 중이에요."
+      f="${2:-}"
+      [ -n "$f" ] || f="$(ls -1t "$SHADER_BK_DIR"/*.tar.gz 2>/dev/null | head -1 || true)"
+      [ -n "$f" ] && [ -f "$f" ] || die "되돌릴 셰이더 캐시 백업이 없어요."
+      shader_archive_ok "$f" || die "셰이더 캐시 묶음이 아니에요 (이 런처가 만든 파일만 가져올 수 있어요)."
+      say "셰이더 캐시 넣는 중"
+      tmp="$(mktemp -d "$c/.silver-shaders.XXXXXX")"
+      tar -xzf "$f" -C "$tmp" || { rm -rf "$tmp"; die "셰이더 캐시를 풀지 못했어요."; }
+      if [ -f "$tmp/silver-shaders.txt" ]; then
+        n="$(awk -F= '$1=="chip" {sub(/^[^=]*=/, ""); print; exit}' "$tmp/silver-shaders.txt")"
+        [ -z "$n" ] || [ "$n" = "$(mac_chip)" ] || warn "다른 칩(%s)에서 만든 캐시예요. 그래픽 엔진이 쓰지 못하면 버리고 새로 만들어요." "$n"
+      fi
+      n=0
+      for r in $SHADER_RELS; do
+        [ -d "$tmp/$r" ] || continue
+        mkdir -p "$(dirname "$c/$r")"; rm -rf "$c/$r"; mv "$tmp/$r" "$c/$r"; n=$((n + 1))
+      done
+      rm -rf "$tmp"
+      [ "$n" -gt 0 ] || die "묶음 안에 게임 셰이더 캐시가 없어요."
+      echo "shader_restored=$n" ;;
+    *) die "shader-cache 뒤에 info, backup, restore, import 가운데 하나를 주세요." ;;
+  esac
+}
 kb_of() { du -sk "$@" 2>/dev/null | awk '{s += $1} END {print s + 0}'; }
 paths_kb() { local p k=0; while IFS= read -r p; do [ -e "$p" ] && k=$((k + $(kb_of "$p"))); done; echo "$k"; }
 cmd_cleanup() { # [--apply <항목,항목>]   항목: logs runtime temp crashes update
@@ -3075,7 +3436,8 @@ re_escape() { printf '%s' "$1" | sed 's/[][\.*^$+?(){}|]/\\&/g'; }
 wine_running() { # 이 런처의 Wine(wineserver)이 떠 있나요? 데이터 폴더를 옮겼으면 진짜 경로로도 찾아요
   local a b
   a="$(re_escape "$WINE_DIR")"; b="$(re_escape "$(home_real)/wine")"
-  pgrep -f "($a|$b)/(lib/wine/\.\./\.\./)?bin/wineserver" >/dev/null 2>&1
+  # arm64 시험판 Wine은 wine.app/Contents/SharedSupport/wine/ 아래에 있어요 (맥 2026-12-19)
+  pgrep -f "($a|$b)/(wine\.app/Contents/SharedSupport/wine/)?(lib/wine/\.\./\.\./)?bin/wineserver" >/dev/null 2>&1
 }
 home_missing() { [ -L "$APP_HOME" ] && [ ! -d "$APP_HOME" ]; }
 mount_of() { df -P "$1" 2>/dev/null | awk 'NR == 2 {for (i = 6; i <= NF; i++) printf "%s%s", (i > 6 ? " " : ""), $i}'; }
@@ -3378,7 +3740,8 @@ main() {
     open-c) cmd_open_c ;; open-game) cmd_open_game ;;
     check-update) cmd_check_update "$@" ;; self-update) cmd_self_update "$@" ;; update-result) cmd_update_result ;;
     self-rollback) cmd_self_rollback "$@" ;; link-game) cmd_link_game "$@" ;; find-exes) need_prefix; EXES_WHY=find-exes find_exes ;;
-    preset) cmd_preset "$@" ;; config-backup) cmd_config_backup "$@" ;; config-backups) cmd_config_backups ;; config-restore) cmd_config_restore "$@" ;;
+    preset) cmd_preset "$@" ;; low-spec) cmd_low_spec "$@" ;; config-backup) cmd_config_backup "$@" ;; config-backups) cmd_config_backups ;; config-restore) cmd_config_restore "$@" ;;
+    shader-cache) cmd_shader_cache "$@" ;; account) cmd_account "$@" ;;
     probe) cmd_probe "$@" ;; play) cmd_play "$@" ;; stop) cmd_stop ;; repair) cmd_repair ;; status) cmd_status ;; logs) cmd_logs ;;
     download-status) cmd_download_status ;; download-resume) cmd_download_resume ;; game-update) cmd_game_update "$@" ;; launcher-keeper) cmd_launcher_keeper ;;
     launcher-window) cmd_launcher_window "$@" ;; launcher-quit) cmd_launcher_quit "$@" ;;
