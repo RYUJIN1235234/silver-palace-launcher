@@ -51,9 +51,8 @@
 #       pad_icons(game/ps/xbox, 게임 안 컨트롤러 버튼 그림. game은 게임 기본으로 두고, ps와 xbox는 그 그림으로 고정해요)
 #       web_gpu(0/1, 게임 안 웹 화면(User Center, 로그인 창)을 GPU로 그려요. 0이면 Engine.ini에 r.CEFGPUAcceleration=0을 적어요)
 #       metal4(0/1, D3DMetal 4부터 있는 Metal 4 방식. 0이면 D3DM_MTL4=0을 넘겨 Metal 3 방식으로 그려요)
-#       dxr(auto/1/0, D3DMetal의 레이 트레이싱(DXR). auto는 D3DMetal 기본값(M1/M2 끔, M3부터 켬), 1은 켜기, 0은 끄기)
-#       gpu_spoof(off/auto/rtx5050/rtx5060/rtx5060ti/rtx5070/rtx5070ti/rtx5080, 기본 off. D3DMetal이 게임에 이 맥을 그 NVIDIA 카드로 알려요.
-#                 auto는 칩과 GPU 코어 수로 비슷한 카드를 골라요. 게임의 레이 트레이싱 메뉴용, 제재 위험 모름)
+#       raytracing(0/1, 기본 0. 켜면 D3DMetal이 DX12 레이 트레이싱(DXR)을 켜고 게임에 이 맥을 NVIDIA RTX 5090으로 알려요.
+#                  게임이 레이 트레이싱 항목을 높은 NVIDIA 카드에서만 보여 줘서예요. ACE가 어떻게 보는지 몰라요)
 #       vram_cap(0/1, 기본 0. 켜면 메모리 16GB 이하 맥에서 D3DMetal이 게임에 알려 주는 그래픽 메모리를 맥 메모리의 절반으로 줄여요)
 #       wine_log(0/1/2, 진단 기록: 게임을 켤 때 Wine과 DXMT가 하는 일을 실행기 로그에 적어요. 2는 1과 같아요. 느려져요)
 set -euo pipefail
@@ -158,7 +157,7 @@ download() {
 # ---------- 설정 ----------
 setting_default() {
   case "$1" in
-    engine) echo d3dmetal ;; dx|dxr) echo auto ;; gpu_spoof) echo off ;; runtime_flavor) echo standard ;; pad_icons) echo game ;; metal_hud|retina|game_mode_force|auto_quit|power_preset|wine_log|web_gpu|vram_cap) echo 0 ;;
+    engine) echo d3dmetal ;; dx) echo auto ;; runtime_flavor) echo standard ;; pad_icons) echo game ;; metal_hud|retina|game_mode_force|auto_quit|power_preset|wine_log|web_gpu|vram_cap|raytracing) echo 0 ;;
     left_cmd_ctrl|game_hangul|tpshell|launcher_bg|launcher_close|launcher_warm|mem_guard|metal4) echo 1 ;; record) echo full ;; metalfx) echo "$METALFX_DEFAULT" ;; log_keep_days|log_max_gb) echo 0 ;; *) echo "" ;;
   esac
 }
@@ -172,9 +171,7 @@ cmd_set() { # <이름> <값>
   case "$k" in
     engine) case "$v" in d3dmetal|dxmt) ;; *) die "engine은 d3dmetal 또는 dxmt" ;; esac ;;
     dx) case "$v" in auto|11|12) ;; *) die "dx는 auto, 11, 12" ;; esac ;;
-    dxr) case "$v" in auto|0|1) ;; *) die "dxr는 auto, 0, 1" ;; esac ;;
-    gpu_spoof) [ "$v" = off ] || [ "$v" = auto ] || gpu_card "$v" >/dev/null || die "gpu_spoof는 off, auto 또는 RTX 50 카드 이름(rtx5060 등)" ;;
-    metal_hud|retina|left_cmd_ctrl|metalfx|game_hangul|game_mode_force|auto_quit|tpshell|launcher_bg|launcher_close|launcher_warm|power_preset|mem_guard|web_gpu|metal4|vram_cap)
+    metal_hud|retina|left_cmd_ctrl|metalfx|game_hangul|game_mode_force|auto_quit|tpshell|launcher_bg|launcher_close|launcher_warm|power_preset|mem_guard|web_gpu|metal4|vram_cap|raytracing)
       case "$v" in 0|1) ;; *) die "%s는 0 또는 1" "$k" ;; esac ;;
     extra_args) ;;
     record) case "$v" in full|light) ;; *) die "record는 full 또는 light" ;; esac ;;
@@ -221,7 +218,7 @@ cmd_set() { # <이름> <값>
         ( preset_restore "$(cat "$POWER_MARK")" ) >/dev/null 2>&1 || true
         rm -f "$POWER_MARK"
       fi ;;
-    metalfx|metal4|dxr|gpu_spoof|vram_cap|tpshell|metal_hud|record|engine|wine_log|retina)
+    metalfx|metal4|raytracing|vram_cap|tpshell|metal_hud|record|engine|wine_log|retina)
       rm -f "$LAUNCHER_STALE"
       if launcher_up; then
         if launcher_in_use; then touch "$LAUNCHER_STALE"; else cmd_launcher_quit >/dev/null 2>&1 || true; fi
@@ -231,7 +228,7 @@ cmd_set() { # <이름> <값>
 }
 cmd_settings() {
   local k
-  for k in engine metalfx metal4 dxr gpu_spoof vram_cap dx metal_hud record retina left_cmd_ctrl extra_args game_hangul game_mode_force auto_quit tpshell launcher_bg launcher_close launcher_warm power_preset runtime_flavor game_lang log_keep_days log_max_gb mem_guard wine_log pad_icons web_gpu start_preset; do
+  for k in engine metalfx metal4 raytracing vram_cap dx metal_hud record retina left_cmd_ctrl extra_args game_hangul game_mode_force auto_quit tpshell launcher_bg launcher_close launcher_warm power_preset runtime_flavor game_lang log_keep_days log_max_gb mem_guard wine_log pad_icons web_gpu start_preset; do
     echo "$k=$(setting "$k")"
   done
   # 설정이 아니라 알림: 게임 모드를 강제로 켜는 도구(Xcode의 gamepolicyctl)가 있는지
@@ -255,20 +252,12 @@ wine_env() {
   # Metal 4: D3DMetal 4는 macOS 27부터 DX12를 Metal 4로 그려요. 4.0b4로 하다가 GPU가 멈춰(AGX Channel error, MTL4 시간 초과)
   # macOS가 게임의 그래픽 작업을 막은 적이 있어서, 끄면 Metal 3 방식으로 돌려요. D3DMetal 3은 이 값을 몰라서 그대로예요.
   if [ "$(setting metal4)" = 0 ]; then extra+=(D3DM_MTL4=0); fi
-  # 레이 트레이싱(DXR): D3DMetal은 D3DM_SUPPORT_DXR로 게임에 DX12 레이 트레이싱을 내놓을지 정해요. 값을 주지 않으면 D3DMetal이
-  # 정해요 (Apple Read Me: M1/M2는 0, M3부터 1). auto면 그대로 두고, 1이나 0을 고르면 그 값을 넘겨요. DXMT는 DXR이 없어요.
-  local dxr; dxr="$(setting dxr)"
-  if [ "$(engine_current)" = d3dmetal ] && [ "$dxr" != auto ]; then extra+=(D3DM_SUPPORT_DXR="$dxr"); fi
-  # NVIDIA로 보이기 (설정 gpu_spoof): 게임은 레이 트레이싱 메뉴를 NVIDIA 카드에만 보여 준다고 알려져 있어요 (사용자 글, 공식 확인 없음).
-  # D3DMetal은 DXGI 어댑터의 회사/장치 번호와 이름을 D3DM_VENDOR_ID/DEVICE_ID/DEVICE_DESCRIPTION에서 읽어요 (strtoull 0진법이라
-  # 0x를 붙여요). 이 값이 없으면 4.0b4는 MetalFX를 켰을 때 0x10de/0x2684(RTX 4090)에 이름 "AMD Compatibility Mode"를 내요.
-  local spoof card
-  spoof="$(setting gpu_spoof)"
-  if [ "$(engine_current)" = d3dmetal ] && [ "$spoof" != off ]; then
-    [ "$spoof" != auto ] || spoof="$(gpu_spoof_auto)"
-    if card="$(gpu_card "$spoof")"; then
-      extra+=(D3DM_VENDOR_ID=0x10de D3DM_DEVICE_ID="${card%% *}" "D3DM_DEVICE_DESCRIPTION=${card#* }")
-    fi
+  # 레이 트레이싱 (설정 raytracing, D3DMetal만): 게임은 레이 트레이싱 항목을 높은 NVIDIA 카드에서만 보여 줘요 (진짜 RTX 5060에서도
+  # 안 뜬다는 글이 있어요). 그래서 DXR을 켜고(D3DM_SUPPORT_DXR, Read Me 기본값은 M1/M2 0, M3부터 1) DXGI 어댑터를 RTX 5090으로
+  # 알려요. D3DMetal은 회사/장치 번호를 strtoull(0진법)로 읽어서 0x를 붙이고, 이름은 D3DM_DEVICE_DESCRIPTION이에요. 끄면 아무것도
+  # 넘기지 않아요 (4.0b4는 MetalFX를 켜면 원래 0x10de/0x2684 RTX 4090 번호에 이름 "AMD Compatibility Mode"를 내요).
+  if [ "$(setting raytracing)" = 1 ] && [ "$(engine_current)" = d3dmetal ]; then
+    extra+=(D3DM_SUPPORT_DXR=1 D3DM_VENDOR_ID=0x10de D3DM_DEVICE_ID=0x2b85 "D3DM_DEVICE_DESCRIPTION=NVIDIA GeForce RTX 5090")
   fi
   # 그래픽 메모리 상한 (메모리 16GB 이하 맥, D3DMetal): D3DMetal은 맥이 권하는 GPU 작업 크기(16GB 맥에서 약 10.7GB)를 게임에
   # 그래픽 메모리로 알려 줘요. 게임이 그만큼 채우면 macOS와 Wine이 쓸 메모리가 모자라서, spvram.dylib이 그 값을 줄여요.
@@ -286,40 +275,6 @@ wine_env() {
       DYLD_FALLBACK_LIBRARY_PATH="$WINE_DIR/lib:$WINE_DIR/lib/external:/usr/lib" \
       DYLD_FALLBACK_FRAMEWORK_PATH="$WINE_DIR/lib/external" ${extra[@]+"${extra[@]}"}
     exec "$@" )
-}
-# NVIDIA로 보이기에 쓰는 카드: 이름 장치번호(pci.ids, 데스크톱) DXGI 이름
-GPU_CARDS="
-rtx5050 0x2d83 NVIDIA GeForce RTX 5050
-rtx5060 0x2d05 NVIDIA GeForce RTX 5060
-rtx5060ti 0x2d04 NVIDIA GeForce RTX 5060 Ti
-rtx5070 0x2f04 NVIDIA GeForce RTX 5070
-rtx5070ti 0x2c05 NVIDIA GeForce RTX 5070 Ti
-rtx5080 0x2c02 NVIDIA GeForce RTX 5080
-"
-gpu_card() { # <이름> -> "장치번호 DXGI 이름" (모르는 이름이면 실패)
-  local line; line="$(printf '%s\n' "$GPU_CARDS" | awk -v k="$1" '$1==k {sub(/^[^ ]+ /, ""); print; exit}')"
-  [ -n "$line" ] && echo "$line"
-}
-# 이 맥과 성능이 비슷한 RTX 50 카드 (대충): 점수 = GPU 코어 수 x 세대별 코어당 값 (M1 10, M2 12, M3 13, M4 15, M5부터 18).
-# 기준은 사용자 맥 M5 Pro 16코어 = RTX 5060 (사용자 말, 2026-12-19). 칩이나 코어 수를 모르면 rtx5060이에요.
-mac_chip_gen() {
-  local name; name="$(sysctl -n machdep.cpu.brand_string 2>/dev/null || true)"
-  case "$name" in "Apple M"*) ;; *) name="$(system_profiler SPHardwareDataType 2>/dev/null | awk -F': ' '/Chip:/ {print $2; exit}')" ;; esac   # Rosetta면 VirtualApple이라고 나와요
-  printf '%s\n' "$name" | sed -n 's/^Apple M\([0-9][0-9]*\).*/\1/p'
-}
-mac_gpu_cores() { ioreg -rd1 -c AGXAccelerator 2>/dev/null | awk -F'= ' '/"gpu-core-count"/ {print $2 + 0; exit}'; }
-gpu_spoof_auto() {
-  local gen cores per score
-  gen="$(mac_chip_gen)"; cores="$(mac_gpu_cores)"
-  if [ -z "$gen" ] || [ -z "$cores" ] || [ "$cores" -le 0 ]; then echo rtx5060; return; fi
-  case "$gen" in 1) per=10 ;; 2) per=12 ;; 3) per=13 ;; 4) per=15 ;; *) per=18 ;; esac
-  score=$((cores * per))
-  if [ $score -lt 200 ]; then echo rtx5050
-  elif [ $score -lt 340 ]; then echo rtx5060
-  elif [ $score -lt 460 ]; then echo rtx5060ti
-  elif [ $score -lt 700 ]; then echo rtx5070
-  elif [ $score -lt 950 ]; then echo rtx5070ti
-  else echo rtx5080; fi
 }
 # 그래픽 메모리 상한 (MB, 0이면 걸지 않아요): D3DMetal을 쓰고 설정 vram_cap이 켜져 있고 맥 메모리가 16GB 이하일 때 맥 메모리의 절반.
 # 16GB 맥은 8GB예요. 시험용으로 SILVER_VRAM_CAP_MB를 주면 맥 메모리와 상관없이 그 값을 써요 (0이면 끔).
@@ -1713,7 +1668,6 @@ cmd_status() {
   echo "engine=$(engine_current) (설정 $(setting engine))"
   echo "d3dmetal=$(cat "$ENGINE_DIR/d3dmetal/VERSION" 2>/dev/null || echo 없음)"
   echo "vram_cap_mb=$(vram_cap_mb)"
-  echo "gpu_spoof_auto=$(gpu_spoof_auto)"
   echo "d3dmetal_dl=$(d3dmetal_dl_list)"
   echo "d3dmetal_chosen=$([ -f "$ENGINE_DIR/d3dmetal/.chosen" ] && echo 1 || echo 0)"
   echo "ace=$(ace_builtin && echo 내장 || echo 없음)"
@@ -2278,7 +2232,7 @@ gpu_crash_scan() { # <판 시작 시각> <그 판의 MetalFX 0/1> [wait]
     echo "CrashType: $(ue_field "$x" CrashType)"
     echo "ErrorMessage: $(ue_field "$x" ErrorMessage)"
     echo "MetalFX on for this game: $([ "${2:-0}" = 1 ] && echo yes || echo no)"
-    echo "Settings now: engine=$(engine_current) metalfx=$(setting metalfx) metal4=$(setting metal4) dxr=$(setting dxr) gpu_spoof=$(setting gpu_spoof) vram_cap_mb=$(vram_cap_mb) dx=$(setting dx) D3DMetal=$(cat "$ENGINE_DIR/d3dmetal/VERSION" 2>/dev/null || echo none) runtime=$(runtime_active)"
+    echo "Settings now: engine=$(engine_current) metalfx=$(setting metalfx) metal4=$(setting metal4) raytracing=$(setting raytracing) vram_cap_mb=$(vram_cap_mb) dx=$(setting dx) D3DMetal=$(cat "$ENGINE_DIR/d3dmetal/VERSION" 2>/dev/null || echo none) runtime=$(runtime_active)"
     echo
     echo "--- Crash context fields"
     for k in CrashGUID IsStall SecondsSinceStart EngineVersion BuildVersion GameName UserActivityHint GameStateName \
@@ -2442,7 +2396,7 @@ mem_mark() { # <Wine 전체 MB> <게임 MB> <압박 단계> <Wine pid들>
     echo "Mac memory: $(mac_memory_mb) MB; limit ${MEM_GUARD_PCT}%, or ${MEM_GUARD_CRIT}% under critical memory pressure"
     echo "Memory pressure level: $3 (1 normal, 2 warning, 4 critical)"
     sysctl vm.swapusage 2>/dev/null || true
-    echo "Settings: engine=$(setting engine) tpshell=$(setting tpshell) metalfx=$(setting metalfx) metal4=$(setting metal4) dxr=$(setting dxr) gpu_spoof=$(setting gpu_spoof) vram_cap_mb=$(vram_cap_mb) dx=$(setting dx) runtime=$(runtime_active) game=$(game_version)"
+    echo "Settings: engine=$(setting engine) tpshell=$(setting tpshell) metalfx=$(setting metalfx) metal4=$(setting metal4) raytracing=$(setting raytracing) vram_cap_mb=$(vram_cap_mb) dx=$(setting dx) runtime=$(runtime_active) game=$(game_version)"
     if [ -n "$gp" ]; then   # 이름이 아니라 숫자만 적어요 (명령줄은 읽지 않아요)
       echo "Game process: pid $gp, $(ps -o %cpu=,time=,rss=,etime= -p "$gp" 2>/dev/null | awk '{ printf "%s%% CPU now, %s CPU time, RSS %d MB, up %s", $1, $2, $3 / 1024, $4 }' || true)"
     fi

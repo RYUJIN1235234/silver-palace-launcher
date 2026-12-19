@@ -318,23 +318,6 @@ final class Runner: ObservableObject {
     /// 가져온 D3DMetal의 큰 버전 ("4.0b4" → 4). 없으면 0
     var d3dmetalMajor: Int { Int((status["d3dmetal"] ?? "").prefix { $0.isNumber }) ?? 0 }
     var gptkOK: Bool { let v = status["d3dmetal"] ?? "없음"; return !v.isEmpty && v != "없음" }
-    /// NVIDIA로 보이기에서 고를 수 있는 카드 (silverctl GPU_CARDS와 같은 이름)
-    static let gpuCards = ["rtx5050", "rtx5060", "rtx5060ti", "rtx5070", "rtx5070ti", "rtx5080"]
-    /// "rtx5060ti" → "RTX 5060 Ti"
-    static func gpuCardName(_ k: String) -> String {
-        let n = k.dropFirst(3)
-        return n.hasSuffix("ti") ? "RTX \(n.dropLast(2)) Ti" : "RTX \(n)"
-    }
-    /// Apple 칩 세대 ("Apple M3 Pro" → 3). 모르면 (Rosetta로 켜졌거나 Intel) nil
-    static let appleChipGen: Int? = {
-        var size = 0
-        guard sysctlbyname("machdep.cpu.brand_string", nil, &size, nil, 0) == 0, size > 0 else { return nil }
-        var buf = [CChar](repeating: 0, count: size)
-        guard sysctlbyname("machdep.cpu.brand_string", &buf, &size, nil, 0) == 0 else { return nil }
-        let name = String(cString: buf)
-        guard let r = name.range(of: "Apple M") else { return nil }
-        return Int(name[r.upperBound...].prefix { $0.isNumber })
-    }()
     /// 기본 D3DMetal은 4 (GPTK 4.0 베타, macOS 27부터). 그보다 낮은 판을 가져왔으면 올리기를 권해요
     static let d3dmetal4MinMacOS = 27
     /// 이 저장소 릴리스에서 D3DMetal을 받을 수 있어요 (체크섬이 있고 macOS 27 이상)
@@ -2130,6 +2113,7 @@ struct SettingsPanel: View {
     @State var extraArgs = ""
     @State var askRollback = false
     @State var showD3DMetalLicense = false
+    @State var askRaytracing = false
     @State var d3dVer = "4"
 
     /// 공식 실행기의 게임 설정 창 모양: 위에 톱니와 제목, 왼쪽에 항목 목록, 오른쪽에 둥근 카드들(그룹 폼)
@@ -2341,28 +2325,6 @@ struct SettingsPanel: View {
                     Text("게임을 하다가 화면이 굳으면 꺼 보세요. 끄면 D3DMetal 4가 DX12를 예전 Metal 3 방식으로 그려요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
-                LabeledContent("레이 트레이싱 (DXR)") {
-                    Picker("레이 트레이싱 (DXR)", selection: r.binding("dxr", quiet: true)) {
-                        Text("자동").tag("auto"); Text("켜기").tag("1"); Text("끄기").tag("0")
-                    }.pickerStyle(.segmented).labelsHidden().frame(width: 180)
-                }
-                .disabled((r.settings["engine"] ?? "d3dmetal") != "d3dmetal")
-                Text("D3DMetal이 게임에 DX12 레이 트레이싱을 내놓을지 정해요. 자동은 D3DMetal 기본값이에요 (M1, M2는 꺼짐, M3부터 켜짐). 게임 그래픽 설정에 레이 트레이싱 항목이 있어야 쓰이고, 켜면 무거워질 수 있어요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                if let gen = Runner.appleChipGen, gen < 3, r.settings["dxr"] == "1" {
-                    Text("이 맥(M1, M2)에는 레이 트레이싱 하드웨어가 없어서 GPU 코어로 계산해요. 많이 느려질 수 있어요.")
-                        .font(.caption).foregroundStyle(Ink.waiting).fixedSize(horizontal: false, vertical: true)
-                }
-                LabeledContent("NVIDIA 카드로 보이기") {
-                    Picker("NVIDIA 카드로 보이기", selection: r.binding("gpu_spoof", quiet: true)) {
-                        Text("끄기").tag("off")
-                        Text("자동 (이 맥: \(Runner.gpuCardName(r.status["gpu_spoof_auto"] ?? "rtx5060")))").tag("auto")
-                        ForEach(Runner.gpuCards, id: \.self) { Text(verbatim: Runner.gpuCardName($0)).tag($0) }
-                    }.labelsHidden().fixedSize()
-                }
-                .disabled((r.settings["engine"] ?? "d3dmetal") != "d3dmetal")
-                Text("게임은 레이 트레이싱 항목을 NVIDIA 카드에서만 보여 준다고 알려져 있어요. 고르면 D3DMetal이 게임에 이 맥을 그 NVIDIA 카드로 알려요. 자동은 칩과 GPU 코어 수로 성능이 비슷한 카드를 대략 골라요. 레이 트레이싱이 켜져 있어야 해요 (위). 게임 보호 프로그램(ACE)이 이를 어떻게 보는지 몰라서 계정 제재 위험이 있을 수 있어요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 LabeledContent("D3DMetal") {
                     HStack {
                         Text(verbatim: r.gptkOK ? String(localized: "버전 \(r.status["d3dmetal"] ?? "")") : String(localized: "없음"))
@@ -2393,6 +2355,17 @@ struct SettingsPanel: View {
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Text("macOS 27부터는 4.0 베타(가장 새 베타)를 받아요. 이 런처는 D3DMetal 4를 기본으로 맞춰요. macOS가 그보다 낮으면 3.0을 받아요.")
                     .font(.caption).foregroundStyle(r.d3dmetalOld ? Ink.waiting : .secondary).fixedSize(horizontal: false, vertical: true)
+                Toggle("레이 트레이싱", isOn: Binding(get: { r.settings["raytracing"] == "1" },
+                                                  set: { on in if on { askRaytracing = true } else { r.toggle("raytracing").wrappedValue = false } }))
+                    .disabled((r.settings["engine"] ?? "d3dmetal") != "d3dmetal")
+                    .alert("레이 트레이싱을 켤까요?", isPresented: $askRaytracing) {
+                        Button("켜기") { r.toggle("raytracing").wrappedValue = true }
+                        Button("취소", role: .cancel) {}
+                    } message: {
+                        Text("게임은 레이 트레이싱 항목을 높은 NVIDIA 카드에서만 보여 줘요. 켜면 D3DMetal이 레이 트레이싱을 켜고 게임에 이 맥을 NVIDIA RTX 5090으로 알려요. 게임 보호 프로그램(ACE)이 이를 어떻게 보는지 몰라서 계정 제재 위험이 있을 수 있어요. 많이 무거워질 수도 있어요.")
+                    }
+                Text("켜면 게임 그래픽 설정에 레이 트레이싱 항목이 생길 수 있어요. 이 맥을 NVIDIA RTX 5090으로 알리고, 제재 위험이 있을 수 있어요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Toggle("16GB 맥 그래픽 메모리 줄이기", isOn: r.toggle("vram_cap"))
                     .disabled((r.settings["engine"] ?? "d3dmetal") != "d3dmetal")
                 Text("메모리가 16GB 이하인 맥에서만 걸려요. D3DMetal이 게임에 알려 주는 그래픽 메모리를 맥 메모리의 절반으로 줄여서 (16GB 맥은 8GB) macOS와 Wine이 쓸 메모리를 남겨요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요.")

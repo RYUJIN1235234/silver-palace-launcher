@@ -650,12 +650,8 @@
 "record는 full 또는 light" = "record muss full oder light sein";
 "공식 공지와 패치 노트를 다시 열어요" = "Offizielle Ankündigungen und Patchnotes wieder zeigen";
 "닫기 (위쪽 ‘공지’로 다시 열어요)" = "Schließen (oben mit „Ankündigungen“ wieder öffnen)";
-"레이 트레이싱 (DXR)" = "Raytracing (DXR)";
-"켜기" = "An";
-"D3DMetal이 게임에 DX12 레이 트레이싱을 내놓을지 정해요. 자동은 D3DMetal 기본값이에요 (M1, M2는 꺼짐, M3부터 켜짐). 게임 그래픽 설정에 레이 트레이싱 항목이 있어야 쓰이고, 켜면 무거워질 수 있어요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요." = "Legt fest, ob D3DMetal dem Spiel DX12-Raytracing anbietet. Automatisch ist die Vorgabe von D3DMetal (aus auf M1 und M2, an ab M3). Es wirkt nur, wenn die Grafikeinstellungen des Spiels eine Raytracing-Option haben, und kann das Spiel schwerer machen. Eine Änderung während des Spiels gilt ab dem nächsten Spielstart.";
-"이 맥(M1, M2)에는 레이 트레이싱 하드웨어가 없어서 GPU 코어로 계산해요. 많이 느려질 수 있어요." = "Dieser Mac (M1, M2) hat keine Raytracing-Hardware, daher rechnen die GPU-Kerne. Das kann deutlich langsamer sein.";
-"dxr는 auto, 0, 1" = "dxr muss auto, 0 oder 1 sein";
-"NVIDIA 카드로 보이기" = "Als NVIDIA-Karte ausgeben";
-"게임은 레이 트레이싱 항목을 NVIDIA 카드에서만 보여 준다고 알려져 있어요. 고르면 D3DMetal이 게임에 이 맥을 그 NVIDIA 카드로 알려요. 자동은 칩과 GPU 코어 수로 성능이 비슷한 카드를 대략 골라요. 레이 트레이싱이 켜져 있어야 해요 (위). 게임 보호 프로그램(ACE)이 이를 어떻게 보는지 몰라서 계정 제재 위험이 있을 수 있어요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요." = "Das Spiel zeigt die Raytracing-Option angeblich nur auf NVIDIA-Karten. Wähle eine Karte, dann meldet D3DMetal dem Spiel diesen Mac als diese NVIDIA-Karte. Automatisch wählt grob eine ähnlich schnelle Karte nach Chip und GPU-Kernzahl. Raytracing (oben) muss an sein. Wie der Spielschutz (ACE) das sieht, ist unbekannt; es kann ein Risiko einer Kontosperre bestehen. Eine Änderung während des Spiels gilt ab dem nächsten Spielstart.";
-"gpu_spoof는 off, auto 또는 RTX 50 카드 이름(rtx5060 등)" = "gpu_spoof muss off, auto oder ein RTX-50-Kartenname (z. B. rtx5060) sein";
-"자동 (이 맥: %@)" = "Automatisch (dieser Mac: %@)";
+"레이 트레이싱" = "Raytracing";
+"레이 트레이싱을 켤까요?" = "Raytracing einschalten?";
+"켜기" = "Einschalten";
+"게임은 레이 트레이싱 항목을 높은 NVIDIA 카드에서만 보여 줘요. 켜면 D3DMetal이 레이 트레이싱을 켜고 게임에 이 맥을 NVIDIA RTX 5090으로 알려요. 게임 보호 프로그램(ACE)이 이를 어떻게 보는지 몰라서 계정 제재 위험이 있을 수 있어요. 많이 무거워질 수도 있어요." = "Das Spiel zeigt die Raytracing-Option nur auf starken NVIDIA-Karten. Wenn du dies einschaltest, aktiviert D3DMetal Raytracing und meldet dem Spiel diesen Mac als NVIDIA RTX 5090. Wie der Spielschutz (ACE) das sieht, ist unbekannt; es kann ein Risiko einer Kontosperre bestehen. Das Spiel kann auch deutlich schwerer laufen.";
+"켜면 게임 그래픽 설정에 레이 트레이싱 항목이 생길 수 있어요. 이 맥을 NVIDIA RTX 5090으로 알리고, 제재 위험이 있을 수 있어요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요." = "Wenn an, kann in den Grafikeinstellungen des Spiels eine Raytracing-Option erscheinen. Dieser Mac wird dem Spiel als NVIDIA RTX 5090 gemeldet; es kann ein Sperrrisiko bestehen. Eine Änderung während des Spiels gilt ab dem nächsten Spielstart.";
