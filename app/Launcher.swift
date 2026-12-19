@@ -217,6 +217,7 @@ final class Runner: ObservableObject {
         // 주 화면(메뉴 막대가 있는 화면)의 크기와 배율: 1배 화면에서는 Retina 모드를 저절로 꺼요 (silverctl retina_yn)
         if let s = NSScreen.screens.first {
             env["SILVER_DISPLAY"] = "\(Int(s.frame.width))x\(Int(s.frame.height))@\(Int(s.backingScaleFactor.rounded()))"
+            env["SILVER_REFRESH"] = "\(s.maximumFramesPerSecond)"   // DX11 프레임 제한 auto (silverctl dxmt_fps_value)
         }
         if let b = BrowserNotice.defaultBrowserID { env["SILVER_BROWSER"] = b }   // 보고서에 적어요 (게임 로그인이 기본 브라우저에서 열려요)
         p.environment = env
@@ -2507,10 +2508,18 @@ struct SettingsPanel: View {
             Section {
                 Toggle("Retina 해상도 (선명하지만 더 무거워요)", isOn: r.toggle("retina"))
                 Toggle("Metal HUD (FPS와 GPU 시간 표시)", isOn: r.toggle("metal_hud"))
+                LabeledContent("DX11 프레임 제한") {
+                    Picker("DX11 프레임 제한", selection: r.binding("dxmt_fps", quiet: true)) {
+                        Text("끔").tag("off"); Text("화면에 맞춤").tag("auto")
+                        ForEach(["30", "40", "60", "90", "120"], id: \.self) { Text(verbatim: "\($0) FPS").tag($0) }
+                    }.labelsHidden().fixedSize()
+                }
+                .disabled((r.settings["engine"] ?? "d3dmetal") != "dxmt")
             } header: {
                 Text("화면")
             } footer: {
-                FoldNote(lines: ["macOS 화면 배율이 1배면(4K 모니터를 3840x2160으로 쓸 때 등) 게임이 8K로 커지지 않게 저절로 꺼져요."])
+                FoldNote(lines: ["macOS 화면 배율이 1배면(4K 모니터를 3840x2160으로 쓸 때 등) 게임이 8K로 커지지 않게 저절로 꺼져요.",
+                                 "DX11 프레임 제한은 DXMT(DX11)로 켤 때만 쓰여요. 화면에 맞춤은 120Hz 화면이면 60, 144Hz면 72처럼 주사율을 고르게 나눠요. 게임 안 프레임 제한과 따로 걸려요. 다음 게임시작부터 적용돼요."])
             }
         }
         .formStyle(.grouped)
@@ -2553,10 +2562,12 @@ struct SettingsPanel: View {
                         Text("게임 기본").tag("game"); Text(verbatim: "PlayStation").tag("ps"); Text(verbatim: "Xbox").tag("xbox")
                     }.pickerStyle(.segmented).labelsHidden().frame(width: 280)
                 }
+                Toggle("컨트롤러 호환 (SDL로 읽기)", isOn: r.toggle("pad_sdl"))
             } header: {
                 Text("컨트롤러")
             } footer: {
-                FoldNote(lines: ["게임은 듀얼센스도 Xbox 컨트롤러로 알아봐서 Y A X 버튼을 보여 줘요. PlayStation을 고르면 게임에 든 PS5 버튼 그림(✕ ○ □ △)을 쓰게 해요. 게임이 꺼져 있을 때 바뀌어요."])
+                FoldNote(lines: ["컨트롤러 호환은 패드를 SDL로만 읽어요. 패드가 안 잡히거나 버튼이 엉뚱하게 눌릴 때 켜 보세요. 다음 게임시작부터 적용돼요.",
+                                 "게임은 듀얼센스도 Xbox 컨트롤러로 알아봐서 Y A X 버튼을 보여 줘요. PlayStation을 고르면 게임에 든 PS5 버튼 그림(✕ ○ □ △)을 쓰게 해요. 게임이 꺼져 있을 때 바뀌어요."])
             }
             Section {
                 Toggle("단축키 쓰기", isOn: $hotkeys)

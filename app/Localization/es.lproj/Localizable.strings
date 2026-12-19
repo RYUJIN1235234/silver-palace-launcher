@@ -752,3 +752,10 @@
 "프록시는 주소:포트 꼴로 넣어 주세요 (예: 127.0.0.1:7890, socks5://127.0.0.1:1080)." = "Escribe el proxy como host:puerto (p. ej. 127.0.0.1:7890, socks5://127.0.0.1:1080).";
 "이 계정은 다른 Wine 판(%@)에서 저장했어요. 바꾼 뒤 로그인을 다시 하라고 하면 다시 로그인하고 새로 저장해 주세요." = "Esta cuenta se guardó con otra versión de Wine (%@). Si tras cambiar el juego pide iniciar sesión, hazlo y guárdala de nuevo.";
 "다른 칩(%@)에서 만든 캐시예요. 그래픽 엔진이 쓰지 못하면 버리고 새로 만들어요." = "Esta caché se creó en otro chip (%@). Si el motor gráfico no puede usarla, la descarta y crea una nueva.";
+"끔" = "Desactivado";
+"화면에 맞춤" = "Según la pantalla";
+"DX11 프레임 제한은 DXMT(DX11)로 켤 때만 쓰여요. 화면에 맞춤은 120Hz 화면이면 60, 144Hz면 72처럼 주사율을 고르게 나눠요. 게임 안 프레임 제한과 따로 걸려요. 다음 게임시작부터 적용돼요." = "El límite de fotogramas DX11 solo se aplica al usar DXMT (DX11). «Según la pantalla» divide la frecuencia de forma pareja: 60 en una pantalla de 120 Hz, 72 en 144 Hz. Funciona aparte del límite del juego. Se aplica desde el próximo inicio.";
+"컨트롤러 호환 (SDL로 읽기)" = "Compatibilidad de mando (leer con SDL)";
+"컨트롤러 호환은 패드를 SDL로만 읽어요. 패드가 안 잡히거나 버튼이 엉뚱하게 눌릴 때 켜 보세요. 다음 게임시작부터 적용돼요." = "La compatibilidad de mando lee los mandos solo con SDL. Pruébala si no se detecta el mando o los botones fallan. Se aplica desde el próximo inicio.";
+"dxmt_fps는 off, auto, 30, 40, 60, 90, 120" = "dxmt_fps debe ser off, auto, 30, 40, 60, 90 o 120";
+"DX11 프레임 제한" = "Límite de fotogramas DX11";

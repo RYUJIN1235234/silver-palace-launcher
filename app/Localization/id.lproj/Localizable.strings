@@ -752,3 +752,10 @@
 "프록시는 주소:포트 꼴로 넣어 주세요 (예: 127.0.0.1:7890, socks5://127.0.0.1:1080)." = "Masukkan proksi sebagai host:port (mis. 127.0.0.1:7890, socks5://127.0.0.1:1080).";
 "이 계정은 다른 Wine 판(%@)에서 저장했어요. 바꾼 뒤 로그인을 다시 하라고 하면 다시 로그인하고 새로 저장해 주세요." = "Akun ini disimpan di versi Wine lain (%@). Jika setelah ganti game meminta login, login lalu simpan ulang.";
 "다른 칩(%@)에서 만든 캐시예요. 그래픽 엔진이 쓰지 못하면 버리고 새로 만들어요." = "Cache ini dibuat di chip lain (%@). Jika mesin grafis tidak bisa memakainya, cache dibuang dan dibuat ulang.";
+"끔" = "Mati";
+"화면에 맞춤" = "Sesuai layar";
+"DX11 프레임 제한은 DXMT(DX11)로 켤 때만 쓰여요. 화면에 맞춤은 120Hz 화면이면 60, 144Hz면 72처럼 주사율을 고르게 나눠요. 게임 안 프레임 제한과 따로 걸려요. 다음 게임시작부터 적용돼요." = "Batas frame DX11 hanya berlaku saat game berjalan dengan DXMT (DX11). 'Sesuai layar' membagi refresh rate secara rata: 60 di layar 120 Hz, 72 di 144 Hz. Bekerja terpisah dari batas frame di game. Berlaku mulai Mulai Game berikutnya.";
+"컨트롤러 호환 (SDL로 읽기)" = "Kompatibilitas kontroler (baca lewat SDL)";
+"컨트롤러 호환은 패드를 SDL로만 읽어요. 패드가 안 잡히거나 버튼이 엉뚱하게 눌릴 때 켜 보세요. 다음 게임시작부터 적용돼요." = "Kompatibilitas kontroler membaca pad hanya lewat SDL. Coba jika kontroler tidak terdeteksi atau tombol aneh. Berlaku mulai Mulai Game berikutnya.";
+"dxmt_fps는 off, auto, 30, 40, 60, 90, 120" = "dxmt_fps harus off, auto, 30, 40, 60, 90, atau 120";
+"DX11 프레임 제한" = "Batas frame DX11";
