@@ -217,6 +217,7 @@ final class Runner: ObservableObject {
         // 주 화면(메뉴 막대가 있는 화면)의 크기와 배율: 1배 화면에서는 Retina 모드를 저절로 꺼요 (silverctl retina_yn)
         if let s = NSScreen.screens.first {
             env["SILVER_DISPLAY"] = "\(Int(s.frame.width))x\(Int(s.frame.height))@\(Int(s.backingScaleFactor.rounded()))"
+            env["SILVER_REFRESH"] = "\(s.maximumFramesPerSecond)"   // DX11 프레임 제한 auto (silverctl dxmt_fps_value)
         }
         if let b = BrowserNotice.defaultBrowserID { env["SILVER_BROWSER"] = b }   // 보고서에 적어요 (게임 로그인이 기본 브라우저에서 열려요)
         p.environment = env
@@ -526,6 +527,24 @@ final class Runner: ObservableObject {
 
     /// 기본/저사양/arm64 Wine을 고르면 설정을 바꾸고 그 Wine으로 그 자리에서 바꿔요 (받은 압축 파일이 있으면 그걸 써요).
     /// 새 Wine을 못 받으면 쓰던 Wine이 그대로 남아서, 고른 값도 원래대로 돌려요.
+    /// 저사양 호환: 문제가 잦은 그래픽 기능을 끄고 가벼운 값으로 한 번에 바꿔요. 끄면 켜기 전 값으로 돌려요.
+    /// 저사양 Wine이 준비돼 있으면 그것도 바꿔 끼워요 (내려받기가 있어서 silverctl이 알려 주면 여기서 해요).
+    func setLowSpec(_ on: Bool) {
+        status["low_spec"] = on ? "1" : "0"
+        run(["low-spec", on ? "on" : "off"]) { out, ok in
+            guard ok else { self.refresh(); return }
+            let m = Runner.parse(out)
+            if let f = m["runtime_suggest"], f != (self.status["runtime_flavor"] ?? "standard") {
+                self.setRuntimeFlavor(f)
+            } else {
+                self.refresh()
+            }
+            self.showNotice(on ? (m["preset"] == "quiet"
+                                  ? String(localized: "저사양 호환을 켰어요. 게임 그래픽도 ‘조용히’로 바꿨어요.")
+                                  : String(localized: "저사양 호환을 켰어요. 게임 그래픽은 게임을 한 번 켰다 끈 뒤에 ‘조용히’로 바꿀 수 있어요."))
+                               : String(localized: "저사양 호환을 끄고 전에 쓰던 설정으로 돌렸어요."))
+        }
+    }
     func setRuntimeFlavor(_ f: String) {
         let old = status["runtime_flavor"] ?? "standard"
         guard f != old else { return }
@@ -947,12 +966,24 @@ final class Runner: ObservableObject {
         }
     }
     /// 공식 실행기를 창 없이 띄워 게임을 받거나 패치해요
-    func gameUpdate() { runDownload(["game-update"]) { _, _ in self.poll() } }
+    func gameUpdate() {
+        runDownload(["game-update"]) { out, ok in
+            self.firstDownloadNotice(out, ok)
+            self.poll()
+        }
+    }
+    /// 받기가 바로 시작되지 않았으면 silverctl이 실행기 창을 열어 뒀어요. 사용자가 거기서 마저 진행해요
+    private func firstDownloadNotice(_ out: String, _ ok: Bool) {
+        guard ok && out.contains("first_download=manual") else { return }
+        showNotice(String(localized: "공식 실행기 창을 열었어요. 거기서 설치 위치를 확인하고 게임 다운로드를 마저 진행해 주세요."),
+                   action: String(localized: "실행기 보기")) { self.launcherWindow(true) }
+    }
     /// 다운로드 단추: 공식 실행기가 없으면 설치 파일(다운로드 폴더에 없으면 공식 사이트에서 받아요)로 설치하고, 이어서
     /// 공식 실행기가 뒤에서 게임을 받아요. 설치는 끝났는데 실행 파일을 못 찾았으면 notFound를 불러요.
     func getGame(notFound: @escaping () -> Void) {
         runDownload(["get-game"]) { out, ok in
             self.refresh { if ok && out.contains("launcher_missing=1") && !self.hasGame { notFound() } }
+            self.firstDownloadNotice(out, ok)
             self.poll()
         }
     }
@@ -1036,6 +1067,83 @@ final class Runner: ObservableObject {
         run(["set", k, "0"], quiet: true) { _, ok in
             if !ok { self.refresh(); return }
             self.showNotice(done)
+        }
+    }
+    // MARK: 계정 전환 (실험)
+    struct Account { let id: String, name: String, saved: String }
+    @Published var accounts: [Account] = []
+    func loadAccounts() {
+        run(["account", "list"], quiet: true) { out, _ in
+            self.accounts = out.split(separator: "\n").compactMap { l in
+                guard l.hasPrefix("account=") else { return nil }
+                let f = l.dropFirst("account=".count).split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+                return f.count >= 3 ? Account(id: f[0], name: f[1], saved: f[2]) : nil
+            }.sorted { $0.id > $1.id }
+        }
+    }
+    func saveAccount(_ name: String) {
+        run(["account", "save", name.trimmingCharacters(in: .whitespaces)]) { _, ok in
+            self.loadAccounts(); if ok { self.showNotice(String(localized: "지금 로그인된 계정을 저장했어요.")) }
+        }
+    }
+    func useAccount(_ id: String) {
+        warmBlocked = true
+        run(["account", "use", id]) { _, ok in
+            self.warmBlocked = false
+            self.loadAccounts(); if ok { self.showNotice(String(localized: "계정을 바꿨어요. 게임시작을 눌러 확인해 보세요.")) }
+        }
+    }
+    func deleteAccount(_ id: String) { run(["account", "delete", id], quiet: true) { _, _ in self.loadAccounts() } }
+
+    // MARK: 셰이더 캐시 (D3DMetal, DXMT가 번역해 둔 게임 셰이더, macOS 캐시 폴더)
+    @Published var shaderBytes: Int64 = 0
+    @Published var shaderBackup: String?   // 런처 안에 있는 가장 최근 백업 파일 이름
+    private var shaderTag = ""               // 내보낼 파일 이름에 붙는 게임 버전과 칩 (v1.0.0.17_M5Pro)
+    func loadShaderInfo() {
+        run(["shader-cache", "info"], quiet: true) { out, _ in
+            var total: Int64 = 0, backup: String?
+            if let t = Runner.parse(out)["shader_tag"] { self.shaderTag = t }
+            for l in out.split(separator: "\n") {
+                if l.hasPrefix("shader_cache="), let n = l.split(separator: "|").last.flatMap({ Int64($0) }) { total += n }
+                if l.hasPrefix("shader_backup=") { backup = l.dropFirst("shader_backup=".count).split(separator: "|").first.map(String.init) }
+            }
+            self.shaderBytes = total; self.shaderBackup = backup
+        }
+    }
+    func shaderCache(_ args: [String], done: String) {
+        run(["shader-cache"] + args) { _, ok in
+            self.loadShaderInfo()
+            if ok { self.showNotice(done) }
+        }
+    }
+    func exportShaders() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "SilverPalace-shaders-\(shaderTag.isEmpty ? "mac" : shaderTag).tar.gz"
+        panel.message = String(localized: "셰이더 캐시를 저장할 곳")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        shaderCache(["backup", "--to", url.path], done: String(localized: "셰이더 캐시를 내보냈어요."))
+    }
+    func importShaders() {
+        guard let p = pick(folder: false, prompt: String(localized: "이 런처에서 내보낸 셰이더 캐시 파일 (.tar.gz)")) else { return }
+        shaderCache(["import", p], done: String(localized: "셰이더 캐시를 가져왔어요. 다음 게임시작부터 쓰여요."))
+    }
+    func setProxy(_ v: String, revert: @escaping (String) -> Void) {
+        let t = v.trimmingCharacters(in: .whitespaces)
+        run(["set", "proxy", t], quiet: true) { out, ok in
+            if ok { self.settings["proxy"] = t; revert(t); return }
+            let msg = out.split(separator: "\n").last(where: { $0.hasPrefix("오류: ") }).map { L10n.message(String($0.dropFirst(4))) }
+            self.showNotice(msg ?? String(localized: "환경 변수를 저장하지 못했어요."))
+            revert(self.settings["proxy"] ?? "")
+        }
+    }
+    /// 고급 탭의 환경 변수 칸: silverctl이 이름을 확인해요. 틀리면 알리고 칸을 저장된 값으로 되돌려요.
+    func setEnvVars(_ v: String, revert: @escaping (String) -> Void) {
+        let t = v.trimmingCharacters(in: .whitespaces)
+        run(["set", "env_vars", t], quiet: true) { out, ok in
+            if ok { self.settings["env_vars"] = t; revert(t); return }
+            let msg = out.split(separator: "\n").last(where: { $0.hasPrefix("오류: ") }).map { L10n.message(String($0.dropFirst(4))) }
+            self.showNotice(msg ?? String(localized: "환경 변수를 저장하지 못했어요."))
+            revert(self.settings["env_vars"] ?? "")
         }
     }
     func toggle(_ k: String) -> Binding<Bool> {
@@ -1202,11 +1310,11 @@ final class OfficialArt: ObservableObject {
     /// The official manifest's language key for the launcher's current language (see Language.swift).
     static func preferredLang() -> String { AppLanguage.current.officialCode }
 
-    /// 공식 실행기의 template 폴더 (Wine 사용자 이름은 crossover 등으로 달라요)
+    /// 공식 실행기의 template 폴더 (Wine 사용자 이름은 crossover예요. 0.4.2의 arm64 Wine은 맥 계정 이름을 써서 다른 폴더가 남아 있을 수 있어요)
     func templateDir() -> URL? {
         let users = home.appendingPathComponent("prefix/drive_c/users")
         let fm = FileManager.default
-        for u in (try? fm.contentsOfDirectory(atPath: users.path)) ?? [] {
+        for u in ["crossover"] + ((try? fm.contentsOfDirectory(atPath: users.path)) ?? []) {
             let t = users.appendingPathComponent(u).appendingPathComponent("AppData/Roaming/SilverPalaceLauncherGlobal/template")
             if fm.fileExists(atPath: t.appendingPathComponent("manifest.json").path) { return t }
         }
@@ -2147,10 +2255,13 @@ struct SettingsPanel: View {
     @Binding var motionBackground: Bool
     let close: () -> Void
     @Binding var tab: Int          // 메인 창이 열 칸을 정해요 (오류·알림의 해결 단추)
-    @State var extraArgs = ""
+    @State var envVars = ""
+    @State var proxy = ""
     @State var askRollback = false
     @State var showD3DMetalLicense = false
     @State var askRaytracing = false
+    @State var accountName = ""
+    @State var askAccounts = false
     @State var d3dVer = "4"
 
     /// 공식 실행기의 게임 설정 창 모양: 위에 톱니와 제목, 왼쪽에 항목 목록, 오른쪽에 둥근 카드들(그룹 폼)
@@ -2203,7 +2314,7 @@ struct SettingsPanel: View {
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.08)))
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .shadow(color: .black.opacity(0.5), radius: 24, y: 8)
-        .onAppear { extraArgs = r.settings["extra_args"] ?? "" }
+        .onAppear { envVars = r.settings["env_vars"] ?? ""; proxy = r.settings["proxy"] ?? "" }
     }
 
     // 칸 번호 (오류·알림의 해결 단추가 이 번호로 열어요)
@@ -2397,10 +2508,18 @@ struct SettingsPanel: View {
             Section {
                 Toggle("Retina 해상도 (선명하지만 더 무거워요)", isOn: r.toggle("retina"))
                 Toggle("Metal HUD (FPS와 GPU 시간 표시)", isOn: r.toggle("metal_hud"))
+                LabeledContent("DX11 프레임 제한") {
+                    Picker("DX11 프레임 제한", selection: r.binding("dxmt_fps", quiet: true)) {
+                        Text("끔").tag("off"); Text("화면에 맞춤").tag("auto")
+                        ForEach(["30", "40", "60", "90", "120"], id: \.self) { Text(verbatim: "\($0) FPS").tag($0) }
+                    }.labelsHidden().fixedSize()
+                }
+                .disabled((r.settings["engine"] ?? "d3dmetal") != "dxmt" && !r.arm64Wine)   // arm64 Wine은 늘 DXMT예요
             } header: {
                 Text("화면")
             } footer: {
-                FoldNote(lines: ["macOS 화면 배율이 1배면(4K 모니터를 3840x2160으로 쓸 때 등) 게임이 8K로 커지지 않게 저절로 꺼져요."])
+                FoldNote(lines: ["macOS 화면 배율이 1배면(4K 모니터를 3840x2160으로 쓸 때 등) 게임이 8K로 커지지 않게 저절로 꺼져요.",
+                                 "DX11 프레임 제한은 DXMT(DX11)로 켤 때만 쓰여요. 화면에 맞춤은 120Hz 화면이면 60, 144Hz면 72처럼 주사율을 고르게 나눠요. 게임 안 프레임 제한과 따로 걸려요. 다음 게임시작부터 적용돼요."])
             }
         }
         .formStyle(.grouped)
@@ -2443,10 +2562,12 @@ struct SettingsPanel: View {
                         Text("게임 기본").tag("game"); Text(verbatim: "PlayStation").tag("ps"); Text(verbatim: "Xbox").tag("xbox")
                     }.pickerStyle(.segmented).labelsHidden().frame(width: 280)
                 }
+                Toggle("컨트롤러 호환 (SDL로 읽기)", isOn: r.toggle("pad_sdl"))
             } header: {
                 Text("컨트롤러")
             } footer: {
-                FoldNote(lines: ["게임은 듀얼센스도 Xbox 컨트롤러로 알아봐서 Y A X 버튼을 보여 줘요. PlayStation을 고르면 게임에 든 PS5 버튼 그림(✕ ○ □ △)을 쓰게 해요. 게임이 꺼져 있을 때 바뀌어요."])
+                FoldNote(lines: ["컨트롤러 호환은 패드를 SDL로만 읽어요. 패드가 안 잡히거나 버튼이 엉뚱하게 눌릴 때 켜 보세요. 다음 게임시작부터 적용돼요.",
+                                 "게임은 듀얼센스도 Xbox 컨트롤러로 알아봐서 Y A X 버튼을 보여 줘요. PlayStation을 고르면 게임에 든 PS5 버튼 그림(✕ ○ □ △)을 쓰게 해요. 게임이 꺼져 있을 때 바뀌어요."])
             }
             Section {
                 Toggle("단축키 쓰기", isOn: $hotkeys)
@@ -2473,6 +2594,12 @@ struct SettingsPanel: View {
         default: String(localized: "엔진, DX11/DX12, 안티치트를 확인해요")
         }
     }
+    /// 환경 변수 칸의 추천 값 (누르면 칸에 더해요, 같은 이름이 있으면 바꿔요)
+    static let envSuggestions: [(title: LocalizedStringKey, value: String)] = [
+        ("Metal 성능 표시 (HUD)", "MTL_HUD_ENABLED=1"),
+        ("DX11(DXMT) 60fps 제한", "DXMT_CONFIG=d3d11.preferredMaxFrameRate=60"),
+        ("DX11(DXMT) 30fps 제한", "DXMT_CONFIG=d3d11.preferredMaxFrameRate=30"),
+    ]
     var advancedTab: some View {
         Form {
             Section {
@@ -2480,6 +2607,8 @@ struct SettingsPanel: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
+                Toggle("저사양 호환", isOn: Binding(get: { r.status["low_spec"] == "1" }, set: { r.setLowSpec($0) }))
+                    .disabled(r.busy || r.gameRunning)
                 Toggle("멈춘 게임 자동 종료", isOn: r.toggle("auto_quit"))
                 Toggle("메모리 감시 (게임 창이 뜨기 전)", isOn: r.toggle("mem_guard"))
                 Toggle("진단 기록 (게임이 느려져요)", isOn: r.toggle("wine_log"))
@@ -2490,7 +2619,8 @@ struct SettingsPanel: View {
             } header: {
                 Text("문제 해결")
             } footer: {
-                FoldNote(lines: ["진단 기록을 켜면 다음 게임시작부터 Wine과 그래픽 엔진이 하는 일을 로그에 적어요. 게임이 켜지지 않을 때만 켜고, 문제 보고를 보낸 뒤에는 꺼 주세요.",
+                FoldNote(lines: ["저사양 호환은 컷신에서 멈추거나 그래픽이 깨질 때 먼저 해 볼 설정을 한 번에 켜요: Metal 4, MetalFX, 레이 트레이싱, FSR 프레임 생성 끄기, 그래픽 메모리 줄이기, 게임 그래픽 ‘조용히’, 준비돼 있으면 저사양 Wine. 끄면 켜기 전 설정으로 돌아가요.",
+                                 "진단 기록을 켜면 다음 게임시작부터 Wine과 그래픽 엔진이 하는 일을 로그에 적어요. 게임이 켜지지 않을 때만 켜고, 문제 보고를 보낸 뒤에는 꺼 주세요.",
                                  "게임 창이 맨 앞에 있는데 30초 넘게 아무 반응이 없으면 멈춘 것으로 봐요. 자동 종료를 켜면 1분 더 기다린 뒤에 꺼요. 문제 보고는 개인 정보를 가린 영어 보고서로 GitHub 이슈를 열어요. 런처 고치기는 남은 Wine 프로세스를 끄고 Wine, Windows 환경 설정, 그래픽 파일을 다시 맞춰요 (게임 파일은 건드리지 않아요)."])
             }
             DiagnosisSection(r: r)
@@ -2562,12 +2692,56 @@ struct SettingsPanel: View {
                         Button(r.verdict == nil ? "검사하기" : "다시 검사") { r.probe() }.disabled(r.busy || !r.hasGame)
                     }
                 }
-                TextField("게임 인자", text: $extraArgs, prompt: Text("예: -windowed"))
-                    .onSubmit { r.run(["set", "extra_args", extraArgs], quiet: true); r.settings["extra_args"] = extraArgs }
             } header: {
                 Text("게임 찾기와 검사")
             } footer: {
-                FoldNote(lines: ["런처가 게임이나 공식 실행기를 못 찾을 때 직접 고르거나 다시 찾아요. 게임 인자는 게임시작 때 덧붙여요."])
+                FoldNote(lines: ["런처가 게임이나 공식 실행기를 못 찾을 때 직접 고르거나 다시 찾아요."])
+            }
+            Section {
+                LabeledContent("지금 캐시") {
+                    Text(verbatim: r.shaderBytes > 0 ? Fmt.bytes(r.shaderBytes) : String(localized: "없음")).foregroundStyle(.secondary)
+                }
+                HStack {
+                    Button("백업") { r.shaderCache(["backup"], done: String(localized: "셰이더 캐시를 백업했어요.")) }
+                        .disabled(r.shaderBytes == 0)
+                    Button("백업으로 되돌리기") { r.shaderCache(["restore"], done: String(localized: "셰이더 캐시를 백업으로 되돌렸어요.")) }
+                        .disabled(r.shaderBackup == nil)
+                    Button("내보내기…") { r.exportShaders() }.disabled(r.shaderBytes == 0)
+                    Button("가져오기…") { r.importShaders() }
+                }
+                .disabled(r.busy || r.gameRunning)
+            } header: {
+                Text("셰이더 캐시")
+            } footer: {
+                FoldNote(lines: ["그래픽 엔진이 게임 셰이더를 번역해 둔 캐시예요. 처음 몇 판의 끊김은 이 캐시를 만드는 중이라서 생겨요. 런처나 Wine을 다시 깔아도 지워지지 않지만, macOS나 D3DMetal이 바뀌면 엔진이 버리고 새로 만들 수 있어요.",
+                                 "백업은 런처 안에 최근 2개까지 둬요. 다른 맥의 캐시는 GPU 세대나 D3DMetal 판이 다르면 쓰이지 않고 새로 만들어져요. 이 런처가 내보낸 파일만 가져올 수 있어요."])
+            }
+            .onAppear { r.loadShaderInfo() }
+            Section {
+                TextField("환경 변수", text: $envVars, prompt: Text(verbatim: "D3DM_MTL4=1 MTL_HUD_ENABLED=1"))
+                    .font(.system(size: 12, design: .monospaced))
+                    .onSubmit { r.setEnvVars(envVars) { envVars = $0 } }
+                Menu("추천 값 넣기") {
+                    ForEach(Self.envSuggestions, id: \.value) { e in
+                        Button(e.title) {
+                            let name = e.value.split(separator: "=").first.map(String.init) ?? ""
+                            var parts = envVars.split(separator: " ").map(String.init).filter { !$0.hasPrefix(name + "=") }
+                            parts.append(e.value)
+                            envVars = parts.joined(separator: " ")
+                            r.setEnvVars(envVars) { envVars = $0 }
+                        }
+                    }
+                }
+                .fixedSize()
+                TextField("프록시", text: $proxy, prompt: Text(verbatim: "127.0.0.1:7890"))
+                    .font(.system(size: 12, design: .monospaced))
+                    .onSubmit { r.setProxy(proxy) { proxy = $0 } }
+            } header: {
+                Text("환경 변수")
+            } footer: {
+                FoldNote(lines: ["이름=값을 띄어 써서 넣고 Return을 누르세요. Wine, 공식 실행기, 게임이 모두 받고, 런처가 넣는 값과 이름이 같으면 이 값을 써요. 다음 게임시작부터 적용돼요.",
+                                 "DYLD_, WINEPREFIX처럼 Wine이 켜지는 데 필요한 이름은 넣을 수 없어요. 게임이 안 켜지면 칸을 비우세요.",
+                                 "프록시는 주소:포트(socks5://도 돼요)를 넣고 Return을 누르세요. 공식 실행기의 다운로드와 게임 로그인 쪽 연결이 그쪽으로 가요 (게임 서버 접속까지는 안 갈 수 있어요). 로그인이 안 되는 지역에서 써 보세요. 게임이 이 값을 따르는지는 아직 확인 중이에요. 비우면 꺼져요."])
             }
             Section {
                 Toggle("런처를 열면 공식 실행기 미리 켜 두기", isOn: r.toggle("launcher_warm"))
@@ -2667,7 +2841,7 @@ struct SettingsPanel: View {
                 Toggle("arm64 Wine (로제타 없이)", isOn: Binding(get: { r.arm64Wine },
                                                              set: { r.setRuntimeFlavor($0 ? "arm64" : "standard") }))
                     .disabled(r.maintenanceBlocked || (!r.arm64Wine && r.status["runtime_arm64"] != "1"))
-                Text("Wine과 그래픽을 로제타 없이 돌리는 시험판이에요. 게임 창이 뜨고 잠깐 도는 것까지만 확인했어요. D3DMetal과 MetalFX 대신 다른 변환기로 그리고, 끄면 기본 Wine으로 돌아가요. 안티치트가 어떻게 볼지 몰라서 계정이 정지될 수도 있어요.")
+                Text("Wine과 그래픽을 로제타 없이 돌리는 시험판이에요. 게임 창이 뜨고 잠깐 도는 것까지만 확인했어요. D3DMetal과 MetalFX 대신 다른 변환기로 그리고, 끄면 기본 Wine으로 돌아가요. 안티치트가 어떻게 볼지 몰라서 계정이 정지될 수도 있어요. 처음 켜면 로그인을 다시 해야 할 수도 있어요.")
                     .font(.caption).foregroundStyle(Ink.waiting)
                     .fixedSize(horizontal: false, vertical: true)
                 if let a = r.status["runtime_arm64"], a != "1" {
@@ -2677,6 +2851,40 @@ struct SettingsPanel: View {
             } header: {
                 Text(verbatim: "Wine")
             }
+            Section {
+                Toggle("계정 전환", isOn: Binding(get: { r.settings["accounts"] == "1" },
+                                              set: { on in if on { askAccounts = true } else { r.toggle("accounts").wrappedValue = false } }))
+                    .alert("계정 전환을 켤까요?", isPresented: $askAccounts) {
+                        Button("켜기") { r.toggle("accounts").wrappedValue = true; r.loadAccounts() }
+                        Button("취소", role: .cancel) {}
+                    } message: {
+                        Text("게임에 로그인된 상태(로그인 정보 파일과 레지스트리 값)를 이 맥에 떠 두고 바꿔 끼워요. 게임사가 여러 계정 사용이나 로그인 정보 복사를 문제 삼으면 계정이 정지될 수 있어요. 저장한 계정은 이 맥 밖으로 나가지 않아요.")
+                    }
+                if r.settings["accounts"] == "1" {
+                    ForEach(r.accounts, id: \.id) { a in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(verbatim: a.id == "previous" ? String(localized: "직전 상태") : a.name)
+                                Text(verbatim: a.saved).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("이 계정으로") { r.useAccount(a.id) }
+                            Button("삭제", role: .destructive) { r.deleteAccount(a.id) }
+                        }
+                    }
+                    HStack {
+                        TextField("계정 이름", text: $accountName, prompt: Text("예: 본계정"))
+                        Button("지금 로그인된 계정 저장") { r.saveAccount(accountName); accountName = "" }
+                            .disabled(accountName.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                }
+            } header: {
+                Text("계정")
+            } footer: {
+                FoldNote(lines: ["게임에서 로그인한 뒤 게임을 끄고 저장하세요. 바꿀 때는 게임과 공식 실행기를 끄고, 바꾸기 전 상태는 ‘직전 상태’로 남겨요. 같은 종류의 Wine에서 저장한 계정만 바꿀 수 있어요. 바꾼 뒤 게임이 로그인을 다시 하라고 하면 그 계정은 다시 로그인한 뒤 새로 저장해 주세요."])
+                    .onAppear { r.loadAccounts() }
+            }
+            .disabled(r.busy || r.gameRunning)
         }
         .formStyle(.grouped)
     }
