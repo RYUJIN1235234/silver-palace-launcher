@@ -89,8 +89,8 @@ LITE_MB=56
 # 안의 파일이 모두 macOS 27용이라 그보다 낮은 macOS에서는 고를 수 없어요.
 ARM64_TAG="wine-arm64-a2"
 ARM64_NAME="silver-wine-arm64-mach9-0.8.0-a2"
-ARM64_SHA256=""   # 릴리스에 올린 뒤에 채워요. 비어 있으면 아직 준비 중이에요
-ARM64_MB=116
+ARM64_SHA256="8c6386ec5a602588e5d6a616d2e47b658a3c4e559d411a4283bdbd7ca0842f0a"   # 비어 있으면 아직 준비 중이에요
+ARM64_MB=100
 ARM64_MACOS_MIN=27
 # D3DMetal (Apple GPTK의 redist 폴더를 고치지 않고 묶은 것 + Apple 사용권). Apple 사용권 2A(iii)/2C가 돈을 받지 않는 배포를
 # 허락해서 이 저장소 릴리스에 올려 두고, 사용자가 사용권에 동의하면 받아요. 판마다 한 줄: 버전 태그 압축파일 체크섬 사용권체크섬 MB 최소macOS.
@@ -365,10 +365,15 @@ cmd_install_runtime() { # [--from <tar.xz>]   Wine을 실버 와인 최신판으
   fi
   echo "$name" > "$tmp/x/wine/.silver-runtime"
   echo dxmt > "$tmp/x/wine/.silver-engine"
-  if ! runtime_arm64 && grep -qx 'arch=arm64' "$tmp/x/wine/.silver-wine" 2>/dev/null; then prefix_reg_backup; fi
+  if grep -qx 'arch=arm64' "$tmp/x/wine/.silver-wine" 2>/dev/null; then
+    prefix_save || { rm -rf "$tmp" "$ARM64_BK.new"; die "Windows 환경 설정을 백업하지 못해서 Wine을 바꾸지 않았어요."; }
+  else
+    prefix_restore || { rm -rf "$tmp"; die "Wine을 바꾸지 못했어요."; }
+  fi
   runtime_swap "$tmp/x/wine"
   rm -rf "$tmp"
   runtime_activated
+  runtime_arm64 || rm -rf "$ARM64_BK"   # 기본 Wine으로 다 돌아왔으면 떠 둔 건 필요 없어요
 }
 
 # ---------- Wine 런타임 ----------
@@ -379,22 +384,56 @@ runtime_migrate() { # 예전 판은 그래픽 백업을 engines/ 아래에 뒀�
   if [ -d "$ENGINE_DIR/dxmt-backup" ] && [ ! -d "$GFX_BK" ]; then mkdir -p "$WINE_DIR/.silver"; mv "$ENGINE_DIR/dxmt-backup" "$GFX_BK"; fi
   return 0
 }
-# arm64 Wine은 더 새로운 Wine 12라 Windows 환경을 올려요. 처음 바꾸기 전에 레지스트리를 떠 둬요 (마지막 것 하나만 남겨요).
-prefix_reg_backup() {
-  local to="$APP_HOME/prefix-before-arm64" f   # backups/ 안에 두면 게임 설정 백업 목록에 섞여요
-  [ -f "$PREFIX/system.reg" ] || return 0
-  { wserver -k && wserver -w; } 2>/dev/null || true   # 켜져 있던 Wine이 레지스트리를 다 쓰게 해요
-  rm -rf "$to.new"; mkdir -p "$to.new"
+# arm64 Wine은 Windows 환경(prefix)의 시스템 DLL을 arm64로 바꿔요. 그대로 두면 기본 Wine은 kernel32.dll을 못 읽어서 wineboot조차
+# 못 켜요. 그래서 arm64로 바꾸기 전에 windows 폴더와 레지스트리를 떠 두고, 돌아올 때 되돌려요. APFS에서는 복제라 자리를 거의 안 써요.
+ARM64_BK="$APP_HOME/prefix-before-arm64"
+prefix_arm64() { # Windows 환경의 시스템 DLL이 arm64인가요 (PE 머리의 machine 값, aa64)
+  local f="$DRIVE_C/windows/system32/kernel32.dll" off
+  [ -f "$f" ] || return 1
+  off="$(od -An -tu4 -j60 -N4 "$f" | tr -d ' ')"
+  [ "$(od -An -tx2 -j$((off + 4)) -N2 "$f" | tr -d ' ')" = aa64 ]
+}
+clone_dir() { cp -cRp "$1" "$2" 2>/dev/null || { rm -rf "$2"; cp -Rp "$1" "$2"; }; }
+prefix_stop() { { [ -x "$WINE_DIR/bin/wineserver" ] && wserver -k && wserver -w; } 2>/dev/null || true; }   # 레지스트리를 다 쓰고 꺼지게 해요
+prefix_save() { # arm64 Wine으로 바꾸기 전에
+  local f
+  [ -d "$DRIVE_C/windows" ] && ! prefix_arm64 || return 0
+  prefix_stop
+  rm -rf "$ARM64_BK" "$ARM64_BK.new"; mkdir -p "$ARM64_BK.new"
+  clone_dir "$DRIVE_C/windows" "$ARM64_BK.new/windows" || return 1
   for f in system.reg user.reg userdef.reg .update-timestamp; do
-    [ ! -f "$PREFIX/$f" ] || cp -p "$PREFIX/$f" "$to.new/" || die "Windows 환경 설정을 백업하지 못해서 Wine을 바꾸지 않았어요."
+    [ ! -f "$PREFIX/$f" ] || cp -p "$PREFIX/$f" "$ARM64_BK.new/" || return 1
   done
-  rm -rf "$to"; mv "$to.new" "$to"
+  mv "$ARM64_BK.new" "$ARM64_BK"
+}
+# x86_64 Wine으로 돌아오기 전에. system.reg는 windows 폴더와 짝이라 같이 되돌리고, user.reg(게임과 실행기가 적은 값)는 지금 것을 둬요.
+# 떠 둔 게 없으면 windows 폴더만 비켜 둬서 Wine이 새로 만들게 해요.
+prefix_restore() {
+  local w="$DRIVE_C/windows"
+  prefix_arm64 || return 0
+  prefix_stop
+  rm -rf "$w.arm64" "$w.new"
+  if [ -d "$ARM64_BK/windows" ]; then clone_dir "$ARM64_BK/windows" "$w.new" || { rm -rf "$w.new"; return 1; }; fi
+  mv "$w" "$w.arm64" || return 1
+  if [ -d "$w.new" ]; then
+    { mv "$w.new" "$w" && cp -p "$ARM64_BK/system.reg" "$PREFIX/system.reg"; } || { rm -rf "$w"; mv "$w.arm64" "$w"; return 1; }
+  fi
+  rm -f "$PREFIX/.update-timestamp"   # wineboot이 환경을 이 Wine에 다시 맞추게 해요
+  rm -rf "$w.arm64"
+}
+# 32비트 프로그램을 돌리는 DLL 이름(Wow64\x86)은 wineboot이 이미 있는 값을 안 바꿔요. 안 맞으면 32비트가 하나도 안 켜지고 wineboot의
+# 32비트 쪽도 빠져서, Wine을 켜기 전에 파일에서 바꿔요 (Wine이 꺼져 있을 때만 불러요).
+prefix_wow() {
+  local from=xtajit.dll to=wow64cpu.dll f="$PREFIX/system.reg"
+  if runtime_arm64; then from=wow64cpu.dll; to=xtajit.dll; fi
+  LC_ALL=C grep -qxF "@=\"$from\"" "$f" 2>/dev/null || return 0
+  LC_ALL=C sed "s/^@=\"$from\"\$/@=\"$to\"/" "$f" > "$f.new" && mv "$f.new" "$f" || { rm -f "$f.new"; return 1; }
 }
 runtime_swap() { # <새 wine 폴더>  쓰던 Wine을 새 것으로 바꿔 끼워요
   local new="$1" old="$APP_HOME/.runtime-old"
   rm -rf "$old"
   if [ -d "$WINE_DIR" ]; then
-    { [ -x "$WINE_DIR/bin/wineserver" ] && wserver -k 2>/dev/null; } || true
+    prefix_stop
     mv "$WINE_DIR" "$old" || die "Wine을 바꾸지 못했어요."
   fi
   if ! mv "$new" "$WINE_DIR"; then
@@ -404,6 +443,7 @@ runtime_swap() { # <새 wine 폴더>  쓰던 Wine을 새 것으로 바꿔 끼워
   rm -rf "$old"
 }
 runtime_activated() {
+  prefix_wow || true
   echo "Wine: $(runtime_active) ($(w --version 2>/dev/null || echo '버전 확인 실패'))"
   # 새 런타임은 DXMT 그대로예요. D3DMetal을 쓰는 설정이면 바로 다시 넣어요 (그때 Windows 환경도 맞춰요).
   # (arm64 Wine에는 D3DMetal을 넣을 수 없어서 Windows 환경만 맞춰요)
