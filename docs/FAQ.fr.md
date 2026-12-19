@@ -36,7 +36,7 @@ Le launcher a perdu la trace du jeu. Il recherche toutes les 30 secondes tant qu
 
 ### 8. Comment vérifier ou réparer les fichiers du jeu ?
 
-Le launcher ne touche jamais aux fichiers du jeu. **Avancé > Trouver et vérifier le jeu > Analyse du dossier du jeu** vérifie seulement ce dont le jeu a besoin (moteur, DX11/DX12, anti-triche). Télécharger, patcher et réparer, c'est le travail du launcher officiel ; pour le voir, appuie sur **Afficher le lanceur** sur l'écran principal.
+Le launcher ne touche jamais aux fichiers du jeu. Télécharger, patcher et réparer, c'est le travail du launcher officiel ; pour le voir, appuie sur **Afficher le lanceur** sur l'écran principal.
 
 ### 9. Le launcher peut-il pré-télécharger la prochaine mise à jour ?
 
@@ -50,7 +50,7 @@ Le launcher officiel a perdu un fichier (d3d9.dll) après un changement de moteu
 
 ### 11. La fenêtre du jeu n'apparaît jamais et la mémoire ne fait que grimper
 
-Ça arrive sur macOS 26.2 et plus ancien (15 aussi). Passer à macOS 27 a réglé le problème pour tous ceux qui ont essayé. **Avancé > Dépannage > Surveillance de la mémoire (avant la fenêtre du jeu)** arrête le jeu avant qu'il ne mange toute la mémoire.
+Ça arrive sur macOS 26.2 et plus ancien (15 aussi). Passer à macOS 27 a réglé le problème pour tous ceux qui ont essayé. La surveillance mémoire du launcher (toujours active) arrête le jeu avant qu'il ne mange toute la mémoire.
 
 ### 12. Le jeu est figé, ou Wine tourne encore après avoir quitté
 
@@ -88,7 +88,7 @@ C'est DX11. Mets **Graphismes > Moteur graphique** > DirectX sur **Auto** ou DX1
 
 ### 20. La connexion échoue avec l'erreur -21001, ou la page de connexion charge sans fin
 
-Le jeu n'arrive pas à joindre ses serveurs de config ou de connexion. Les joueurs Windows ont ça aussi, donc c'est le réseau, pas Wine. Vérifie que `login.elementagames.com` s'ouvre dans ton navigateur, puis essaie un autre réseau (un partage de connexion du téléphone a marché pour un joueur) ou un VPN vers Singapour ou le Japon. Si tu utilises un proxy, mets-le dans **Avancé > Variables d'environnement > Proxy** sous la forme `hôte:port` ou `socks5://hôte:port`. Les téléchargements et la connexion passent par lui ; on ne sait pas encore si le jeu lui-même le suit. Laisse vide pour le désactiver.
+Le jeu n'arrive pas à joindre ses serveurs de config ou de connexion. Les joueurs Windows ont ça aussi, donc c'est le réseau, pas Wine. Vérifie que `login.elementagames.com` s'ouvre dans ton navigateur, puis essaie un autre réseau (un partage de connexion du téléphone a marché pour un joueur) ou un VPN vers Singapour ou le Japon. Si tu utilises un proxy, mets-le dans **Avancé > Variables d'environnement > Proxy** sous la forme `hôte:port` ou `socks5://hôte:port`. Il est transmis au launcher officiel, au jeu et à sa page de connexion, mais on n'a pas encore confirmé lesquels l'utilisent vraiment. Laisse vide pour le désactiver.
 
 ### 21. Je joue sur plusieurs comptes. Je peux changer vite ?
 
@@ -114,7 +114,7 @@ Désactive **Graphismes > Affichage > Résolution Retina (plus net mais plus lou
 
 ### 26. Le jeu se fige pour de bon (GPU hang), parfois avec une alerte « Désactiver Metal 4 »
 
-Tous les gels GPU vus jusqu'ici sont arrivés avec Metal 4. C'est désactivé par défaut maintenant ; si tu l'as activé, désactive **Avancé > Graphismes > Rendu avec Metal 4** ou appuie sur **Désactiver Metal 4** dans l'alerte. Si ça fige encore dans les scènes lourdes, désactive **Graphismes > Moteur graphique > Mise à l'échelle MetalFX (DLSS)** et baisse le brouillard volumétrique et l'éclairage dans le jeu.
+Tous les gels GPU vus jusqu'ici sont arrivés avec Metal 4. C'est désactivé par défaut maintenant ; si tu l'as activé, désactive **Expérimental > Graphismes > Rendu avec Metal 4** ou appuie sur **Désactiver Metal 4** dans l'alerte. Si ça fige encore dans les scènes lourdes, désactive **Graphismes > Moteur graphique > Mise à l'échelle MetalFX (DLSS)** et baisse le brouillard volumétrique et l'éclairage dans le jeu.
 
 ### 27. Gels dans les cinématiques, graphismes cassés, ou Mac modeste
 
@@ -126,7 +126,7 @@ Oui, **Graphismes > Affichage > Limite d'images DX11** (30/40/60/90/120 ou Auto)
 
 ### 29. Comment voir les FPS ?
 
-Active **Graphismes > Affichage > Metal HUD (affiche les FPS et le temps GPU)**. L'écran principal montre aussi tes FPS moyens si **Avancé > Graphismes > Enregistrement des parties** n'est pas au minimum.
+Active **Graphismes > Affichage > Metal HUD (affiche les FPS et le temps GPU)**.
 
 ### 30. Les premières sessions saccadent beaucoup
 
@@ -174,7 +174,7 @@ Choisis **Graphismes > Graphismes du jeu > Silencieux** (60 FPS, qualité plus b
 
 ### 40. C'est quoi le Wine arm64 ?
 
-**Expérimental > Wine > Wine arm64 (sans Rosetta)** fait tourner Wine et les graphismes sans Rosetta. Il faut macOS 27 ou plus récent. C'est expérimental : vérifié seulement jusqu'à la fenêtre du jeu, il dessine avec un autre traducteur au lieu de D3DMetal et MetalFX, et on ne sait pas encore comment l'anti-triche le voit. Le désactiver remet le Wine normal.
+**Expérimental > Wine > Wine arm64 (sans Rosetta)** fait tourner Wine et les graphismes sans Rosetta. Il faut macOS 27 ou plus récent. C'est expérimental : vérifié seulement jusqu'à la fenêtre du jeu, il dessine avec un autre traducteur au lieu de D3DMetal (MetalFX seulement si vous choisissez DirectX 11), et on ne sait pas encore comment l'anti-triche le voit. Le désactiver remet le Wine normal.
 
 ### 41. Variables d'environnement perso
 

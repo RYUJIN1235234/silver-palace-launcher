@@ -36,7 +36,7 @@ Launcher kehilangan jejak game. Selama terbuka ia mencari ulang tiap 30 detik; u
 
 ### 8. Bagaimana memeriksa atau memperbaiki file game?
 
-Launcher tidak pernah menyentuh file game. **Lanjutan > Cari dan periksa game > Pemeriksaan folder game** hanya mengecek yang dibutuhkan game (engine, DX11/DX12, anti-cheat). Mengunduh, menambal, dan memperbaiki adalah tugas launcher resmi; untuk melihatnya tekan **Tampilkan launcher** di layar utama.
+Launcher tidak pernah menyentuh file game. Mengunduh, menambal, dan memperbaiki adalah tugas launcher resmi; untuk melihatnya tekan **Tampilkan launcher** di layar utama.
 
 ### 9. Bisakah launcher mengunduh update berikutnya lebih dulu?
 
@@ -50,7 +50,7 @@ Launcher resmi kehilangan satu file (d3d9.dll) setelah ganti engine. Sekarang fi
 
 ### 11. Jendela game tidak pernah muncul dan memori terus naik
 
-Ini terjadi di macOS 26.2 dan lebih lama (15 juga). Update ke macOS 27 membereskannya untuk semua yang mencoba. **Lanjutan > Pemecahan masalah > Penjaga memori (sebelum jendela game muncul)** menghentikan game sebelum memori habis.
+Ini terjadi di macOS 26.2 dan lebih lama (15 juga). Update ke macOS 27 membereskannya untuk semua yang mencoba. Pengawas memori launcher (selalu aktif) menghentikan game sebelum memori habis.
 
 ### 12. Game membeku, atau Wine masih jalan setelah keluar
 
@@ -88,7 +88,7 @@ Itu DX11. Atur **Grafis > Engine grafis** > DirectX ke **Otomatis** atau DX12.
 
 ### 20. Login gagal dengan error -21001, atau halaman login terus memuat
 
-Game tidak bisa mencapai server konfigurasi atau loginnya. Pemain Windows juga mengalaminya, jadi ini masalah jaringan, bukan Wine. Cek apakah `login.elementagames.com` terbuka di browser, lalu coba jaringan lain (hotspot HP berhasil untuk satu pemain) atau VPN ke Singapura atau Jepang. Kalau kamu pakai proxy, isi di **Lanjutan > Variabel lingkungan > Proksi** sebagai `host:port` atau `socks5://host:port`. Unduhan dan login lewat proxy itu; apakah game sendiri ikut lewat proxy belum dipastikan. Kosongkan untuk mematikannya.
+Game tidak bisa mencapai server konfigurasi atau loginnya. Pemain Windows juga mengalaminya, jadi ini masalah jaringan, bukan Wine. Cek apakah `login.elementagames.com` terbuka di browser, lalu coba jaringan lain (hotspot HP berhasil untuk satu pemain) atau VPN ke Singapura atau Jepang. Kalau kamu pakai proxy, isi di **Lanjutan > Variabel lingkungan > Proksi** sebagai `host:port` atau `socks5://host:port`. Proxy ini diberikan ke launcher resmi, game, dan halaman login-nya, tapi belum dipastikan mana yang benar-benar memakainya. Kosongkan untuk mematikannya.
 
 ### 21. Aku main pakai beberapa akun. Bisa ganti cepat?
 
@@ -114,7 +114,7 @@ Matikan **Grafis > Layar > Resolusi Retina (lebih tajam tetapi lebih berat)**. I
 
 ### 26. Game membeku total (GPU hang), kadang dengan pemberitahuan “Matikan Metal 4”
 
-Semua GPU hang yang kami lihat sejauh ini terjadi dengan Metal 4. Sekarang bawaannya mati; kalau kamu menyalakannya, matikan **Lanjutan > Grafis > Render dengan Metal 4** atau tekan **Matikan Metal 4** di pemberitahuan. Kalau masih membeku di adegan berat, matikan juga **Grafis > Engine grafis > Upscaler MetalFX (DLSS)** dan turunkan kabut volumetrik dan pencahayaan di game.
+Semua GPU hang yang kami lihat sejauh ini terjadi dengan Metal 4. Sekarang bawaannya mati; kalau kamu menyalakannya, matikan **Eksperimental > Grafis > Render dengan Metal 4** atau tekan **Matikan Metal 4** di pemberitahuan. Kalau masih membeku di adegan berat, matikan juga **Grafis > Engine grafis > Upscaler MetalFX (DLSS)** dan turunkan kabut volumetrik dan pencahayaan di game.
 
 ### 27. Macet di cutscene, grafis rusak, atau Mac spek rendah
 
@@ -126,7 +126,7 @@ Bisa, **Grafis > Layar > Batas frame DX11** (30/40/60/90/120 atau Otomatis). Han
 
 ### 29. Bagaimana melihat FPS?
 
-Nyalakan **Grafis > Layar > Metal HUD (menampilkan FPS dan waktu GPU)**. Layar utama juga menampilkan FPS rata-rata kalau **Lanjutan > Grafis > Perekaman game** tidak di minimum.
+Nyalakan **Grafis > Layar > Metal HUD (menampilkan FPS dan waktu GPU)**.
 
 ### 30. Sesi-sesi pertama sangat patah-patah
 
@@ -174,7 +174,7 @@ Pilih **Grafis > Grafis game > Senyap** (60 FPS, kualitas lebih rendah) dan nyal
 
 ### 40. Apa itu Wine arm64?
 
-**Eksperimental > Wine > Wine arm64 (tanpa Rosetta)** menjalankan Wine dan grafis tanpa Rosetta. Butuh macOS 27 atau lebih baru. Ini eksperimen: baru dicek sampai jendela game muncul, menggambar dengan penerjemah lain sebagai ganti D3DMetal dan MetalFX, dan belum diketahui bagaimana anti-cheat melihatnya. Mematikannya kembali ke Wine biasa.
+**Eksperimental > Wine > Wine arm64 (tanpa Rosetta)** menjalankan Wine dan grafis tanpa Rosetta. Butuh macOS 27 atau lebih baru. Ini eksperimen: baru dicek sampai jendela game muncul, menggambar dengan penerjemah lain sebagai ganti D3DMetal (MetalFX hanya kalau kamu memilih DirectX 11), dan belum diketahui bagaimana anti-cheat melihatnya. Mematikannya kembali ke Wine biasa.
 
 ### 41. Variabel lingkungan sendiri
 

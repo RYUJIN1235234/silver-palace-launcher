@@ -763,6 +763,9 @@ struct CleanItem: Identifiable, Equatable {
 
 struct StorageSections: View {
     @ObservedObject var r: Runner
+    /// storage: 데이터 폴더와 정리 (게임 칸), upkeep: 로그 자동 삭제와 제거 (고급 칸)
+    enum Part { case storage, upkeep }
+    var part: Part
     @State private var selected: Set<String> = []
     @State private var askUninstall = false
     @State private var moveTarget: String?
@@ -770,6 +773,10 @@ struct StorageSections: View {
     var moved: Bool { r.homeInfo["home_moved"] == "1" }
 
     var body: some View {
+        if part == .storage { storage } else { upkeep }
+    }
+
+    @ViewBuilder var storage: some View {
         Section {
             LabeledContent("위치") {
                 Text(verbatim: r.homeInfo["home_real"] ?? r.status["home"] ?? "")
@@ -828,7 +835,9 @@ struct StorageSections: View {
             Text("게임과 설정은 지우지 않아요. 게임과 공식 실행기가 꺼져 있을 때만 지울 수 있어요.")
                 .font(.caption).foregroundStyle(.secondary)
         }
+    }
 
+    @ViewBuilder var upkeep: some View {
         Section {
             Picker("보관 기간", selection: r.binding("log_keep_days", quiet: true) { r.loadCleanItems() }) {
                 Text("끄기").tag("0"); Text("1일").tag("1"); Text("3일").tag("3"); Text("5일").tag("5"); Text("2주").tag("14")
