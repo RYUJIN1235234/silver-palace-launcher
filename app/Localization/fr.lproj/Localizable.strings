@@ -432,7 +432,7 @@
 "기본" = "Standard";
 "저사양" = "Configuration modeste";
 "저사양 Wine은 아직 준비 중이에요." = "Le Wine pour configuration modeste n'est pas encore prêt.";
-"runtime_flavor는 standard 또는 lite" = "runtime_flavor doit être standard ou lite";
+"runtime_flavor는 standard, lite, arm64" = "runtime_flavor doit être standard, lite ou arm64";
 "저사양은 게임에 덜 쓰는 부분을 덜어 낸 가벼운 판이라 사양이 낮은 맥에서 더 가볍게 돌아요. 바꾸면 게임과 공식 실행기를 끈 뒤에 Wine을 그 자리에서 바꿔 끼우고, 문제가 있으면 언제든 기본으로 돌아갈 수 있어요." = "La version pour configuration modeste retire les parties que le jeu utilise le moins ; elle est plus légère sur les Mac peu puissants. Le changement remplace Wine sur place une fois le jeu et le lanceur officiel fermés, et vous pouvez revenir à Standard à tout moment.";
 "종류" = "Type";
 "게임 언어도 같이 바꾸기" = "Changer aussi la langue du jeu";
@@ -667,3 +667,10 @@
 "켜면 게임 그래픽 설정에 레이 트레이싱 항목이 생길 수 있어요. 이 맥을 NVIDIA RTX 5090으로 알리고, 제재 위험이 있을 수 있어요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요." = "Une fois activé, une option de ray tracing peut apparaître dans les réglages graphiques du jeu. Ce Mac est présenté au jeu comme une NVIDIA RTX 5090, avec un risque possible de bannissement. Un changement fait pendant le jeu s'applique au prochain lancement.";
 "FSR 프레임 생성을 MetalFX로 (실험)" = "Génération d'images FSR via MetalFX (expérimental)";
 "켜면 게임시작 때 게임의 FSR 프레임 생성을 켜고, 끼워 넣는 프레임을 Apple의 MetalFX가 만들어요. 끄면 원래대로 돌려요. MetalFX 업스케일러가 켜져 있어야 해요. 게임 파일은 그대로지만 게임 안에서 AMD의 서명된 파일 대신 런처의 파일이 쓰여서, 안티치트(ACE)가 이를 문제 삼으면 계정이 정지될 수 있어요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요." = "Si activé, le lancement du jeu active la génération d'images FSR du jeu et MetalFX d'Apple crée les images insérées. Le désactiver remet le réglage d'origine. Nécessite l'upscaler MetalFX activé. Les fichiers du jeu ne sont pas modifiés, mais dans le jeu le fichier du lanceur remplace celui signé par AMD : si l'anti-triche (ACE) le signale, votre compte pourrait être banni. Un changement en cours de partie s'applique au prochain lancement du jeu.";
+"arm64 시험판" = "arm64 (expérimental)";
+"arm64 Wine (로제타 없이)" = "Wine arm64 (sans Rosetta)";
+"Wine과 그래픽을 로제타 없이 돌리는 시험판이에요. 게임 창이 뜨고 잠깐 도는 것까지만 확인했어요. D3DMetal과 MetalFX 대신 다른 변환기로 그리고, 끄면 기본 Wine으로 돌아가요. 안티치트가 어떻게 볼지 몰라서 계정이 정지될 수도 있어요." = "Version expérimentale qui fait tourner Wine et les graphismes sans Rosetta. Pour l'instant, nous avons seulement vérifié que la fenêtre du jeu s'ouvre et tourne un court moment. Elle utilise d'autres traducteurs que D3DMetal et MetalFX, et la désactiver rétablit le Wine standard. Nous ne savons pas comment l'anti-triche la perçoit : votre compte pourrait être banni.";
+"macOS 27 이상에서만 켤 수 있어요." = "Nécessite macOS 27 ou version ultérieure.";
+"arm64 Wine은 아직 준비 중이에요." = "Le Wine arm64 n'est pas encore prêt.";
+"arm64 Wine은 아직 준비 중이거나 이 macOS에서는 쓸 수 없어요." = "Le Wine arm64 n'est pas encore prêt ou ne fonctionne pas sur cette version de macOS.";
+"Windows 환경 설정을 백업하지 못해서 Wine을 바꾸지 않았어요." = "Impossible de sauvegarder les réglages de l'environnement Windows ; Wine n'a pas été changé.";

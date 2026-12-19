@@ -335,6 +335,7 @@ final class Runner: ObservableObject {
     /// a Wine installed with `install-runtime --from` is the user's own build and is never replaced on its own.
     var runtimeUpdate: Bool { status["runtime_update"] == "1" }
     var runtimeCustom: Bool { status["runtime_custom"] == "1" }
+    var arm64Wine: Bool { status["runtime_flavor"] == "arm64" }   // 고른 값 (실험의 스위치)
     var runtimeLatest: String { status["runtime_latest"] ?? "" }
     var gameRunning: Bool { status["game_running"] == "1" }
     var hung: Bool { gameRunning && status["game_hung"] == "1" }
@@ -522,19 +523,28 @@ final class Runner: ObservableObject {
         }
     }
 
-    /// 기본/저사양 Wine을 고르면 설정을 바꾸고 그 Wine으로 그 자리에서 바꿔요 (받은 압축 파일이 있으면 그걸 써요)
+    /// 기본/저사양/arm64 Wine을 고르면 설정을 바꾸고 그 Wine으로 그 자리에서 바꿔요 (받은 압축 파일이 있으면 그걸 써요).
+    /// 새 Wine을 못 받으면 쓰던 Wine이 그대로 남아서, 고른 값도 원래대로 돌려요.
     func setRuntimeFlavor(_ f: String) {
-        guard f != (status["runtime_flavor"] ?? "standard") else { return }
+        let old = status["runtime_flavor"] ?? "standard"
+        guard f != old else { return }
         status["runtime_flavor"] = f
-        run(["set", "runtime_flavor", f]) { _, ok in if ok { self.updateRuntime() } else { self.refresh() } }
+        run(["set", "runtime_flavor", f]) { _, ok in
+            guard ok else { self.refresh(); return }
+            self.updateRuntime { done in if !done { self.run(["set", "runtime_flavor", old], quiet: true) { _, _ in self.refresh() } } }
+        }
     }
     /// Installs this version's Silver Wine in place of the current Wine (download, checksum, swap).
-    func updateRuntime() {
-        let latest = runtimeLatest
-        run(["install-runtime"]) { _, ok in
+    func updateRuntime(then: ((Bool) -> Void)? = nil) {
+        let expected = runtimeLatest
+        run(["install-runtime"]) { out, ok in
+            // 종류를 막 바꿨으면 상태의 이름이 아직 예전 것이라, 실제로 깔린 이름("Wine: <이름> (<버전>)")을 읽어요
+            let line = out.split(separator: "\n").last { $0.hasPrefix("Wine: ") }
+            let latest = line.flatMap { $0.dropFirst("Wine: ".count).split(separator: " ").first.map(String.init) } ?? expected
             self.warmTried = .distantPast   // 바꾸려고 꺼 둔 공식 실행기를 바로 다시 미리 켜요
             self.showNotice(ok ? String(localized: "Wine을 새 실버 와인으로 바꿨어요: \(latest)")
                                : String(localized: "새 Wine을 받지 못했어요. 설정 > 고급에서 다시 해 볼 수 있어요."))
+            then?(ok)
         }
     }
 
@@ -2492,13 +2502,17 @@ struct SettingsPanel: View {
                     Text("직접 깐 Wine이에요. 런처가 알아서 바꾸지 않아요.").font(.caption).foregroundStyle(.secondary)
                 }
                 LabeledContent("종류") {
-                    Picker("종류", selection: Binding(get: { r.status["runtime_flavor"] ?? "standard" },
-                                                     set: { r.setRuntimeFlavor($0) })) {
-                        Text("기본").tag("standard")
-                        Text("저사양").tag("lite")
+                    if r.arm64Wine {
+                        Text("arm64 시험판").foregroundStyle(.secondary)   // 실험에서 켜고 꺼요
+                    } else {
+                        Picker("종류", selection: Binding(get: { r.status["runtime_flavor"] ?? "standard" },
+                                                         set: { r.setRuntimeFlavor($0) })) {
+                            Text("기본").tag("standard")
+                            Text("저사양").tag("lite")
+                        }
+                        .pickerStyle(.segmented).labelsHidden().frame(width: 180)
+                        .disabled(r.maintenanceBlocked || r.status["runtime_lite"] != "1")
                     }
-                    .pickerStyle(.segmented).labelsHidden().frame(width: 180)
-                    .disabled(r.maintenanceBlocked || r.status["runtime_lite"] != "1")
                 }
                 if r.status["runtime_lite"] != "1" {
                     Text("저사양 Wine은 아직 준비 중이에요.").font(.caption).foregroundStyle(.secondary)
@@ -2639,6 +2653,20 @@ struct SettingsPanel: View {
                 }
             } header: {
                 Text("그래픽")
+            }
+            Section {
+                Toggle("arm64 Wine (로제타 없이)", isOn: Binding(get: { r.arm64Wine },
+                                                             set: { r.setRuntimeFlavor($0 ? "arm64" : "standard") }))
+                    .disabled(r.maintenanceBlocked || (!r.arm64Wine && r.status["runtime_arm64"] != "1"))
+                Text("Wine과 그래픽을 로제타 없이 돌리는 시험판이에요. 게임 창이 뜨고 잠깐 도는 것까지만 확인했어요. D3DMetal과 MetalFX 대신 다른 변환기로 그리고, 끄면 기본 Wine으로 돌아가요. 안티치트가 어떻게 볼지 몰라서 계정이 정지될 수도 있어요.")
+                    .font(.caption).foregroundStyle(Ink.waiting)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let a = r.status["runtime_arm64"], a != "1" {
+                    Text(a == "macos" ? "macOS 27 이상에서만 켤 수 있어요." : "arm64 Wine은 아직 준비 중이에요.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            } header: {
+                Text(verbatim: "Wine")
             }
         }
         .formStyle(.grouped)
