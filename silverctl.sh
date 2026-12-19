@@ -309,7 +309,15 @@ wine_env() {
     extra+=("WINEDLLPATH=$fg${WINEDLLPATH:+:$WINEDLLPATH}" "WINEDLLOVERRIDES=$ov"
       "FSRMFX_LOG=Z:${LOG_DIR//\//\\}\\fsrmfx.log")   # 다리가 실제로 쓰였는지 여기 남겨요 (문제 보고에도 들어가요)
     # 프레임 생성 프레임 제한 (설정 fsr_fps): 프레임 생성을 켜면 게임이 자기 프레임 제한을 잠가서, 다리가 화면에 보이는 프레임을 묶어요
-    case "$(setting fsr_fps)" in 30|40|60|90|120) extra+=("FSRMFX_MAX_FPS=$(setting fsr_fps)") ;; esac
+    # 제한이 화면 주사율을 나눠 떨어뜨리면 (120Hz에 60, 40, 30) 프레임마다 그만큼의 화면 갱신을 기다리게 해서 간격을 화면에 맞춰요
+    local ff fr; ff="$(setting fsr_fps)"
+    case "$ff" in 30|40|60|90|120)
+      extra+=("FSRMFX_MAX_FPS=$ff")
+      fr="$(setting refresh_hz)"; [ "$fr" != 0 ] || fr="${SILVER_REFRESH:-0}"
+      if [[ "$fr" =~ ^[0-9]+$ ]] && [ "$fr" -gt 0 ] && [ $((fr % ff)) -eq 0 ] && [ $((fr / ff)) -ge 2 ] && [ $((fr / ff)) -le 4 ]; then
+        extra+=("FSRMFX_SYNC_N=$((fr / ff))")
+      fi ;;
+    esac
   fi
   # DX11 프레임 제한 (설정 dxmt_fps, DXMT일 때만): DXMT가 화면에 내보내는 프레임 수를 묶어요. auto는 화면 주사율을
   # 60 근처로 나눠 떨어지게 (120Hz -> 60, 144Hz -> 72, 60Hz -> 60). 주사율은 앱이 SILVER_REFRESH로 넘겨요.
