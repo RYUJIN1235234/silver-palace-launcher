@@ -44,6 +44,9 @@
 #   finished; without that the game stops at start on DXMT (silver_dxmt_timestamp, in the dxmt step).
 #   DXMT's DXGI reports one graphics memory value on a Mac with unified memory (a share of the RAM)
 #   as the adapter's video memory and the local budget, and no non-local budget (silver_dxmt_vram).
+#   DXMT's Direct3D 11: a game thread that polls one not-ready query in a tight loop (Unreal's way to wait
+#   for the GPU) waits on DXMT's Metal shared event instead of burning a core (silver_dxmt_getdata;
+#   WINE_SILVER_DXMT_POLL_WAIT_MS=0 turns it off).
 # Controllers: Wine is built with SDL2 (the base builds it without), and libSDL2 is bundled in lib/ next to
 #   FreeType and GnuTLS (silver_sdl in prepare). Silver Palace reads controllers only through XInput, and
 #   without SDL winebus hands XInput only the pads it knows as Xbox pads by their USB ids: a DualSense
@@ -90,7 +93,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WORK="${WORK:-$PWD/wine-work}"
-SILVER_REV="${SILVER_REV:-sp14}"   # bump when the patch set or base commit changes
+SILVER_REV="${SILVER_REV:-sp15}"   # bump when the patch set or base commit changes
 export WORK
 
 # Azur Promilia launcher runtime scripts at a fixed commit; each file is checked by sha256.
@@ -135,6 +138,7 @@ silver_spawn dlls/ntdll/unix|ntdll: a new process's loader starts with posix_spa
 # "function|line for SOURCES.txt".
 SILVER_DXMT_EDITS="
 silver_dxmt_timestamp|DXMT d3d11: a TIMESTAMP query's value is ready once an event issued after it is signalled (the game reads it once, right then)
+silver_dxmt_getdata|DXMT d3d11: a thread spinning on one not-ready query waits for the GPU's next signal on DXMT's shared event (at most 1 ms a time) instead of polling on (WINE_SILVER_DXMT_POLL_WAIT_MS=0 turns it off)
 silver_dxmt_vram|DXMT dxgi: on unified memory one value from the RAM size is the adapter's video memory and the local budget; the non-local budget is 0
 "
 BASE="$WORK/base"
@@ -1201,6 +1205,124 @@ for index, before, after, text in edits:
         sys.exit('ERROR: %s is not as this edit expects it (%s)' % (paths[index], before.splitlines()[0].strip()))
 for index, before, after, text in edits:
     texts[index] = texts[index].replace(before + after, before + text + after)
+for path, text in zip(paths, texts):
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(text)
+print('applied ' + mark)
+PY
+}
+
+# Silver Palace on DXMT used about 1.6 cores more than on D3DMetal at the title screen (Mac,
+# 2026-12-14): one game thread asked DXMT about 5.6 million times a second whether an EVENT query
+# was done, the way Unreal waits for a query (GetData in a loop with a clock check, no sleep),
+# and DXMT answers "not yet" at once. In game the same loop runs on EVENT (2.6 M/s) and OCCLUSION
+# (0.87 M/s) queries. A test build that slept 200 us on every repeated poll cut the title from 251%
+# to 111% CPU but played rougher in game (fixed sleeps add up). So v3 does not sleep: a thread that
+# has polled the same not-ready query WINE_SILVER_DXMT_POLL_SPIN times in a row (default 1024, well
+# under a millisecond) waits on DXMT's own Metal shared event instead, and wakes the moment the GPU
+# signals: for an EVENT query the event it was issued with, for the others the next event (every
+# command chunk signals one). Each wait ends after WINE_SILVER_DXMT_POLL_WAIT_MS at the latest
+# (default 1, 0 = off, at most 4).
+# Not yet game-tested: compare title and the same fight with and without before any release.
+silver_dxmt_getdata() { # <DXMT source directory>
+  python3 -I - "$1" <<'PY'
+import sys
+root = sys.argv[1]
+mark = 'silver-dxmt-getdata v3'
+paths = [root + '/src/d3d11/d3d11_query.hpp', root + '/src/d3d11/d3d11_context_imm.cpp']
+texts = []
+for path in paths:
+    with open(path, encoding='utf-8') as f:
+        texts.append(f.read())
+if all(mark in t for t in texts):
+    print('already ' + mark)
+    sys.exit(0)
+if any('silver-dxmt-getdata' in t or 'silver-getdata' in t for t in texts):
+    sys.exit('ERROR: the DXMT source has another version of this edit or the test build of it: build DXMT from a new clone')
+edits = [
+    # an EVENT query tells which event value it waits for
+    (0, '''  virtual EventState CheckEventState(uint64_t coherent_seq_id) = 0;
+''', '''  virtual uint64_t SilverSignalAt() = 0; /* ''' + mark + ''' */
+''', 'after'),
+    (0, '''  EventState CheckEventState(uint64_t coherent_seq_id) override {
+''', '''  uint64_t SilverSignalAt() override { return should_be_signaled_at; } /* ''' + mark + ''' */
+
+''', 'before'),
+    # the wait, at the top of namespace dxmt
+    (1, '''namespace dxmt {
+''', '''
+/* Silver Palace (runtime/build-wine.sh in silver-palace-launcher), ''' + mark + '''.
+ * A thread that has asked about the same query SilverPollSetting(spin) times in a row and got
+ * "not yet" every time is spinning on it. From then on each such answer first waits on the command
+ * queue's Metal shared event: for the value an EVENT query was issued with, or for the next value
+ * (every command chunk signals one when the GPU is done with it). The wait ends when the GPU
+ * signals, or after SilverPollSetting(wait) ms. After a signal the count starts again, so the
+ * thread polls freely while the result is handed over. */
+static uint64_t SilverPollSetting(bool spin) {
+  static const struct Settings {
+    uint64_t spin = 1024, wait_ms = 1;
+    static bool read(const char *name, uint64_t &value) {
+      char text[16];
+      DWORD n = GetEnvironmentVariableA(name, text, sizeof(text));
+      if (!n || n >= sizeof(text))
+        return false;
+      value = 0;
+      for (DWORD i = 0; i < n && text[i] >= '0' && text[i] <= '9'; i++)
+        value = value * 10 + (text[i] - '0');
+      return true;
+    }
+    Settings() {
+      read("WINE_SILVER_DXMT_POLL_SPIN", spin);
+      read("WINE_SILVER_DXMT_POLL_WAIT_MS", wait_ms);
+      if (spin < 1)
+        spin = 1;
+      if (wait_ms > 4)
+        wait_ms = 4;
+      WARN("silver-dxmt-getdata: after ", spin, " polls in a row of a query that is not ready, each waits for the GPU's next signal, at most ",
+           wait_ms, " ms (WINE_SILVER_DXMT_POLL_SPIN, WINE_SILVER_DXMT_POLL_WAIT_MS, 0 = off)");
+    }
+  } settings;
+  return spin ? settings.spin : settings.wait_ms;
+}
+
+static void SilverPollDone(CommandQueue &queue, ID3D11Asynchronous *query, bool not_ready, uint64_t signal_at) {
+  static thread_local ID3D11Asynchronous *previous;
+  static thread_local uint64_t run;
+  if (!not_ready || previous != query) {
+    previous = not_ready ? query : nullptr;
+    run = 0;
+    return;
+  }
+  if (++run < SilverPollSetting(true) || !SilverPollSetting(false))
+    return;
+  uint64_t signaled = queue.SignaledEventSeqId();
+  uint64_t target = signal_at > signaled ? signal_at : signaled + 1;
+  queue.event.waitUntilSignaledValue(target, SilverPollSetting(false));
+  if (queue.SignaledEventSeqId() >= target)
+    run = 0;
+}
+''', 'after'),
+    # every answer of a known query type goes through it
+    (1, '''      cmd_queue.CurrentFrameStatistics().event_stall++;
+      Flush();
+    }
+    return hr;
+  }
+''', '''      cmd_queue.CurrentFrameStatistics().event_stall++;
+      Flush();
+    }
+    SilverPollDone(cmd_queue, pAsync, hr == S_FALSE, /* ''' + mark + ''' */
+                   hr == S_FALSE && desc.Query == D3D11_QUERY_EVENT
+                       ? static_cast<MTLD3D11EventQuery *>(pAsync)->SilverSignalAt() : 0);
+    return hr;
+  }
+''', 'replace'),
+]
+for index, old, new, how in edits:
+    if texts[index].count(old) != 1:
+        sys.exit('ERROR: %s is not as this edit expects it (%s)' % (paths[index], old.splitlines()[0].strip()))
+for index, old, new, how in edits:
+    texts[index] = texts[index].replace(old, old + new if how == 'after' else new + old if how == 'before' else new)
 for path, text in zip(paths, texts):
     with open(path, 'w', encoding='utf-8') as f:
         f.write(text)
