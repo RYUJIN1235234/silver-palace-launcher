@@ -40,10 +40,16 @@
 #   ntdll makes the official launcher's thread that spins in a busy loop around the clock sleep
 #   between its reads once the launcher has started the game, so it no longer keeps a CPU core busy
 #   while the game loads (silver_tzpoll; WINE_SILVER_TZPOLL=0 turns it off).
+#   ntdll: a thread that spins on SwitchToThread/Sleep(0) for half a millisecond (Unreal's render thread
+#   waiting for its RHI thread) sleeps 50 us per yield from then on instead of burning a core
+#   (silver_yield; WINE_SILVER_YIELD_SLEEP_US=0 turns it off).
 #   DXMT's Direct3D 11 has a timestamp query's value ready as soon as an event issued after it is
 #   finished; without that the game stops at start on DXMT (silver_dxmt_timestamp, in the dxmt step).
 #   DXMT's DXGI reports one graphics memory value on a Mac with unified memory (a share of the RAM)
 #   as the adapter's video memory and the local budget, and no non-local budget (silver_dxmt_vram).
+#   DXMT's Direct3D 11: a game thread that polls one not-ready query in a tight loop (Unreal's way to wait
+#   for the GPU) waits on DXMT's Metal shared event instead of burning a core (silver_dxmt_getdata;
+#   WINE_SILVER_DXMT_POLL_WAIT_MS=0 turns it off).
 # Controllers: Wine is built with SDL2 (the base builds it without), and libSDL2 is bundled in lib/ next to
 #   FreeType and GnuTLS (silver_sdl in prepare). Silver Palace reads controllers only through XInput, and
 #   without SDL winebus hands XInput only the pads it knows as Xbox pads by their USB ids: a DualSense
@@ -90,7 +96,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WORK="${WORK:-$PWD/wine-work}"
-SILVER_REV="${SILVER_REV:-sp14}"   # bump when the patch set or base commit changes
+SILVER_REV="${SILVER_REV:-sp15}"   # bump when the patch set or base commit changes
 export WORK
 
 # Azur Promilia launcher runtime scripts at a fixed commit; each file is checked by sha256.
@@ -125,6 +131,7 @@ silver_launcher_dock dlls/winemac.drv|winemac.drv: the official launcher has a D
 silver_fullscreen_dock dlls/winemac.drv|winemac.drv: while a full-screen window is on screen the app hides the Dock and the menu bar, so the screen edges do not bring them up (WINE_SILVER_FULLSCREEN_DOCK=1 turns it off)
 silver_fullscreen_corners dlls/winemac.drv|winemac.drv: while the front window is full screen, a cursor clip that covers the whole desktop keeps the pointer WINE_SILVER_EDGE_INSET points (default 2, 0 = off) inside the screen edges, so hot corners do not fire
 silver_tzpoll dlls/ntdll/unix|ntdll: once the official launcher has started the game, its thread that reads the clock in a busy loop sleeps between reads (WINE_SILVER_TZPOLL=0 turns it off)
+silver_yield dlls/ntdll/unix|ntdll: a thread that yields in a tight loop for WINE_SILVER_YIELD_SPIN_US (default 500) sleeps WINE_SILVER_YIELD_SLEEP_US (default 50, 0 = off) per yield until it does other work
 silver_pad_sdl dlls/winebus.sys|winebus: while SDL runs, DualSense and DualShock 4 go through SDL (XInput pads), not raw HID only (WineBus\Devices\054C Hidraw=1 undoes it)
 silver_pad_deadzone dlls/winebus.sys|winebus: SDL game controllers get a small stick and trigger dead zone and send no report when nothing changed (WINE_SILVER_PAD_DEADZONE, 0 = off)
 silver_volume_root dlls/kernelbase/volume.c|kernelbase: GetVolumeInformationW accepts a Mac disk's mount folder (Z:\\Volumes\\<disk>\\) that GetVolumePathNameW gives as a volume root, and GetVolumePathNameW ends that root with a backslash
@@ -135,6 +142,7 @@ silver_spawn dlls/ntdll/unix|ntdll: a new process's loader starts with posix_spa
 # "function|line for SOURCES.txt".
 SILVER_DXMT_EDITS="
 silver_dxmt_timestamp|DXMT d3d11: a TIMESTAMP query's value is ready once an event issued after it is signalled (the game reads it once, right then)
+silver_dxmt_getdata|DXMT d3d11: a thread spinning on one not-ready query waits for the GPU's next signal on DXMT's shared event (at most 1 ms a time) instead of polling on (WINE_SILVER_DXMT_POLL_WAIT_MS=0 turns it off)
 silver_dxmt_vram|DXMT dxgi: on unified memory one value from the RAM size is the adapter's video memory and the local budget; the non-local budget is 0
 "
 BASE="$WORK/base"
@@ -1127,6 +1135,120 @@ print(('replaced %s with ' % was if was else 'applied ') + mark)
 PY
 }
 
+# Unreal's render thread waits for the RHI thread in a loop around SwitchToThread/Sleep(0). On DXMT at the
+# title screen that was 2.1 million NtYieldExecution calls a second, about 17,700 per frame, and 89% of a
+# core (Mac, 2026-12-19, sp15t run P). sched_yield comes straight back when nothing else wants the core,
+# so the loop just burns it. Now a thread that has yielded without a break for WINE_SILVER_YIELD_SPIN_US
+# (default 500) sleeps WINE_SILVER_YIELD_SLEEP_US (default 50, 0 = off) per call from then on, until it
+# does anything else for a moment. Waits shorter than the spin time are never touched.
+# Not yet game-tested: compare title and the same fight with and without before any release.
+silver_yield() { # <dlls/ntdll/unix>
+  python3 -I - "$1" <<'PY'
+import sys
+path = sys.argv[1] + '/sync.c'
+mark = 'silver-yield v1'
+with open(path, encoding='utf-8') as f:
+    s = f.read()
+if mark in s:
+    print('already ' + mark)
+    sys.exit(0)
+if 'silver-yield' in s or 'silver_yield' in s:
+    sys.exit('ERROR: dlls/ntdll/unix/sync.c has another version of silver-yield: run fetch for a new tree')
+head = '''/******************************************************************
+ *		NtYieldExecution (NTDLL.@)
+ */
+NTSTATUS WINAPI NtYieldExecution(void)
+{
+'''
+if s.count(head) != 1:
+    sys.exit('ERROR: dlls/ntdll/unix/sync.c: NtYieldExecution is not where this edit expects it')
+block = '/* Silver Palace (runtime/build-wine.sh in silver-palace-launcher), ' + mark + r'''.
+ * A thread that calls NtYieldExecution (SwitchToThread, Sleep(0)) in a tight loop is waiting for
+ * another thread, and sched_yield() comes straight back when no other thread wants the core, so
+ * the loop keeps a core busy. The clock is read on every SILVER_YIELD_BATCH-th call: when a batch
+ * took less than SILVER_YIELD_BATCH_NS the thread did nothing but yield. Once that has gone on for
+ * the spin time, every call sleeps the sleep time instead of yielding, until one comes more than
+ * SILVER_YIELD_GAP_NS after the last sleep ended (the thread did other work), which starts the
+ * count again. WINE_SILVER_YIELD_SPIN_US (default 500, at most 100000) and
+ * WINE_SILVER_YIELD_SLEEP_US (default 50, at most 1000, 0 = off). */
+#define SILVER_YIELD_BATCH    64
+#define SILVER_YIELD_BATCH_NS 200000ull
+#define SILVER_YIELD_GAP_NS   30000ull
+
+struct silver_yield
+{
+    ULONGLONG    last;   /* when the last batch ended or the last sleep ended */
+    ULONGLONG    start;  /* when the run of tight batches began */
+    unsigned int calls;
+    BOOL         slow;   /* sleeping instead of yielding */
+};
+
+static __thread struct silver_yield silver_yield_state;
+
+static ULONGLONG silver_yield_now(void)
+{
+    struct timespec ts;
+
+    clock_gettime( CLOCK_MONOTONIC, &ts );
+    return ts.tv_sec * 1000000000ull + ts.tv_nsec;
+}
+
+static unsigned int silver_yield_setting( const char *name, unsigned int value, unsigned int max )
+{
+    const char *env = getenv( name );
+
+    if (env && *env >= '0' && *env <= '9') value = atoi( env );
+    return value > max ? max : value;
+}
+
+/* TRUE: slept, the caller does not yield */
+static BOOL silver_yield(void)
+{
+    static int sleep_us = -1;
+    static ULONGLONG spin_ns;
+    struct silver_yield *st = &silver_yield_state;
+    ULONGLONG now;
+
+    if (sleep_us < 0)
+    {
+        spin_ns = silver_yield_setting( "WINE_SILVER_YIELD_SPIN_US", 500, 100000 ) * 1000ull;
+        sleep_us = silver_yield_setting( "WINE_SILVER_YIELD_SLEEP_US", 50, 1000 );
+    }
+    if (!sleep_us) return FALSE;
+    if (!st->slow)
+    {
+        if (++st->calls % SILVER_YIELD_BATCH) return FALSE;
+        now = silver_yield_now();
+        if (now - st->last > SILVER_YIELD_BATCH_NS) st->start = now;
+        else if (now - st->start >= spin_ns) st->slow = TRUE;
+        st->last = now;
+        if (!st->slow) return FALSE;
+    }
+    else
+    {
+        now = silver_yield_now();
+        if (now - st->last > SILVER_YIELD_GAP_NS)
+        {
+            st->slow = FALSE;
+            st->calls = 0;
+            st->start = st->last = now;
+            return FALSE;
+        }
+    }
+    usleep( sleep_us );
+    st->last = silver_yield_now();
+    return TRUE;
+}
+
+'''
+hook = '    if (silver_yield()) return STATUS_SUCCESS;  /* ' + mark + ' */\n'
+s = s.replace(head, block + head + hook)
+with open(path, 'w', encoding='utf-8') as f:
+    f.write(s)
+print('applied ' + mark)
+PY
+}
+
 # Silver Palace on DXMT's Direct3D 11 stopped at start, every time, with an integer division of 0 by
 # 0 in the game's own code. Found on the Mac (2026-12-12) with a DXMT build that logs its calls: right
 # after its device exists the game measures the GPU's clock, several rounds of End(TIMESTAMP),
@@ -1201,6 +1323,124 @@ for index, before, after, text in edits:
         sys.exit('ERROR: %s is not as this edit expects it (%s)' % (paths[index], before.splitlines()[0].strip()))
 for index, before, after, text in edits:
     texts[index] = texts[index].replace(before + after, before + text + after)
+for path, text in zip(paths, texts):
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(text)
+print('applied ' + mark)
+PY
+}
+
+# Silver Palace on DXMT used about 1.6 cores more than on D3DMetal at the title screen (Mac,
+# 2026-12-14): one game thread asked DXMT about 5.6 million times a second whether an EVENT query
+# was done, the way Unreal waits for a query (GetData in a loop with a clock check, no sleep),
+# and DXMT answers "not yet" at once. In game the same loop runs on EVENT (2.6 M/s) and OCCLUSION
+# (0.87 M/s) queries. A test build that slept 200 us on every repeated poll cut the title from 251%
+# to 111% CPU but played rougher in game (fixed sleeps add up). So v3 does not sleep: a thread that
+# has polled the same not-ready query WINE_SILVER_DXMT_POLL_SPIN times in a row (default 1024, well
+# under a millisecond) waits on DXMT's own Metal shared event instead, and wakes the moment the GPU
+# signals: for an EVENT query the event it was issued with, for the others the next event (every
+# command chunk signals one). Each wait ends after WINE_SILVER_DXMT_POLL_WAIT_MS at the latest
+# (default 1, 0 = off, at most 4).
+# Not yet game-tested: compare title and the same fight with and without before any release.
+silver_dxmt_getdata() { # <DXMT source directory>
+  python3 -I - "$1" <<'PY'
+import sys
+root = sys.argv[1]
+mark = 'silver-dxmt-getdata v3'
+paths = [root + '/src/d3d11/d3d11_query.hpp', root + '/src/d3d11/d3d11_context_imm.cpp']
+texts = []
+for path in paths:
+    with open(path, encoding='utf-8') as f:
+        texts.append(f.read())
+if all(mark in t for t in texts):
+    print('already ' + mark)
+    sys.exit(0)
+if any('silver-dxmt-getdata' in t or 'silver-getdata' in t for t in texts):
+    sys.exit('ERROR: the DXMT source has another version of this edit or the test build of it: build DXMT from a new clone')
+edits = [
+    # an EVENT query tells which event value it waits for
+    (0, '''  virtual EventState CheckEventState(uint64_t coherent_seq_id) = 0;
+''', '''  virtual uint64_t SilverSignalAt() = 0; /* ''' + mark + ''' */
+''', 'after'),
+    (0, '''  EventState CheckEventState(uint64_t coherent_seq_id) override {
+''', '''  uint64_t SilverSignalAt() override { return should_be_signaled_at; } /* ''' + mark + ''' */
+
+''', 'before'),
+    # the wait, at the top of namespace dxmt
+    (1, '''namespace dxmt {
+''', '''
+/* Silver Palace (runtime/build-wine.sh in silver-palace-launcher), ''' + mark + '''.
+ * A thread that has asked about the same query SilverPollSetting(spin) times in a row and got
+ * "not yet" every time is spinning on it. From then on each such answer first waits on the command
+ * queue's Metal shared event: for the value an EVENT query was issued with, or for the next value
+ * (every command chunk signals one when the GPU is done with it). The wait ends when the GPU
+ * signals, or after SilverPollSetting(wait) ms. After a signal the count starts again, so the
+ * thread polls freely while the result is handed over. */
+static uint64_t SilverPollSetting(bool spin) {
+  static const struct Settings {
+    uint64_t spin = 1024, wait_ms = 1;
+    static bool read(const char *name, uint64_t &value) {
+      char text[16];
+      DWORD n = GetEnvironmentVariableA(name, text, sizeof(text));
+      if (!n || n >= sizeof(text))
+        return false;
+      value = 0;
+      for (DWORD i = 0; i < n && text[i] >= '0' && text[i] <= '9'; i++)
+        value = value * 10 + (text[i] - '0');
+      return true;
+    }
+    Settings() {
+      read("WINE_SILVER_DXMT_POLL_SPIN", spin);
+      read("WINE_SILVER_DXMT_POLL_WAIT_MS", wait_ms);
+      if (spin < 1)
+        spin = 1;
+      if (wait_ms > 4)
+        wait_ms = 4;
+      WARN("silver-dxmt-getdata: after ", spin, " polls in a row of a query that is not ready, each waits for the GPU's next signal, at most ",
+           wait_ms, " ms (WINE_SILVER_DXMT_POLL_SPIN, WINE_SILVER_DXMT_POLL_WAIT_MS, 0 = off)");
+    }
+  } settings;
+  return spin ? settings.spin : settings.wait_ms;
+}
+
+static void SilverPollDone(CommandQueue &queue, ID3D11Asynchronous *query, bool not_ready, uint64_t signal_at) {
+  static thread_local ID3D11Asynchronous *previous;
+  static thread_local uint64_t run;
+  if (!not_ready || previous != query) {
+    previous = not_ready ? query : nullptr;
+    run = 0;
+    return;
+  }
+  if (++run < SilverPollSetting(true) || !SilverPollSetting(false))
+    return;
+  uint64_t signaled = queue.SignaledEventSeqId();
+  uint64_t target = signal_at > signaled ? signal_at : signaled + 1;
+  queue.event.waitUntilSignaledValue(target, SilverPollSetting(false));
+  if (queue.SignaledEventSeqId() >= target)
+    run = 0;
+}
+''', 'after'),
+    # every answer of a known query type goes through it
+    (1, '''      cmd_queue.CurrentFrameStatistics().event_stall++;
+      Flush();
+    }
+    return hr;
+  }
+''', '''      cmd_queue.CurrentFrameStatistics().event_stall++;
+      Flush();
+    }
+    SilverPollDone(cmd_queue, pAsync, hr == S_FALSE, /* ''' + mark + ''' */
+                   hr == S_FALSE && desc.Query == D3D11_QUERY_EVENT
+                       ? static_cast<MTLD3D11EventQuery *>(pAsync)->SilverSignalAt() : 0);
+    return hr;
+  }
+''', 'replace'),
+]
+for index, old, new, how in edits:
+    if texts[index].count(old) != 1:
+        sys.exit('ERROR: %s is not as this edit expects it (%s)' % (paths[index], old.splitlines()[0].strip()))
+for index, old, new, how in edits:
+    texts[index] = texts[index].replace(old, old + new if how == 'after' else new + old if how == 'before' else new)
 for path, text in zip(paths, texts):
     with open(path, 'w', encoding='utf-8') as f:
         f.write(text)
