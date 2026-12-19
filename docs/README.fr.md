@@ -56,7 +56,7 @@ Pas encore de rapport : macOS 26.3 à 26.5, Mac avec 8 Go, puces M1 et M2, et FP
 
 ## Premiers pas
 
-Au premier lancement, le lanceur vous demande sa langue. Vous pouvez choisir parmi les 12 langues du jeu et la changer plus tard dans **Réglages > Lanceur**.
+Au premier lancement, le lanceur vous demande sa langue. Vous pouvez choisir parmi les 12 langues du jeu et la changer plus tard dans **Réglages > Général**.
 
 Le grand bouton en bas à droite indique l'étape suivante. Il suffit de le suivre dans l'ordre.
 
@@ -96,7 +96,7 @@ La **compatibilité tpshell** dans **Avancé > Anti-triche** est désactivée su
 
 ## Mises à jour du lanceur
 
-Au démarrage, le lanceur cherche une nouvelle version ; s'il y en a une, il affiche les nouveautés puis se met à jour. Il vérifie la somme de contrôle et la signature du fichier téléchargé et garde la version précédente, que vous pouvez restaurer dans **Réglages > Lanceur**.
+Au démarrage, le lanceur cherche une nouvelle version ; s'il y en a une, il affiche les nouveautés puis se met à jour. Il vérifie la somme de contrôle et la signature du fichier téléchargé et garde la version précédente, que vous pouvez restaurer dans **Réglages > Général**.
 
 ## En cas de problème
 

@@ -52,7 +52,7 @@ Login game terbuka di browser default. Dengan Safari sebagai default login gagal
 
 ### 11. Jendela login di dalam game hitam
 
-Terjadi dengan DX11. Ubah Pengaturan > Game > DirectX ke Otomatis atau DX12.
+Terjadi dengan DX11. Ubah Pengaturan > Grafis > DirectX ke Otomatis atau DX12.
 
 ### 12. Login gagal dengan error -21001, atau halaman login terus memuat
 
@@ -80,11 +80,11 @@ Ini dilaporkan sebagai GPU timeout dengan pengaturan berat seperti 4K Sangat Tin
 
 ### 17. Kontroler tidak terdeteksi, atau petunjuk tombol terus berganti antara kontroler dan keyboard
 
-Periksa di Pengaturan > Wine bahwa runtime-nya sp11 atau lebih baru, lalu sambungkan ulang kontroler. Jika masih terjadi, kirim laporan.
+Periksa di Pengaturan > Lanjutan > Wine bahwa runtime-nya sp11 atau lebih baru, lalu sambungkan ulang kontroler. Jika masih terjadi, kirim laporan.
 
 ### 18. Pakai DualSense tapi yang muncul tombol Xbox (Y A X)
 
-Pilih PlayStation di Pengaturan > Lanjutan > Kontroler > Ikon tombol. Berlaku saat game ditutup.
+Pilih PlayStation di Pengaturan > Game > Kontroler > Ikon tombol. Berlaku saat game ditutup.
 
 ### 19. Di chat, huruf Korea baru muncul setelah menekan Spasi
 
@@ -94,7 +94,7 @@ Masih diperbaiki. Tekan Spasi sekali sebelum Enter agar huruf terakhir ikut masu
 
 ### 20. Memori kurang dari 16 GB, dan game patah-patah atau tertutup
 
-Game merekomendasikan 16 GB atau lebih. Tutup aplikasi lain saat bermain, dan coba Spesifikasi rendah di Pengaturan > Wine.
+Game merekomendasikan 16 GB atau lebih. Tutup aplikasi lain saat bermain, dan coba Spesifikasi rendah di Pengaturan > Lanjutan > Wine.
 
 ## Masih belum beres?
 

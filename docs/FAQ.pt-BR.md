@@ -52,7 +52,7 @@ O login do jogo abre no navegador padrão. Com o Safari como padrão ele falhava
 
 ### 11. A janela de login do jogo fica preta
 
-Acontece com DX11. Mude Ajustes > Jogo > DirectX para Automático ou DX12.
+Acontece com DX11. Mude Ajustes > Gráficos > DirectX para Automático ou DX12.
 
 ### 12. O login falha com o erro -21001, ou a página de login fica carregando
 
@@ -80,11 +80,11 @@ Isso foi relatado como tempo limite da GPU com configurações pesadas, como 4K 
 
 ### 17. O controle não é reconhecido, ou as dicas de botões ficam alternando entre controle e teclado
 
-Confira em Ajustes > Wine se o runtime é sp11 ou mais novo e reconecte o controle. Se continuar, envie um relatório.
+Confira em Ajustes > Avançado > Wine se o runtime é sp11 ou mais novo e reconecte o controle. Se continuar, envie um relatório.
 
 ### 18. Uso um DualSense, mas aparecem botões do Xbox (Y A X)
 
-Escolha PlayStation em Ajustes > Avançado > Controle > Ícones dos botões. Vale com o jogo fechado.
+Escolha PlayStation em Ajustes > Jogo > Controle > Ícones dos botões. Vale com o jogo fechado.
 
 ### 19. No chat, o coreano só aparece depois de apertar Espaço
 
@@ -94,7 +94,7 @@ Ainda em correção. Aperte Espaço uma vez antes do Enter e a última letra tam
 
 ### 20. Menos de 16 GB de memória, e o jogo trava ou fecha
 
-O jogo recomenda 16 GB ou mais. Feche outros apps enquanto joga e experimente Máquinas modestas em Ajustes > Wine.
+O jogo recomenda 16 GB ou mais. Feche outros apps enquanto joga e experimente Máquinas modestas em Ajustes > Avançado > Wine.
 
 ## Ainda não resolveu?
 
