@@ -1337,7 +1337,14 @@ launcher_pids() {
   done
 }
 launcher_up() { [ -n "$(launcher_pids)" ]; }
-launcher_ours() { local p; for p in $(launcher_pids); do wine_pid_in_prefix "$p" && return 0; done; return 1; }   # 이 런처의 Wine에서 도는 실행기만
+# 이 런처의 Wine에서 도는 프로세스인가요? 작업 폴더가 이 prefix 안이거나 (보통), 이 런처의 Wine 파일을 올려 쓰고 있으면요
+# (설치 프로그램이 다운로드 폴더에서 띄운 실행기는 작업 폴더가 거기일 수 있어요). CrossOver 같은 다른 Wine은 둘 다 아니에요
+pid_ours() { # <pid>
+  local real; wine_pid_in_prefix "$1" && return 0
+  real="$(home_real)/wine/"
+  [ "$(timed 3 lsof -a -p "$1" -d txt -Fn 2>/dev/null | grep -cE "^n($(re_escape "$WINE_DIR/")|$(re_escape "$real"))" || true)" -gt 0 ]
+}
+launcher_ours() { local p; for p in $(launcher_pids); do pid_ours "$p" && return 0; done; return 1; }   # 이 런처의 Wine에서 도는 실행기만
 game_up() { pgrep -f "$GAME_PAT" >/dev/null 2>&1; }
 game_dir() { # 게임이 놓이는(놓일) 폴더
   local g l; g="$(exe_of game)"; l="$(exe_of launcher)"
@@ -1477,7 +1484,7 @@ launcher_stop() {
   launcher_kill
 }
 # 이 런처의 Wine(작업 폴더가 이 런처의 prefix 안)에서 도는 실행기에만 신호를 보내요. CrossOver 같은 다른 Wine의 실행기는 건드리지 않아요
-launcher_signal() { local p s; for p in $(launcher_pids); do wine_pid_in_prefix "$p" || continue; for s in "$@"; do kill -"$s" "$p" 2>/dev/null || true; done; done; }
+launcher_signal() { local p s; for p in $(launcher_pids); do pid_ours "$p" || continue; for s in "$@"; do kill -"$s" "$p" 2>/dev/null || true; done; done; }
 # 멈춰 둔 실행기는 끄라는 신호를 받은 다음 깨워야 꺼져요. 5초 안에 안 꺼지면 KILL로 꺼요: wineserver가 먼저 없어진
 # 실행기는 TERM을 받고도 끝내지 못하고 남았어요 (맥에서 2026-12-12에 본 일, 부모 없는 실행기와 explorer.exe)
 launcher_kill() {
@@ -1506,7 +1513,7 @@ wine_orphans_kill() { local p; for p in $(wine_orphans); do kill -KILL "$p" 2>/d
 # (깨운 뒤에 멈춰 두지 않게)
 launcher_pause() {
   local p
-  launcher_pids > "$PAUSED_FLAG"
+  local q; for q in $(launcher_pids); do pid_ours "$q" && echo "$q"; done > "$PAUSED_FLAG"   # 다른 Wine의 실행기는 멈추지 않아요
   while read -r p; do kill -STOP "$p" 2>/dev/null || true; done < "$PAUSED_FLAG"
   if launcher_wanted; then launcher_resume; fi
 }
@@ -2124,6 +2131,7 @@ cmd_low_spec() { # <on|off>
         mkdir -p "$APP_HOME"
         for kv in $LOW_SPEC_SET; do k="${kv%%=*}"; echo "$k=$(setting "$k")"; done > "$LOW_SPEC_SAVED.tmp"
         echo "runtime_flavor=$(setting runtime_flavor)" >> "$LOW_SPEC_SAVED.tmp"
+        echo "start_preset=$(setting start_preset)" >> "$LOW_SPEC_SAVED.tmp"
         # 배터리 때문에 ‘조용히’로 바꿔 둔 상태면, 그 전 원래 설정 백업(POWER_MARK)을 되돌릴 자리로 써요
         if [ -f "$POWER_MARK" ] && [ -d "$BACKUP_DIR/$(cat "$POWER_MARK")" ]; then echo "config_backup=$(cat "$POWER_MARK")" >> "$LOW_SPEC_SAVED.tmp"
         elif b="$( (config_backup manual) 2>/dev/null)"; then echo "config_${b}" >> "$LOW_SPEC_SAVED.tmp"; fi
@@ -2141,6 +2149,7 @@ cmd_low_spec() { # <on|off>
       while IFS='=' read -r k v; do
         case "$k" in
           config_backup) if ( cmd_config_restore "$v" ) >/dev/null 2>&1 && [ -f "$APP_HOME/low-spec.fsrmark" ]; then mv "$APP_HOME/low-spec.fsrmark" "$FSR_FG_MARK"; fi ;;
+          start_preset) [ -z "$v" ] || cmd_set start_preset "$v" >/dev/null 2>&1 || true ;;
           runtime_flavor) runtime_custom || [ "$v" = "$(setting runtime_flavor)" ] || echo "runtime_suggest=$v" ;;
           *) case " $LOW_SPEC_SET " in *" $k="*) cmd_set "$k" "$v" >/dev/null 2>&1 || true ;; esac ;;
         esac

@@ -78,7 +78,7 @@ the big button takes you through it:
 - graphics: D3DMetal or DXMT, directx, metalfx, game graphics presets + backup, retina, metal hud, dx11 frame limit (dxmt only)
 - game: installed game, data folder (move to another disk), cleanup, input, controller
 - advanced (the troubleshooting stuff): low-spec mode, check-up, wine, finding the game, shader cache, env vars + proxy, game start + official launcher, 16 GB vram cap (16 GB macs only), log cleanup, uninstall
-- experimental: stuff that's barely tested or might get you banned (tpshell, metal 4, ray tracing, fsr frame gen -> metalfx, arm64 wine, account switching). all off by default
+- experimental: stuff that's barely tested or might get you banned (tpshell, metal 4, ray tracing, fsr frame gen -> metalfx, arm64 wine, account switching). all off by default except tpshell on older installs
 
 **Check Everything** (in advanced) checks the data folder disk, wine, the windows environment, rosetta 2, the graphics engine, game files, the official launcher, the download, free space, leftover wine processes and your internet in one go, and gives you a fix button where there is one. it doesn't change anything on its own.
 
