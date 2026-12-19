@@ -132,6 +132,7 @@ struct MfxFgContext {
     bool loggedFallback = false;
     bool noHudless = false;
     bool noRealOut = false;
+    bool forceAsync = false; // FSRMFX_ASYNC=1: run the MetalFX step on the swapchain's async queue (test knob)
 
     // FSRMFX_TIMING=1: GPU time of the MetalFX step, logged every few hundred generated frames
     struct Timing {
@@ -568,6 +569,7 @@ ffxReturnCode_t MfxFgProvider::CreateContext(ffxContext* context, ffxCreateConte
     c->displaySize = desc->displaySize;
     c->noHudless = EnvOn("FSRMFX_NO_HUDLESS");
     c->noRealOut = EnvOn("FSRMFX_NO_REALOUT");
+    c->forceAsync = EnvOn("FSRMFX_ASYNC");
     if (EnvOn("FSRMFX_TIMING")) TimingInit(c);
     mfx_log("frame generation context %ux%u (max render %ux%u, flags 0x%X): in-between frames come from MetalFX",
             desc->displaySize.width, desc->displaySize.height, desc->maxRenderSize.width, desc->maxRenderSize.height, desc->flags);
@@ -628,7 +630,7 @@ ffxReturnCode_t MfxFgProvider::Configure(ffxContext* context, const ffxConfigure
             config.presentCallback = desc->presentCallback ? ForwardPresent : nullptr;
             config.presentCallbackContext = desc->presentCallback ? c : nullptr;
             config.frameGenerationEnabled = desc->frameGenerationEnabled;
-            config.allowAsyncWorkloads = desc->allowAsyncWorkloads;
+            config.allowAsyncWorkloads = desc->allowAsyncWorkloads || c->forceAsync;
             config.HUDLessColor = desc->HUDLessColor;
             config.flags = desc->flags;
             config.onlyPresentInterpolated = desc->onlyPresentGenerated;
