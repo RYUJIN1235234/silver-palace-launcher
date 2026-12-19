@@ -660,3 +660,8 @@
 "어떤 걸 골라도 나중에 설정에서 바꿀 수 있어요." = "Egal was du wählst, du kannst es später in den Einstellungen ändern.";
 "처음 하는 사람은 위쪽만 보면 돼요. 나머지는 문제가 있을 때만 바꿔요." = "Neue Spieler brauchen nur den oberen Teil. Den Rest nur bei Problemen ändern.";
 "고급 · 문제 해결용 (그대로 둬도 돼요)" = "Erweitert · zur Fehlerbehebung (kann so bleiben)";
+"레이 트레이싱" = "Raytracing";
+"레이 트레이싱을 켤까요?" = "Raytracing einschalten?";
+"켜기" = "Einschalten";
+"게임은 레이 트레이싱 항목을 높은 NVIDIA 카드에서만 보여 줘요. 켜면 D3DMetal이 레이 트레이싱을 켜고 게임에 이 맥을 NVIDIA RTX 5090으로 알려요. 게임 보호 프로그램(ACE)이 이를 어떻게 보는지 몰라서 계정 제재 위험이 있을 수 있어요. 많이 무거워질 수도 있어요." = "Das Spiel zeigt die Raytracing-Option nur auf starken NVIDIA-Karten. Wenn du dies einschaltest, aktiviert D3DMetal Raytracing und meldet dem Spiel diesen Mac als NVIDIA RTX 5090. Wie der Spielschutz (ACE) das sieht, ist unbekannt; es kann ein Risiko einer Kontosperre bestehen. Das Spiel kann auch deutlich schwerer laufen.";
+"켜면 게임 그래픽 설정에 레이 트레이싱 항목이 생길 수 있어요. 이 맥을 NVIDIA RTX 5090으로 알리고, 제재 위험이 있을 수 있어요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요." = "Wenn an, kann in den Grafikeinstellungen des Spiels eine Raytracing-Option erscheinen. Dieser Mac wird dem Spiel als NVIDIA RTX 5090 gemeldet; es kann ein Sperrrisiko bestehen. Eine Änderung während des Spiels gilt ab dem nächsten Spielstart.";

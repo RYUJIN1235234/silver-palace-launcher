@@ -2131,6 +2131,7 @@ struct SettingsPanel: View {
     @State var extraArgs = ""
     @State var askRollback = false
     @State var showD3DMetalLicense = false
+    @State var askRaytracing = false
     @State var d3dVer = "4"
 
     /// 공식 실행기의 게임 설정 창 모양: 위에 톱니와 제목, 왼쪽에 항목 목록, 오른쪽에 둥근 카드들(그룹 폼)
@@ -2617,6 +2618,21 @@ struct SettingsPanel: View {
                     .font(.caption).foregroundStyle(.secondary)
             } header: {
                 Text("안티치트")
+            }
+            Section {
+                Toggle("레이 트레이싱", isOn: Binding(get: { r.settings["raytracing"] == "1" },
+                                                  set: { on in if on { askRaytracing = true } else { r.toggle("raytracing").wrappedValue = false } }))
+                    .disabled((r.settings["engine"] ?? "d3dmetal") != "d3dmetal")
+                    .alert("레이 트레이싱을 켤까요?", isPresented: $askRaytracing) {
+                        Button("켜기") { r.toggle("raytracing").wrappedValue = true }
+                        Button("취소", role: .cancel) {}
+                    } message: {
+                        Text("게임은 레이 트레이싱 항목을 높은 NVIDIA 카드에서만 보여 줘요. 켜면 D3DMetal이 레이 트레이싱을 켜고 게임에 이 맥을 NVIDIA RTX 5090으로 알려요. 게임 보호 프로그램(ACE)이 이를 어떻게 보는지 몰라서 계정 제재 위험이 있을 수 있어요. 많이 무거워질 수도 있어요.")
+                    }
+                Text("켜면 게임 그래픽 설정에 레이 트레이싱 항목이 생길 수 있어요. 이 맥을 NVIDIA RTX 5090으로 알리고, 제재 위험이 있을 수 있어요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요.")
+                    .font(.caption).foregroundStyle(Ink.waiting).fixedSize(horizontal: false, vertical: true)
+            } header: {
+                Text("그래픽")
             }
         }
         .formStyle(.grouped)
