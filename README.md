@@ -49,10 +49,11 @@ what people (and me) saw on their own macs. one report per row. if your mac isn'
 | MacBook Pro | M5 Max, 32-core GPU | — | 27.2.1 | D3DMetal 3.0 | ⚠️ plays, with a problem | 4k very high + DLSS quality: gpu hang in a dialogue scene after ~15 min. fine with metalfx off and volumetric fog + lighting on medium | reddit |
 | — | M4 Pro | — | 27.2.1 | D3DMetal, DX11 | ⚠️ plays, with a problem | in-game login page stayed black on DX11. fine with directx on auto or DX12 | discord |
 | Mac17,3 | M5 | 16 GB | 26.6.2 | DXMT | ✅ plays | reporter played and said it ran smooth | [#11](https://github.com/SELCORE/silver-palace-launcher/issues/11) |
+| MacBook Pro 16" (MacBookPro18,1) | M1 Pro, 16-core GPU | 16 GB | 26.6.2 | D3DMetal 3.0, MetalFX | ✅ plays | balanced settings, upscaling on, 1728x1117, 60 fps cap: about 30 fps roaming the first areas (reporter). launcher record: 51 fps avg in the first 5 min, 41 fps avg after (gpu ~23 ms a frame), game memory up to 12 GB | [#15](https://github.com/SELCORE/silver-palace-launcher/issues/15) |
 | Mac17,2 | M5 | 16 GB | 26.2 | DXMT, D3DMetal | ❌ no game window | memory grows ~125 MB a second and the window never opens, on both engines | [#5](https://github.com/SELCORE/silver-palace-launcher/issues/5), [#6](https://github.com/SELCORE/silver-palace-launcher/issues/6) |
 | Mac16,6 | M4 Max | 36 GB | 15.5 | D3DMetal 3.0 | ❌ no game window | memory grows ~100 MB a second up to 27 GB and the window never opens | [#9](https://github.com/SELCORE/silver-palace-launcher/issues/9) |
 
-no reports yet for: macOS 26.3-26.5, 8 GB macs, M1/M2, and fps + memory in the field and in combat. **add your mac:** turn on **Settings > Graphics > Metal HUD**, play a while with the game in front, then **Report a Problem > It works: share my Mac's results**. the report has your mac, macOS, settings, and the last game's memory/cpu/fps for every minute (the first 5 min after the window opens, usually title + login, are counted separately). without metal hud you only get memory and cpu.
+no reports yet for: macOS 26.3-26.5, 8 GB macs, plain M1 and M2, and fps + memory in the field and in combat. **add your mac:** turn on **Settings > Graphics > Metal HUD**, play a while with the game in front, then **Report a Problem > It works: share my Mac's results**. the report has your mac, macOS, settings, and the last game's memory/cpu/fps for every minute (the first 5 min after the window opens, usually title + login, are counted separately). without metal hud you only get memory and cpu.
 
 ## install
 
