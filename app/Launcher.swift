@@ -2841,7 +2841,7 @@ struct SettingsPanel: View {
                 Toggle("arm64 Wine (로제타 없이)", isOn: Binding(get: { r.arm64Wine },
                                                              set: { r.setRuntimeFlavor($0 ? "arm64" : "standard") }))
                     .disabled(r.maintenanceBlocked || (!r.arm64Wine && r.status["runtime_arm64"] != "1"))
-                Text("Wine과 그래픽을 로제타 없이 돌리는 시험판이에요. 게임 창이 뜨고 잠깐 도는 것까지만 확인했어요. D3DMetal 대신 다른 변환기로 그리고, 끄면 기본 Wine으로 돌아가요. DirectX 12를 직접 고르지 않으면 DirectX 11로 켜요. 안티치트가 어떻게 볼지 몰라서 계정이 정지될 수도 있어요. 처음 켜면 로그인을 다시 해야 할 수도 있어요.")
+                Text("Wine과 그래픽을 로제타 없이 돌리는 시험판이에요. 게임 창이 뜨고 잠깐 도는 것까지만 확인했어요. D3DMetal 대신 다른 변환기로 그리고, 끄면 기본 Wine으로 돌아가요. MetalFX는 DirectX 11을 골랐을 때만 돼요. 안티치트가 어떻게 볼지 몰라서 계정이 정지될 수도 있어요. 처음 켜면 로그인을 다시 해야 할 수도 있어요.")
                     .font(.caption).foregroundStyle(Ink.waiting)
                     .fixedSize(horizontal: false, vertical: true)
                 if let a = r.status["runtime_arm64"], a != "1" {

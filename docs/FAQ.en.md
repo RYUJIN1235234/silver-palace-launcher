@@ -174,7 +174,7 @@ Pick **Graphics > Game graphics > Quiet** (60 FPS, lower quality) and turn on **
 
 ### 40. What's arm64 Wine?
 
-**Experimental > Wine > arm64 Wine (without Rosetta)** runs Wine and graphics without Rosetta. Needs macOS 27 or newer. It's experimental: only checked up to the game window, it draws with a different translator instead of D3DMetal (DirectX 11 unless you choose DirectX 12), and nobody knows yet how the anti-cheat sees it. Turning it off goes back to the normal Wine.
+**Experimental > Wine > arm64 Wine (without Rosetta)** runs Wine and graphics without Rosetta. Needs macOS 27 or newer. It's experimental: only checked up to the game window, it draws with a different translator instead of D3DMetal (MetalFX only with DirectX 11 chosen), and nobody knows yet how the anti-cheat sees it. Turning it off goes back to the normal Wine.
 
 ### 41. Custom environment variables
 

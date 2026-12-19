@@ -2310,9 +2310,8 @@ dx_apply() {
     [ "$(setting dx)" = auto ] || cmd_set dx auto >/dev/null
     touch "$DX_CHOSEN"
   fi
-  # arm64 Wine은 자동이면 DX11로 켜요: 타이틀 화면 CPU가 DX11(DXMT) 139%, DX12(vkd3d) 330%쯤이었고 MetalFX도 DX11에서만 돼요.
-  # 기본 Wine으로 돌아오면 자동은 다시 빈 값이라, 아래에서 우리가 넣은 값을 지워요
-  case "$(setting dx)" in 11) want=dx11 ;; 12) want=dx12 ;; *) want=""; ! runtime_arm64 || want=dx11 ;; esac
+  # arm64 Wine도 자동이면 아무것도 안 써요 (게임 기본 = DX12). 타이틀 화면은 DX11(DXMT)이 가볍지만 DX11은 그래픽 문제가 있어서 고르는 건 사용자 몫이에요
+  case "$(setting dx)" in 11) want=dx11 ;; 12) want=dx12 ;; *) want="" ;; esac
   runtime_arm64 || [ "$(setting engine)" != dxmt ] || [ "$want" != dx12 ] || want=dx11   # DXMT는 DX11만 돼요 (arm64 Wine은 vkd3d로 DX12도 돼요). 자동이면 전처럼 아무것도 안 써요
   if [ -n "$want" ]; then
     # 표시 파일: "<우리가 넣은 값> <넣기 전에 있던 값>". 자동으로 돌아가면 전에 있던 값을 돌려놔요 (없었으면 지워요)
@@ -2490,10 +2489,10 @@ ue_crash_globs() { # UE 크래시 폴더들 (정리의 crashes 항목도 써요)
   ls -d "$(game_dir)"/SilverPalace/Saved/Crashes/* "$DRIVE_C"/users/*/AppData/Local/SilverPalace/Saved/Crashes/* 2>/dev/null || true
 }
 metalfx_active() { [ "$(setting metalfx)" = 1 ] && [ "$(engine_current)" = d3dmetal ]; }
-# arm64 Wine에서 DLSS를 MetalFX로 돌리는 compatdb 규칙 (안 쓰면 빈 줄). DXMT의 nvngx.dll은 DX11만 돼서, DX12를 직접 골랐으면 안 켜요.
+# arm64 Wine에서 DLSS를 MetalFX로 돌리는 compatdb 규칙 (안 쓰면 빈 줄). DXMT의 nvngx.dll은 DX11만 돼서, DX11을 직접 골랐을 때만 켜요 (자동은 DX12).
 # 이 확장이 켜진 프로그램은 그래픽 카드를 NVIDIA로 알아서, 게임 실행 파일에만 걸어요
 arm64_nvext_rule() {
-  runtime_arm64 && [ "$(setting metalfx)" = 1 ] && [ "$(setting dx)" != 12 ] || return 0
+  runtime_arm64 && [ "$(setting metalfx)" = 1 ] && [ "$(setting dx)" = 11 ] || return 0
   echo 'exe=SilverPalaceClient-Win64-Shipping.exe;nvext=true'
 }
 # FSR 프레임 생성 다리를 쓸 수 있으면 그 폴더(안에 x86_64-windows/)를 찍어요: 설정이 켜져 있고, MetalFX가 켜진 D3DMetal이고,
