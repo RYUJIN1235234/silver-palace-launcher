@@ -2145,6 +2145,8 @@ void TFrameInterpolationSwapChainDX12<ParentType, PresentType, ConfigType, Prese
     presentInfo.currentUiSurface.resource = nullptr;
 }
 
+void mfx_log(const char* fmt, ...); // [silver] src/log.h
+
     // IDXGISwapChain1
 template<typename ParentType, typename PresentType, typename ConfigType, typename PresentCallbackType, size_t NumBuffers>
 HRESULT STDMETHODCALLTYPE TFrameInterpolationSwapChainDX12<ParentType, PresentType, ConfigType, PresentCallbackType, NumBuffers>::Present(UINT SyncInterval, UINT Flags)
@@ -2155,6 +2157,27 @@ HRESULT STDMETHODCALLTYPE TFrameInterpolationSwapChainDX12<ParentType, PresentTy
     if (Flags & DXGI_PRESENT_TEST)
     {
         return presentInfo.swapChain->Present(SyncInterval, Flags);
+    }
+
+    // [silver] the game locks vsync off while frame generation is on, so every present went out unsynced with
+    // ALLOW_TEARING and the screen tore. sync every present to the display instead. FSRMFX_VSYNC=0 = old behaviour.
+    {
+        static const bool forceVsync = [] {
+            char v[4] = {};
+            return !(GetEnvironmentVariableA("FSRMFX_VSYNC", v, sizeof v) > 0 && v[0] == '0');
+        }();
+        if (forceVsync)
+        {
+            static bool logged = false;
+            if (!logged)
+            {
+                logged = true;
+                mfx_log("present: game asked sync interval %u flags 0x%x, forcing vsync", SyncInterval, Flags);
+            }
+            if (SyncInterval == 0)
+                SyncInterval = 1;
+            Flags &= ~(UINT)DXGI_PRESENT_ALLOW_TEARING;
+        }
     }
 
     setFrameGenerationConfig((FfxFrameGenerationConfig*)&nextFrameGenerationConfig);
