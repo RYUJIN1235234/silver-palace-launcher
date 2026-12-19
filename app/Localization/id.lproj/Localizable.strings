@@ -778,3 +778,7 @@
 "에어용 설정을 켰어요. 다음 게임시작부터 적용돼요." = "Pengaturan untuk Air dinyalakan. Berlaku mulai game dijalankan berikutnya.";
 "팬이 없는 맥북 에어에서 열을 덜 내게 기본 해상도, 60 FPS 제한, 쓸 수 있으면 프레임 생성을 한 번에 켜요. 끄면 켜기 전 값으로 돌아가요." = "Untuk MacBook Air tanpa kipas: resolusi bawaan, batas 60 FPS, dan pembuatan frame (kalau bisa) sekaligus supaya lebih dingin. Mematikannya mengembalikan nilai lama.";
 "air-preset 뒤에 plan, on, off 가운데 하나를 주세요." = "Berikan plan, on, atau off setelah air-preset.";
+"평균 전력" = "Daya rata-rata";
+"최근 5판에서 게임이 맨 앞에 있던 때의 칩 전력 평균이에요 (CPU + GPU)." = "Rata-rata daya chip dalam 5 sesi terakhir, saat game di depan (CPU + GPU).";
+"최고 온도" = "Suhu puncak";
+"최근 5판에서 판마다 가장 뜨거웠던 CPU 온도의 평균이에요. 옆은 GPU예요. 너무 뜨거우면 맥이 스스로 속도를 낮춰요." = "Rata-rata suhu CPU tertinggi tiap sesi dari 5 sesi terakhir; di sebelahnya GPU. Kalau terlalu panas, Mac memperlambat dirinya sendiri.";
