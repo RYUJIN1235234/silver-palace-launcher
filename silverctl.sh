@@ -317,6 +317,9 @@ wine_env() {
     case "$px" in *://*) ;; *) px="http://$px" ;; esac
     extra+=("http_proxy=$px" "https_proxy=$px" "HTTP_PROXY=$px" "HTTPS_PROXY=$px" "ALL_PROXY=$px" "no_proxy=localhost,127.0.0.1" "NO_PROXY=localhost,127.0.0.1")
   fi
+  # Windows 사용자 이름: 기본 Wine(CrossOver 소스)은 늘 crossover인데 arm64 Wine은 맥 계정 이름($USER)을 써요. 그러면 실행기와 게임이
+  # 저장해 둔 것(C:\users\crossover)을 못 찾아 새 기기처럼 로그인부터 다시 해야 해서, 같은 이름을 쓰게 해요.
+  if runtime_arm64; then extra+=(USER=crossover); fi
   # 사용자가 고급 탭에 넣은 환경 변수는 맨 끝에: 같은 이름이면 위 값보다 이겨요
   # DXMT_CONFIG를 직접 넣었으면 프레임 제한 값을 앞에 붙여 합쳐요 (사용자가 직접 프레임 제한을 적었으면 그 값만 둬요)
   while IFS= read -r uv; do
@@ -2018,8 +2021,9 @@ cmd_open_game() {
 cmd_wine_terminal() {
   need_prefix
   local rc; rc="$(mktemp)"
+  ! runtime_arm64 || echo 'export USER=crossover' > "$rc"   # wine_env와 같아요
   printf 'export ROSETTA_ADVERTISE_AVX=1 WINEPREFIX=%q PATH=%q:$PATH DYLD_FALLBACK_LIBRARY_PATH=%q\ncd %q\necho "Wine 환경이 잡혔어요: wine, winecfg, regedit"\n' \
-    "$PREFIX" "$WINE_DIR/bin" "$WINE_DIR/lib:$WINE_DIR/lib/external:/usr/lib" "$DRIVE_C" > "$rc"
+    "$PREFIX" "$WINE_DIR/bin" "$WINE_DIR/lib:$WINE_DIR/lib/external:/usr/lib" "$DRIVE_C" >> "$rc"
   osascript -e "tell application \"Terminal\" to do script \"source '$rc'\"" >/dev/null
 }
 cmd_setup() {
@@ -2044,7 +2048,7 @@ saved_dir() { # 게임 폴더 안 Saved (이 게임은 여기에 써요, 맥 202
   local g a
   g="$(game_dir)/SilverPalace/Saved"
   if [ ! -f "$g/Config/WindowsClient/GameUserSettings.ini" ]; then
-    for a in "$DRIVE_C"/users/*/AppData/Local/SilverPalace/Saved; do
+    for a in "$DRIVE_C"/users/crossover/AppData/Local/SilverPalace/Saved "$DRIVE_C"/users/*/AppData/Local/SilverPalace/Saved; do
       [ -f "$a/Config/WindowsClient/GameUserSettings.ini" ] && { echo "$a"; return; }
     done
   fi

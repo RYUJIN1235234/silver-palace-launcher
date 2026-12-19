@@ -1310,11 +1310,11 @@ final class OfficialArt: ObservableObject {
     /// The official manifest's language key for the launcher's current language (see Language.swift).
     static func preferredLang() -> String { AppLanguage.current.officialCode }
 
-    /// 공식 실행기의 template 폴더 (Wine 사용자 이름은 crossover 등으로 달라요)
+    /// 공식 실행기의 template 폴더 (Wine 사용자 이름은 crossover예요. 0.4.2의 arm64 Wine은 맥 계정 이름을 써서 다른 폴더가 남아 있을 수 있어요)
     func templateDir() -> URL? {
         let users = home.appendingPathComponent("prefix/drive_c/users")
         let fm = FileManager.default
-        for u in (try? fm.contentsOfDirectory(atPath: users.path)) ?? [] {
+        for u in ["crossover"] + ((try? fm.contentsOfDirectory(atPath: users.path)) ?? []) {
             let t = users.appendingPathComponent(u).appendingPathComponent("AppData/Roaming/SilverPalaceLauncherGlobal/template")
             if fm.fileExists(atPath: t.appendingPathComponent("manifest.json").path) { return t }
         }
@@ -2841,7 +2841,7 @@ struct SettingsPanel: View {
                 Toggle("arm64 Wine (로제타 없이)", isOn: Binding(get: { r.arm64Wine },
                                                              set: { r.setRuntimeFlavor($0 ? "arm64" : "standard") }))
                     .disabled(r.maintenanceBlocked || (!r.arm64Wine && r.status["runtime_arm64"] != "1"))
-                Text("Wine과 그래픽을 로제타 없이 돌리는 시험판이에요. 게임 창이 뜨고 잠깐 도는 것까지만 확인했어요. D3DMetal과 MetalFX 대신 다른 변환기로 그리고, 끄면 기본 Wine으로 돌아가요. 안티치트가 어떻게 볼지 몰라서 계정이 정지될 수도 있어요.")
+                Text("Wine과 그래픽을 로제타 없이 돌리는 시험판이에요. 게임 창이 뜨고 잠깐 도는 것까지만 확인했어요. D3DMetal과 MetalFX 대신 다른 변환기로 그리고, 끄면 기본 Wine으로 돌아가요. 안티치트가 어떻게 볼지 몰라서 계정이 정지될 수도 있어요. 처음 켜면 로그인을 다시 해야 할 수도 있어요.")
                     .font(.caption).foregroundStyle(Ink.waiting)
                     .fixedSize(horizontal: false, vertical: true)
                 if let a = r.status["runtime_arm64"], a != "1" {
