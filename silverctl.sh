@@ -2308,9 +2308,9 @@ web_gpu_apply() {
 # 다리를 쓸 수 있을 때는 게임시작 때 이 두 줄을 맞추고, 원래 값을 표시 파일에 남겨 두었다가 끄면 되돌려요.
 FSR_FG_KEYS="r.FidelityFX.FI.Load=1 r.Streamline.DLSSG.Load=0"
 FSR_FG_MARK="$APP_HOME/.fsr-fg-applied"
-ini_section_of() { # <파일> <키>  그 키가 처음 나오는 섹션 이름 (없으면 SystemSettings)
+ini_sections_of() { # <파일> <키>  그 키가 나오는 섹션 이름을 모두, 한 줄에 하나씩 (없으면 SystemSettings)
   awk -v key="$2" '{ sub(/\r$/, "") } /^\[/ { sec = substr($0, 2, length($0) - 2) }
-    index($0, key "=") == 1 { print sec; f = 1; exit } END { if (!f) print "SystemSettings" }' "$1" 2>/dev/null || echo SystemSettings
+    index($0, key "=") == 1 && !seen[sec]++ { print sec; f = 1 } END { if (!f) print "SystemSettings" }' "$1" 2>/dev/null || echo SystemSettings
 }
 fsr_fg_apply() {
   local f kv k v sec old; f="$(saved_dir)/Config/WindowsClient/Engine.ini"
@@ -2325,12 +2325,17 @@ fsr_fg_apply() {
   fi
   [ -f "$f" ] || : > "$f"
   for kv in $FSR_FG_KEYS; do
-    k="${kv%%=*}"; v="${kv#*=}"; sec="$(ini_section_of "$f" "$k")"; old="$(ini_get "$f" "$sec" "$k")"
-    [ "$old" != "$v" ] || continue
-    mkdir -p "$BACKUP_DIR"   # 처음 바꾸기 전 원본을 남겨요
-    [ -f "$BACKUP_DIR/Engine.ini.original" ] || cp -p "$f" "$BACKUP_DIR/Engine.ini.original"
-    grep -q "^$sec|$k|" "$FSR_FG_MARK" 2>/dev/null || printf '%s|%s|%s\n' "$sec" "$k" "$old" >> "$FSR_FG_MARK"
-    ini_set "$f" "$sec" "$k" "$v"
+    k="${kv%%=*}"; v="${kv#*=}"
+    # 같은 키가 여러 섹션에 있으면 모두 맞춰요 (한 곳만 고치면 게임이 다른 섹션의 값을 읽을 수 있어요)
+    while IFS= read -r sec; do
+      [ -n "$sec" ] || continue
+      old="$(ini_get "$f" "$sec" "$k")"
+      [ "$old" != "$v" ] || continue
+      mkdir -p "$BACKUP_DIR"   # 처음 바꾸기 전 원본을 남겨요
+      [ -f "$BACKUP_DIR/Engine.ini.original" ] || cp -p "$f" "$BACKUP_DIR/Engine.ini.original"
+      grep -qF "$sec|$k|" "$FSR_FG_MARK" 2>/dev/null || printf '%s|%s|%s\n' "$sec" "$k" "$old" >> "$FSR_FG_MARK"
+      ini_set "$f" "$sec" "$k" "$v"
+    done < <(ini_sections_of "$f" "$k")
   done
   echo "fsr_fg_applied=1"
 }
