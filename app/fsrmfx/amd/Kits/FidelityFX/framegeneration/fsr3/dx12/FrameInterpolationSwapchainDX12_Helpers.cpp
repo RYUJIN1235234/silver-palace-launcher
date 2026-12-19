@@ -91,7 +91,13 @@ bool waitForFenceValue(ID3D12Fence* fence, UINT64 value, DWORD dwMilliseconds, F
         uint32_t fenceNameLen = sizeof(fenceName);
         fence->GetPrivateData(WKPDID_D3DDebugObjectNameW, &fenceNameLen, &fenceName);
 
-        if (waitForSingleObjectOnFence == false)
+        // [silver] the default here is a busy loop on GetCompletedValue, which kept the game's RHI thread and the
+        // presenter thread at ~90% of a core each. wait on the fence event instead; FSRMFX_SPIN=1 = AMD's busy loop.
+        static const bool silverSpin = [] {
+            char v[4] = {};
+            return GetEnvironmentVariableA("FSRMFX_SPIN", v, sizeof v) > 0 && v[0] == '1';
+        }();
+        if (waitForSingleObjectOnFence == false && silverSpin)
         {
             int64_t previousQpc = originalQpc;
             while (status != true)

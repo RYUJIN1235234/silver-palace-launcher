@@ -674,7 +674,14 @@ void presentToSwapChain(PresentType* presenter, PacingData* pacingEntry, FrameTy
 {
     const typename PacingData::FrameInfo& frameInfo = pacingEntry->frames[frameType];
 
-    const UINT uSyncInterval            = pacingEntry->vsync ? 1 : 0;
+    // [silver] FSRMFX_SYNC_N (1-4): with a frame cap that divides the refresh rate, every present waits that many
+    // refreshes, so capped frames line up with the display instead of a separate clock
+    static const UINT silverSyncN = [] {
+        char v[4] = {};
+        const UINT n = GetEnvironmentVariableA("FSRMFX_SYNC_N", v, sizeof v) > 0 ? (UINT)atoi(v) : 1;
+        return (n >= 1 && n <= 4) ? n : 1;
+    }();
+    const UINT uSyncInterval            = pacingEntry->vsync ? silverSyncN : 0;
     const bool bExclusiveFullscreen     = isExclusiveFullscreen(presenter->swapChain);
     const bool bSetAllowTearingFlag     = pacingEntry->tearingSupported && !bExclusiveFullscreen && (0 == uSyncInterval);
     const UINT uFlags                   = bSetAllowTearingFlag * DXGI_PRESENT_ALLOW_TEARING;
