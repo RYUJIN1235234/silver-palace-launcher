@@ -46,7 +46,7 @@
 #       launcher_close(0/1, 게임 창이 뜨면 숨긴 공식 실행기를 꺼요) launcher_bg(0/1, 끄지 않을 때 백그라운드 우선순위로)
 #       launcher_warm(0/1, 런처 앱을 열면 공식 실행기를 숨긴 채 미리 켜 둬요)
 #       power_preset(0/1, 배터리로 게임을 켜면 그래픽을 ‘조용히’로, 전원을 꽂고 켜면 원래대로)
-#       runtime_flavor(standard/lite, 기본 실버 와인 또는 저사양 판. 바꾸면 install-runtime으로 그 자리에서 바꿔요)
+#       runtime_flavor(standard/lite/arm64, 기본 실버 와인, 저사양 판 또는 로제타 없는 arm64 시험판. 바꾸면 install-runtime으로 그 자리에서 바꿔요)
 #       mem_guard(0/1, 게임 창이 뜨기 전에 Wine 메모리가 맥 메모리의 70%를 넘으면 게임을 꺼요. 지금 값은 ./silverctl.sh memory)
 #       pad_icons(game/ps/xbox, 게임 안 컨트롤러 버튼 그림. game은 게임 기본으로 두고, ps와 xbox는 그 그림으로 고정해요)
 #       web_gpu(0/1, 게임 안 웹 화면(User Center, 로그인 창)을 GPU로 그려요. 0이면 Engine.ini에 r.CEFGPUAcceleration=0을 적어요)
@@ -82,6 +82,14 @@ LITE_TAG="wine-sp13-lite"
 LITE_NAME="silver-wine-cx26.3.0-dxmt0.80-sp13-lite"
 LITE_SHA256="1254e0219a08b8ef90428d5389ab3ea7acc345b00e0ad50ad57bc604b98a8b48"
 LITE_MB=56
+# arm64 런타임 (시험판, 설정 runtime_flavor=arm64): Wine과 그래픽이 로제타 없이 돌고 게임 코드만 FEX가 옮겨요 (silver-wine 저장소의
+# runtime/build-wine-arm64.sh). D3DMetal은 x86_64뿐이라 못 쓰고, 안에 든 DXMT(DX11)와 vkd3d-proton(DX12)으로 그려요.
+# 안의 파일이 모두 macOS 27용이라 그보다 낮은 macOS에서는 고를 수 없어요.
+ARM64_TAG="wine-arm64-a2"
+ARM64_NAME="silver-wine-arm64-mach9-0.8.0-a2"
+ARM64_SHA256=""   # 릴리스에 올린 뒤에 채워요. 비어 있으면 아직 준비 중이에요
+ARM64_MB=116
+ARM64_MACOS_MIN=27
 # D3DMetal (Apple GPTK의 redist 폴더를 고치지 않고 묶은 것 + Apple 사용권). Apple 사용권 2A(iii)/2C가 돈을 받지 않는 배포를
 # 허락해서 이 저장소 릴리스에 올려 두고, 사용자가 사용권에 동의하면 받아요. 판마다 한 줄: 버전 태그 압축파일 체크섬 사용권체크섬 MB 최소macOS.
 # 체크섬이 비어 있으면 아직 올리지 않은 판이에요. 4(4.0 베타)가 기본이고, 3(3.0)은 고를 수 있어요.
@@ -176,7 +184,8 @@ cmd_set() { # <이름> <값>
     wine_log) case "$v" in 0|1|2) ;; *) die "wine_log는 0, 1, 2" ;; esac ;;
     log_keep_days) case "$v" in 0|1|3|5|14) ;; *) die "log_keep_days는 0, 1, 3, 5, 14" ;; esac ;;
     log_max_gb) case "$v" in 0|1|2|5|10) ;; *) die "log_max_gb는 0, 1, 2, 5, 10" ;; esac ;;
-    runtime_flavor) case "$v" in standard) ;; lite) lite_ready || die "저사양 Wine은 아직 준비 중이에요." ;; *) die "runtime_flavor는 standard 또는 lite" ;; esac ;;
+    runtime_flavor) case "$v" in standard) ;; lite) lite_ready || die "저사양 Wine은 아직 준비 중이에요." ;;
+      arm64) arm64_ready || die "arm64 Wine은 아직 준비 중이거나 이 macOS에서는 쓸 수 없어요." ;; *) die "runtime_flavor는 standard, lite, arm64" ;; esac ;;
     pad_icons) case "$v" in game|ps|xbox) ;; *) die "pad_icons는 game, ps, xbox" ;; esac ;;
     start_preset) case "$v" in ""|quiet|balanced|performance) ;; *) die "start_preset은 비우거나 quiet, balanced, performance" ;; esac ;;
     game_lang) [ -z "$v" ] || game_lang_index "$v" >/dev/null || die "모르는 언어 코드예요: %s" "$v" ;;
@@ -340,6 +349,7 @@ cmd_install_runtime() { # [--from <tar.xz>]   Wine을 실버 와인 최신판으
   fi
   echo "$name" > "$tmp/x/wine/.silver-runtime"
   echo dxmt > "$tmp/x/wine/.silver-engine"
+  if ! runtime_arm64 && grep -qx 'arch=arm64' "$tmp/x/wine/.silver-wine" 2>/dev/null; then prefix_reg_backup; fi
   runtime_swap "$tmp/x/wine"
   rm -rf "$tmp"
   runtime_activated
@@ -352,6 +362,17 @@ runtime_migrate() { # 예전 판은 그래픽 백업을 engines/ 아래에 뒀�
   [ -x "$WINE_DIR/bin/wine" ] || return 0
   if [ -d "$ENGINE_DIR/dxmt-backup" ] && [ ! -d "$GFX_BK" ]; then mkdir -p "$WINE_DIR/.silver"; mv "$ENGINE_DIR/dxmt-backup" "$GFX_BK"; fi
   return 0
+}
+# arm64 Wine은 더 새로운 Wine 12라 Windows 환경을 올려요. 처음 바꾸기 전에 레지스트리를 떠 둬요 (마지막 것 하나만 남겨요).
+prefix_reg_backup() {
+  local to="$APP_HOME/prefix-before-arm64" f   # backups/ 안에 두면 게임 설정 백업 목록에 섞여요
+  [ -f "$PREFIX/system.reg" ] || return 0
+  { wserver -k && wserver -w; } 2>/dev/null || true   # 켜져 있던 Wine이 레지스트리를 다 쓰게 해요
+  rm -rf "$to.new"; mkdir -p "$to.new"
+  for f in system.reg user.reg userdef.reg .update-timestamp; do
+    [ ! -f "$PREFIX/$f" ] || cp -p "$PREFIX/$f" "$to.new/" || die "Windows 환경 설정을 백업하지 못해서 Wine을 바꾸지 않았어요."
+  done
+  rm -rf "$to"; mv "$to.new" "$to"
 }
 runtime_swap() { # <새 wine 폴더>  쓰던 Wine을 새 것으로 바꿔 끼워요
   local new="$1" old="$APP_HOME/.runtime-old"
@@ -369,10 +390,11 @@ runtime_swap() { # <새 wine 폴더>  쓰던 Wine을 새 것으로 바꿔 끼워
 runtime_activated() {
   echo "Wine: $(runtime_active) ($(w --version 2>/dev/null || echo '버전 확인 실패'))"
   # 새 런타임은 DXMT 그대로예요. D3DMetal을 쓰는 설정이면 바로 다시 넣어요 (그때 Windows 환경도 맞춰요).
-  if [ "$(setting engine)" = d3dmetal ] && [ -d "$ENGINE_DIR/d3dmetal/external/D3DMetal.framework" ]; then
+  # (arm64 Wine에는 D3DMetal을 넣을 수 없어서 Windows 환경만 맞춰요)
+  if ! runtime_arm64 && [ "$(setting engine)" = d3dmetal ] && [ -d "$ENGINE_DIR/d3dmetal/external/D3DMetal.framework" ]; then
     say "Windows 환경을 새 Wine에 맞추기"; engine_apply d3dmetal
   elif [ -d "$DRIVE_C" ]; then
-    say "Windows 환경을 새 Wine에 맞추기"; w wineboot -u >/dev/null 2>&1 || true
+    say "Windows 환경을 새 Wine에 맞추기"; WINEDLLOVERRIDES="mscoree,mshtml=" w wineboot -u >/dev/null 2>&1 || true
   fi
   if [ -d "$DRIVE_C" ]; then wserver -w 2>/dev/null || true; fi
   return 0
@@ -384,6 +406,7 @@ runtime_outdated() { [ -x "$WINE_DIR/bin/wine" ] && runtime_sha_ready && ! runti
 # 실버 와인은 ACE 패치가 처음부터 들어 있어요: 폴더 맨 위 .silver-wine에 ace=builtin (한 줄에 key=value 하나,
 # 모르는 key는 무시해요)
 runtime_kv() { awk -F= -v k="$1" '$1==k {sub(/^[^=]*=/, ""); print; exit}' "$WINE_DIR/.silver-wine" 2>/dev/null || true; }
+runtime_arm64() { [ "$(runtime_kv arch)" = arm64 ]; }   # 깔린 Wine이 arm64 시험판인가요
 ace_builtin() { [ "$(runtime_kv ace)" = builtin ]; }
 
 cmd_init_prefix() {
@@ -587,6 +610,8 @@ gfx_keep_wine() {
 }
 engine_apply() { # <d3dmetal|dxmt> [force]  force: 같은 엔진이어도 파일을 다시 넣어요 (고치기)
   local want="$1" cur lw="$WINE_DIR/lib/wine" bk="$GFX_BK" f
+  # arm64 Wine은 자기 그래픽 파일만 써요. 고른 엔진은 설정에 그대로 남아서 기본 Wine으로 돌아가면 다시 들어가요.
+  runtime_arm64 && return 0
   cur="$(engine_current)"
   # 새로 가져온 D3DMetal은 공식 실행기와 게임이 꺼져 있을 때만 넣어요 (떠 있는 Wine이 쓰는 파일을 바꾸지 않게)
   if [ "$cur" = "$want" ] && [ "${2:-}" != force ] && ! { [ "$want" = d3dmetal ] && d3dmetal_stale && ! launcher_up && ! game_up; }; then
@@ -1665,6 +1690,7 @@ cmd_status() {
   echo "runtime_latest=$RUNTIME_NAME"
   echo "runtime_flavor=$(setting runtime_flavor)"
   echo "runtime_lite=$(lite_ready && echo 1 || echo 0)"
+  echo "runtime_arm64=$(arm64_ready && echo 1 || { [ -n "$ARM64_SHA256" ] && echo macos || echo 0; })"   # macos: 나와 있지만 이 macOS에서는 안 돼요
   need="$(space_need)"; echo "disk_need=$need"
   echo "disk_free=$([ "$need" -gt 0 ] && free_bytes "$(game_dir)")"   # 더 받을 게 있을 때만 재요
   echo "runtime_update=$(runtime_outdated && echo 1 || echo 0)"
@@ -2005,7 +2031,7 @@ dx_apply() {
     touch "$DX_CHOSEN"
   fi
   case "$(setting dx)" in 11) want=dx11 ;; 12) want=dx12 ;; *) want="" ;; esac
-  [ "$(setting engine)" != dxmt ] || [ "$want" != dx12 ] || want=dx11   # DXMT는 DX11만 돼요. 자동이면 전처럼 아무것도 안 써요
+  runtime_arm64 || [ "$(setting engine)" != dxmt ] || [ "$want" != dx12 ] || want=dx11   # DXMT는 DX11만 돼요 (arm64 Wine은 vkd3d로 DX12도 돼요). 자동이면 전처럼 아무것도 안 써요
   if [ -n "$want" ]; then
     [ "$(ini_get "$f" D3DRHIPreference PreferredRHI)" = "$want" ] || ini_set "$f" D3DRHIPreference PreferredRHI "$want"
     echo "$want" > "$DX_MARK"
@@ -3188,13 +3214,19 @@ cmd_self_rollback() { # --check | --app <앱> [--wait-pid <pid>]
 }
 cmd_update_result() { local f="$UPDATE_DIR/result"; [ -f "$f" ] || return 0; echo "update_result=$(cat "$f")"; rm -f "$f"; }
 
-# 고른 런타임 종류(runtime_flavor)에 맞춰 RUNTIME_* 를 정해요. 저사양이 아직 없으면 기본을 써요.
+# 고른 런타임 종류(runtime_flavor)에 맞춰 RUNTIME_* 를 정해요. 저사양이 아직 없거나 arm64를 못 쓰는 맥이면 기본을 써요.
 lite_ready() { [ -n "$LITE_TAG" ] && [ -n "$LITE_NAME" ] && [[ "$LITE_SHA256" =~ ^[0-9a-f]{64}$ ]]; }
+arm64_ready() {
+  local M; M="$(macos_version)"; M="${M%%.*}"
+  [[ "$ARM64_SHA256" =~ ^[0-9a-f]{64}$ ]] && [[ "$M" =~ ^[0-9]+$ ]] && [ "$M" -ge "$ARM64_MACOS_MIN" ]
+}
 runtime_select() {
   if [ "$(setting runtime_flavor)" = lite ] && lite_ready; then
     RUNTIME_TAG="$LITE_TAG"; RUNTIME_NAME="$LITE_NAME"; RUNTIME_SHA256="$LITE_SHA256"; RUNTIME_MB="$LITE_MB"
-    RUNTIME_URL="https://github.com/SELCORE/silver-palace-launcher/releases/download/$RUNTIME_TAG/$RUNTIME_NAME.tar.xz"
+  elif [ "$(setting runtime_flavor)" = arm64 ] && arm64_ready; then
+    RUNTIME_TAG="$ARM64_TAG"; RUNTIME_NAME="$ARM64_NAME"; RUNTIME_SHA256="$ARM64_SHA256"; RUNTIME_MB="$ARM64_MB"
   fi
+  RUNTIME_URL="https://github.com/SELCORE/silver-palace-launcher/releases/download/$RUNTIME_TAG/$RUNTIME_NAME.tar.xz"
   return 0
 }
 
