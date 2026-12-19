@@ -43,10 +43,11 @@ Elementa Games, Apple, CodeWeavers와 관련 없는 비공식 프로젝트예요
 | MacBook Pro | M5 Max, 32-core GPU | — | 27.2.1 | D3DMetal 3.0 | ⚠️ 플레이 가능, 문제 있음 | 4K 아주 높음 + DLSS 품질: 15분쯤 지나 대화 장면에서 GPU가 멈췄어요. MetalFX를 끄고 볼류메트릭 안개와 조명을 중간으로 낮추니 괜찮았어요 | Reddit |
 | — | M4 Pro | — | 27.2.1 | D3DMetal, DX11 | ⚠️ 플레이 가능, 문제 있음 | DX11에서 게임 안 로그인 창이 까맣게 나왔어요. DirectX를 자동이나 DX12로 두니 괜찮았어요 | Discord |
 | Mac17,3 | M5 | 16 GB | 26.6.2 | DXMT | ✅ 플레이 가능 | 보고한 분이 플레이했고 부드럽게 돌았다고 했어요 | [#11](https://github.com/SELCORE/silver-palace-launcher/issues/11) |
+| MacBook Pro 16" (MacBookPro18,1) | M1 Pro, 16-core GPU | 16 GB | 26.6.2 | D3DMetal 3.0, MetalFX | ✅ 플레이 가능 | 밸런스 설정, 업스케일링 켬, 1728x1117, 60 FPS 제한: 초반 지역 자유 이동에서 약 30 FPS (보고한 분). 런처 기록: 처음 5분 평균 51 FPS, 그 뒤 평균 41 FPS (GPU 프레임당 약 23ms), 게임 메모리 최고 12GB | [#15](https://github.com/SELCORE/silver-palace-launcher/issues/15) |
 | Mac17,2 | M5 | 16 GB | 26.2 | DXMT, D3DMetal | ❌ 게임 창이 안 떠요 | 두 엔진 모두 메모리가 1초에 약 125MB씩 늘고 창이 끝내 안 떠요 | [#5](https://github.com/SELCORE/silver-palace-launcher/issues/5), [#6](https://github.com/SELCORE/silver-palace-launcher/issues/6) |
 | Mac16,6 | M4 Max | 36 GB | 15.5 | D3DMetal 3.0 | ❌ 게임 창이 안 떠요 | 메모리가 1초에 약 100MB씩 27GB까지 늘고 창이 안 떠요 | [#9](https://github.com/SELCORE/silver-palace-launcher/issues/9) |
 
-아직 보고가 없는 것: macOS 26.3~26.5, 메모리 8GB 맥, M1·M2 칩, 그리고 필드와 전투의 FPS와 메모리예요. **내 맥 추가하기:** **설정 > 그래픽 > Metal HUD**를 켜고 게임을 맨 앞에 둔 채 한동안 플레이한 다음, **문제 보고 > 잘 돼요: 내 맥 결과 공유**를 골라 주세요. 보고서에 맥, macOS, 설정과 함께 마지막 판의 1분마다 메모리, CPU, FPS가 들어가요 (창이 뜬 뒤 처음 5분, 보통 타이틀과 로그인은 따로 세요). Metal HUD를 끄면 메모리와 CPU만 들어가요.
+아직 보고가 없는 것: macOS 26.3~26.5, 메모리 8GB 맥, 기본 M1·M2 칩, 그리고 필드와 전투의 FPS와 메모리예요. **내 맥 추가하기:** **설정 > 그래픽 > Metal HUD**를 켜고 게임을 맨 앞에 둔 채 한동안 플레이한 다음, **문제 보고 > 잘 돼요: 내 맥 결과 공유**를 골라 주세요. 보고서에 맥, macOS, 설정과 함께 마지막 판의 1분마다 메모리, CPU, FPS가 들어가요 (창이 뜬 뒤 처음 5분, 보통 타이틀과 로그인은 따로 세요). Metal HUD를 끄면 메모리와 CPU만 들어가요.
 
 ## 설치
 
