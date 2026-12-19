@@ -36,7 +36,7 @@ El launcher perdió la pista del juego. Mientras está abierto busca de nuevo ca
 
 ### 8. ¿Cómo compruebo o reparo los archivos del juego?
 
-El launcher nunca toca los archivos del juego. **Avanzado > Buscar y comprobar el juego > Análisis de la carpeta del juego** solo revisa lo que el juego necesita (motor, DX11/DX12, antitrampas). Descargar, parchear y reparar es cosa del launcher oficial; para verlo pulsa **Mostrar lanzador** en la pantalla principal.
+El launcher nunca toca los archivos del juego. Descargar, parchear y reparar es cosa del launcher oficial; para verlo pulsa **Mostrar lanzador** en la pantalla principal.
 
 ### 9. ¿Puede el launcher descargar por adelantado la próxima actualización?
 
@@ -50,7 +50,7 @@ Al launcher oficial le falta un archivo (d3d9.dll) tras cambiar de motor. Ahora 
 
 ### 11. La ventana del juego nunca aparece y la memoria no deja de subir
 
-Pasa en macOS 26.2 y anteriores (también 15). Actualizar a macOS 27 lo arregló para todos los que lo probaron. **Avanzado > Solución de problemas > Vigilancia de memoria (antes de que aparezca la ventana del juego)** detiene el juego antes de que se coma toda la memoria.
+Pasa en macOS 26.2 y anteriores (también 15). Actualizar a macOS 27 lo arregló para todos los que lo probaron. La vigilancia de memoria del launcher (siempre activa) detiene el juego antes de que se coma toda la memoria.
 
 ### 12. El juego se congeló, o Wine sigue funcionando después de salir
 
@@ -88,7 +88,7 @@ Es DX11. Pon **Gráficos > Motor gráfico** > DirectX en **Automático** o DX12.
 
 ### 20. El inicio de sesión falla con el error -21001, o la página no termina de cargar
 
-El juego no llega a sus servidores de configuración o de inicio de sesión. A los jugadores de Windows también les pasa, así que es la red, no Wine. Comprueba que `login.elementagames.com` abre en tu navegador y prueba otra red (a un jugador le funcionó el punto de acceso del móvil) o una VPN a Singapur o Japón. Si usas un proxy, ponlo en **Avanzado > Variables de entorno > Proxy** como `host:puerto` o `socks5://host:puerto`. Las descargas y el inicio de sesión pasan por él; aún no está confirmado si el juego en sí lo sigue. Déjalo vacío para apagarlo.
+El juego no llega a sus servidores de configuración o de inicio de sesión. A los jugadores de Windows también les pasa, así que es la red, no Wine. Comprueba que `login.elementagames.com` abre en tu navegador y prueba otra red (a un jugador le funcionó el punto de acceso del móvil) o una VPN a Singapur o Japón. Si usas un proxy, ponlo en **Avanzado > Variables de entorno > Proxy** como `host:puerto` o `socks5://host:puerto`. Se le pasa al launcher oficial, al juego y a su página de inicio de sesión, pero aún no está confirmado cuáles lo usan de verdad. Déjalo vacío para apagarlo.
 
 ### 21. Juego con varias cuentas. ¿Puedo cambiar rápido?
 
@@ -114,7 +114,7 @@ Desactiva **Gráficos > Pantalla > Resolución Retina (más nítida pero más ex
 
 ### 26. El juego se congela del todo (cuelgue de GPU), a veces con un aviso «Desactivar Metal 4»
 
-Todos los cuelgues de GPU vistos hasta ahora fueron con Metal 4. Ahora viene apagado; si lo encendiste, apaga **Avanzado > Gráficos > Renderizar con Metal 4** o pulsa **Desactivar Metal 4** en el aviso. Si aún se congela en escenas pesadas, apaga también **Gráficos > Motor gráfico > Escalador MetalFX (DLSS)** y baja la niebla volumétrica y la iluminación en el juego.
+Todos los cuelgues de GPU vistos hasta ahora fueron con Metal 4. Ahora viene apagado; si lo encendiste, apaga **Experimental > Gráficos > Renderizar con Metal 4** o pulsa **Desactivar Metal 4** en el aviso. Si aún se congela en escenas pesadas, apaga también **Gráficos > Motor gráfico > Escalador MetalFX (DLSS)** y baja la niebla volumétrica y la iluminación en el juego.
 
 ### 27. Se congela en las cinemáticas, gráficos rotos, o un Mac modesto
 
@@ -126,7 +126,7 @@ Sí, **Gráficos > Pantalla > Límite de fotogramas DX11** (30/40/60/90/120 o Au
 
 ### 29. ¿Cómo veo los FPS?
 
-Activa **Gráficos > Pantalla > Metal HUD (muestra FPS y tiempo de GPU)**. La pantalla principal también muestra tus FPS medios si **Avanzado > Gráficos > Registro de partidas** no está en mínimo.
+Activa **Gráficos > Pantalla > Metal HUD (muestra FPS y tiempo de GPU)**.
 
 ### 30. Las primeras partidas dan muchos tirones
 

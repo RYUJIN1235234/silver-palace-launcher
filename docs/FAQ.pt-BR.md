@@ -36,7 +36,7 @@ O launcher perdeu o jogo de vista. Enquanto está aberto, procura de novo a cada
 
 ### 8. Como verifico ou reparo os arquivos do jogo?
 
-O launcher nunca mexe nos arquivos do jogo. **Avançado > Encontrar e verificar o jogo > Verificação da pasta do jogo** só confere o que o jogo precisa (motor, DX11/DX12, antitrapaça). Baixar, aplicar patch e reparar é trabalho do launcher oficial; para vê-lo, aperte **Mostrar launcher** na tela principal.
+O launcher nunca mexe nos arquivos do jogo. Baixar, aplicar patch e reparar é trabalho do launcher oficial; para vê-lo, aperte **Mostrar launcher** na tela principal.
 
 ### 9. O launcher pode pré-baixar a próxima atualização?
 
@@ -50,7 +50,7 @@ O launcher oficial perdeu um arquivo (d3d9.dll) depois de trocar de motor. Agora
 
 ### 11. A janela do jogo nunca aparece e a memória só sobe
 
-Acontece no macOS 26.2 e anteriores (no 15 também). Atualizar para o macOS 27 resolveu para todo mundo que tentou. **Avançado > Solução de problemas > Vigia de memória (antes de a janela do jogo aparecer)** para o jogo antes que ele coma toda a memória.
+Acontece no macOS 26.2 e anteriores (no 15 também). Atualizar para o macOS 27 resolveu para todo mundo que tentou. O monitor de memória do launcher (sempre ligado) para o jogo antes que ele coma toda a memória.
 
 ### 12. O jogo travou, ou o Wine continua rodando depois de sair
 
@@ -88,7 +88,7 @@ O login abre no seu navegador padrão. Com o Safari como padrão falhou para alg
 
 ### 20. O login falha com o erro -21001, ou a página de login fica carregando
 
-O jogo não alcança os servidores de configuração ou de login. Jogadores de Windows também têm isso, então é a rede, não o Wine. Veja se `login.elementagames.com` abre no navegador e tente outra rede (o roteador do celular funcionou para um jogador) ou uma VPN para Singapura ou Japão. Se você usa proxy, coloque em **Avançado > Variáveis de ambiente > Proxy** como `host:porta` ou `socks5://host:porta`. Downloads e login passam por ele; ainda não está confirmado se o próprio jogo segue. Deixe vazio para desligar.
+O jogo não alcança os servidores de configuração ou de login. Jogadores de Windows também têm isso, então é a rede, não o Wine. Veja se `login.elementagames.com` abre no navegador e tente outra rede (o roteador do celular funcionou para um jogador) ou uma VPN para Singapura ou Japão. Se você usa proxy, coloque em **Avançado > Variáveis de ambiente > Proxy** como `host:porta` ou `socks5://host:porta`. Ele é passado para o launcher oficial, o jogo e a página de login, mas ainda não confirmamos quais deles usam de verdade. Deixe vazio para desligar.
 
 ### 21. Jogo com várias contas. Dá para trocar rápido?
 
@@ -114,7 +114,7 @@ Desligue **Gráficos > Tela > Resolução Retina (mais nítida, porém mais pesa
 
 ### 26. O jogo congela de vez (travamento de GPU), às vezes com o aviso “Desligar Metal 4”
 
-Todos os travamentos de GPU que vimos até agora foram com Metal 4. Agora vem desligado; se você ligou, desligue **Avançado > Gráficos > Renderizar com Metal 4** ou aperte **Desligar o Metal 4** no aviso. Se ainda travar em cenas pesadas, desligue também **Gráficos > Motor gráfico > Upscaler MetalFX (DLSS)** e baixe a névoa volumétrica e a iluminação no jogo.
+Todos os travamentos de GPU que vimos até agora foram com Metal 4. Agora vem desligado; se você ligou, desligue **Experimental > Gráficos > Renderizar com Metal 4** ou aperte **Desligar o Metal 4** no aviso. Se ainda travar em cenas pesadas, desligue também **Gráficos > Motor gráfico > Upscaler MetalFX (DLSS)** e baixe a névoa volumétrica e a iluminação no jogo.
 
 ### 27. Trava nas cutscenes, gráficos quebrados ou Mac mais fraco
 
@@ -126,7 +126,7 @@ Dá, **Gráficos > Tela > Limite de quadros DX11** (30/40/60/90/120 ou Automáti
 
 ### 29. Como vejo o FPS?
 
-Ligue **Gráficos > Tela > Metal HUD (mostra FPS e tempo de GPU)**. A tela principal também mostra o FPS médio se **Avançado > Gráficos > Registro de jogo** não estiver no mínimo.
+Ligue **Gráficos > Tela > Metal HUD (mostra FPS e tempo de GPU)**.
 
 ### 30. As primeiras partidas engasgam muito
 
