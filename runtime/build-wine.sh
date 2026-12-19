@@ -1338,13 +1338,14 @@ PY
 #  - writes one line per stream (format, buffer, period) and, every 10 s with an event in it, lines
 #    with the gaps, the silence filled, the lowest fill, the longest wait between the game's writes,
 #    how often and how long the output callback waited for the stream lock and the output cycles
-#    macOS skipped ("silver-audio: ..." on stderr, so in the launcher's game log; WINE_SILVER_AUDIO_LOG=0 off).
+#    macOS skipped, and holes (64+ frames of zeros inside sound) and jumps in what the game wrote
+#    (v3) ("silver-audio: ..." on stderr, so in the launcher's game log; WINE_SILVER_AUDIO_LOG=0 off).
 silver_audio_cushion() { # <dlls/winecoreaudio.drv>
   python3 -I - "$1/coreaudio.c" <<'PY'
 import sys
 path = sys.argv[1]
 s = open(path, encoding='utf-8').read()
-mark = 'silver-audio-cushion v2'
+mark = 'silver-audio-cushion v3'
 if mark in s:
     print('already ' + mark)
     sys.exit(0)
@@ -1370,6 +1371,8 @@ once('struct end',
      '    UINT64 silver_lock_slow, silver_max_lock;  /* mach ticks */\n'
      '    UINT32 silver_slow_locks, silver_skips, silver_skip_frames;\n'
      '    Float64 silver_next_sample;\n'
+     '    float silver_prev[8], silver_zlast;\n'
+     '    UINT32 silver_zrun, silver_drops, silver_drop_max, silver_jumps;\n'
      '};\n')
 
 once('zero_bits',
@@ -1426,11 +1429,40 @@ once('zero_bits',
      '    stream->silver_dry = TRUE;\n'
      '}\n'
      '\n'
+     '/* On the game\'s audio thread, as it hands over "n" frames: count holes inside sound (64+ frames of\n'
+     ' * exact zeros between samples louder than 0.01) and jumps of more than 0.5 between two samples. These\n'
+     ' * are in what the game wrote, so Wine\'s output cannot be their cause. */\n'
+     'static void silver_scan(struct coreaudio_stream *stream, const float *buf, UINT32 n)\n'
+     '{\n'
+     '    UINT32 ch = stream->fmt->nChannels, i, c;\n'
+     '\n'
+     '    for (i = 0; i < n; i++)\n'
+     '    {\n'
+     '        float peak = 0;\n'
+     '        for (c = 0; c < ch; c++)\n'
+     '        {\n'
+     '            float v = buf[i * ch + c], d = v - stream->silver_prev[c];\n'
+     '            if (d > 0.5f || d < -0.5f) stream->silver_jumps++;\n'
+     '            stream->silver_prev[c] = v;\n'
+     '            if (v < 0) v = -v;\n'
+     '            if (v > peak) peak = v;\n'
+     '        }\n'
+     '        if (peak == 0) { stream->silver_zrun++; continue; }\n'
+     '        if (stream->silver_zrun >= 64 && stream->silver_zlast > 0.01f && peak > 0.01f)\n'
+     '        {\n'
+     '            stream->silver_drops++;\n'
+     '            if (stream->silver_zrun > stream->silver_drop_max) stream->silver_drop_max = stream->silver_zrun;\n'
+     '        }\n'
+     '        stream->silver_zrun = 0;\n'
+     '        stream->silver_zlast = peak;\n'
+     '    }\n'
+     '}\n'
+     '\n'
      '/* From the stream\'s timer thread (every period, not the real-time thread): every 10 s with a gap. */\n'
      'static void silver_report(struct coreaudio_stream *stream)\n'
      '{\n'
      '    LARGE_INTEGER now;\n'
-     '    UINT32 gaps, gap_frames, min_held, rate, slow_locks, skips, skip_frames;\n'
+     '    UINT32 gaps, gap_frames, min_held, rate, slow_locks, skips, skip_frames, drops, drop_max, jumps;\n'
      '    LONGLONG max_wait;\n'
      '    UINT64 max_lock;\n'
      '    mach_timebase_info_data_t tb;\n'
@@ -1445,11 +1477,13 @@ once('zero_bits',
      '    skips = stream->silver_skips; skip_frames = stream->silver_skip_frames;\n'
      '    stream->silver_slow_locks = stream->silver_skips = stream->silver_skip_frames = 0;\n'
      '    stream->silver_max_lock = 0;\n'
+     '    drops = stream->silver_drops; drop_max = stream->silver_drop_max; jumps = stream->silver_jumps;\n'
+     '    stream->silver_drops = stream->silver_drop_max = stream->silver_jumps = 0;\n'
      '    stream->silver_gaps = stream->silver_gap_frames = 0;\n'
      '    stream->silver_min_held = ~0u; stream->silver_max_wait = 0;\n'
      '    stream->silver_report_at = now.QuadPart + 100000000;  /* 10 s in 100 ns units */\n'
      '    os_unfair_lock_unlock(&stream->lock);\n'
-     '    if (!gaps && !slow_locks && !skips) return;\n'
+     '    if (!gaps && !slow_locks && !skips && !drops && !jumps) return;\n'
      '    rate = stream->fmt->nSamplesPerSec;\n'
      '    mach_timebase_info(&tb);\n'
      '    if (gaps) fprintf(stderr, "silver-audio: last 10 s: %u gaps, %.1f ms of silence filled in, lowest fill %.1f ms"\n'
@@ -1460,6 +1494,8 @@ once('zero_bits',
      '    fprintf(stderr, "silver-audio: last 10 s: the output callback waited over 2 ms for the stream lock %u times"\n'
      '            " (longest %.1f ms); macOS skipped %u output cycles (%.1f ms)\\n", slow_locks,\n'
      '            max_lock * (double)tb.numer / tb.denom / 1e6, skips, skip_frames * 1000.0 / rate);\n'
+     '    fprintf(stderr, "silver-audio: last 10 s: in the sound the game wrote, %u holes (longest %.1f ms), %u jumps\\n",\n'
+     '            drops, drop_max * 1000.0 / rate, jumps);\n'
      '}\n')
 
 once('render callback lock',
@@ -1560,6 +1596,14 @@ once('latency unlock 3',
      '    *params->latency = muldiv(latency, 10000000, stream->fmt->nSamplesPerSec) + stream->period;\n\n'
      '    os_unfair_lock_unlock(&stream->lock);\n',
      '    *params->latency = muldiv(latency, 10000000, stream->fmt->nSamplesPerSec) + stream->period;\n\n')
+
+once('scan what the game wrote',
+     '        if(stream->getbuf_last < 0)\n'
+     '            ca_wrap_buffer(stream->local_buffer,\n',
+     '        if(stream->silver_float)  /* ' + mark + ' */\n'
+     '            silver_scan(stream, (const float *)buffer, params->written_frames);\n\n'
+     '        if(stream->getbuf_last < 0)\n'
+     '            ca_wrap_buffer(stream->local_buffer,\n')
 
 once('release render buffer',
      '        stream->held_frames += params->written_frames;\n'
