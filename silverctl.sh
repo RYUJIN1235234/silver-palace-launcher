@@ -768,8 +768,25 @@ cmd_install_launcher() { # [설치 프로그램 .exe]
   echo "설치 창이 뜨면 안내대로 진행해요. 설치 위치는 C:\\Program Files\\SilverPalaceLauncherGlobal 그대로 두세요 (Z:\\Volumes\\… 경로를 고르면 남은 공간이 -1B로 나와요)."
   echo "설치가 끝나고 창을 닫으면 런처가 실행 파일을 찾아요."
   apply_settings
-  (cd "$(dirname "$exe")" && w "$exe") >"$log" 2>&1 || warn "설치 프로그램이 오류로 끝났어요. 로그: %s" "$log"
-  wserver -w 2>/dev/null || true
+  # 설치 프로그램은 마지막에 공식 실행기를 켜요. 예전에는 모든 Wine 프로세스가 끝나기를(wineserver -w) 기다려서, 공식 실행기를
+  # 닫아도(트레이로 숨어요) ‘설치 프로그램 실행’에서 계속 멈춰 있었어요 (12/16 폴란드 보고). 이제 설치 프로그램이 끝나거나,
+  # 실행기가 설치되어 떠 있으면 다음으로 넘어가요. 떠 있는 실행기는 다운로드가 그대로 이어 써요 (game_update_start).
+  local pid rc=0 t=0
+  (cd "$(dirname "$exe")" && w "$exe") >"$log" 2>&1 & pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    sleep 2
+    if launcher_up; then t=$((t + 2)); [ "$t" -ge 10 ] && break; fi   # 실행기가 뜬 뒤 10초 (설치 프로그램이 마무리할 시간)
+  done
+  if ! kill -0 "$pid" 2>/dev/null; then
+    wait "$pid" || rc=$?
+    [ "$rc" = 0 ] || warn "설치 프로그램이 오류로 끝났어요. 로그: %s" "$log"
+  fi
+  # 실행기가 떠 있지 않을 때만 남은 Wine 프로세스를 기다려요 (최대 60초)
+  if ! launcher_up; then
+    wserver -w >/dev/null 2>&1 & pid=$!
+    t=0; while kill -0 "$pid" 2>/dev/null && [ "$t" -lt 60 ]; do sleep 1; t=$((t + 1)); done
+    kill "$pid" 2>/dev/null || true
+  fi
   say "설치된 실행 파일 찾기"
   EXES_WHY=install find_exes
   if [ -z "$(exe_of game)" ] && [ -z "$(exe_of launcher)" ]; then
@@ -851,6 +868,39 @@ cmd_get_game() { # [--force]  --force: 남은 공간이 모자라도 받아요
     case "$exe" in "$INSTALLER_DIR"/*) rm -f "$exe" ;; esac
   fi
   game_update_start 0
+  first_download_press
+}
+# 처음 설치: 새로 깔린 공식 실행기는 노란 ‘게임 다운로드’ 단추(게임 시작과 같은 자리)를 누를 때까지 아무것도 받지 않아요
+# (12/16 폴란드 보고: 다운로드를 눌러도 아무 일이 없었어요). 게임이 없고 받다 만 파일도 없으면 그 단추를 실행기가 직접
+# 누르게 해요 (게임시작처럼 spwin /start). 받는 폴더가 생기면 바로 멈춰요: 다시 누르면 받기가 멈출 수 있어요.
+# 누르면 ‘설치 경로 선택’ 창(544x354)이 떠요 (12/18 맥에서 확인): 추천 경로(C:\Program Files\SilverPalaceLauncherGlobal\
+# Silver Palace), 필요한 공간 115GB와 남은 공간, ‘지금 검색하기’ 링크, 노란 ‘설치하기’ 단추(창의 0.5, 0.87). 약관은 없어요.
+# 그 크기의 창에서만 설치하기를 눌러요 (FIRST_DL_OK_AT, SPWIN_DIALOG_SIZE; ‘로컬 게임 찾기’ 창은 더 작아요; 바로 위 0.79에 ‘지금 검색하기’ 링크가 있어서 게임시작 알림의 0.83은 안 써요).
+# 받기가 시작되지 않으면 실행기 창을 보여 줘서 사용자가 마저 누르게 해요.
+# 결과는 first_download=ok | manual 줄로 남겨요 (manual이면 앱이 안내를 띄워요).
+FIRST_DL_OK_AT=(0.5 0.87)
+FIRST_DL_WAIT=30   # 단추를 누르고 받기가 시작되기를 기다리는 시간 (초). 지나면 실행기 창을 보여 줘요
+first_download_press() {
+  local e dl r log
+  [ -z "$(exe_of game)" ] || return 0
+  dl="$(game_dir)/Downloading"
+  if [ -n "$(find "$dl" -type f 2>/dev/null | head -1)" ]; then return 0; fi   # 받다 만 파일이 있으면 실행기가 스스로 이어 받거나, ‘이어 받기’가 맡아요
+  e="$(spwin_exe)" || return 0
+  log="$LOG_DIR/first-download-$(date +%Y%m%d-%H%M%S).log"
+  say "공식 실행기의 게임 다운로드 누르기"
+  r=nowindow
+  if spwin /wait 60 >"$log" 2>&1; then
+    sleep 4   # 새 실행기는 공지와 버전을 받아 온 뒤에야 단추가 눌려요
+    # 받기가 시작되면 큰 단추가 일시정지로 바뀌어서, 큰 단추는 20초 뒤에야 다시 눌러요 (그 사이 받는 폴더가 생기면 끝나요).
+    # 누르기 전부터 창이 떠 있으면(사용자가 열어 둔 설치 경로 창) 누르지 않고 실행기를 보여 줘요 (result=dialog)
+    r="$(SPWIN_DIALOG_SIZE=544x354 SPWIN_SKIP_IF_DIALOG=1 SPWIN_EVERY_MS=20000 SPWIN_MAX_CLICKS=2 SPWIN_SHOW_FLAG="$(winpath "$SHOW_FLAG")" \
+        w "$e" /start "${START_AT[@]}" "${FIRST_DL_OK_AT[@]}" "$FIRST_DL_WAIT" "$(winpath "$dl")" 2>/dev/null | tr -d '\r' | tee -a "$log" | awk -F= '$1=="result" {print $2}')" || true   # spwin은 download(4), dialog(6)도 0이 아닌 코드로 끝나요 (set -e)
+  fi
+  if [ "$r" = download ]; then say "공식 실행기가 게임을 받기 시작했어요"; echo "first_download=ok"; return 0; fi
+  # 실행기 창(과 누른 뒤에 뜬 창)을 보여 줘요. 사용자가 거기서 마저 진행해요
+  touch "$SHOW_FLAG"; launcher_resume; spwin /show >/dev/null 2>&1 || true
+  warn "공식 실행기 창을 열었어요. 거기서 게임 다운로드를 마저 진행해 주세요 (%s). 기록: %s" "${r:-none}" "$log"
+  echo "first_download=manual"
 }
 cmd_set_exe() { # <game|launcher> <파일>
   local k="${1:?game 또는 launcher}" f="${2:?.exe 파일을 주세요}" g l
@@ -1520,6 +1570,8 @@ cmd_game_update() { # [--show] [--force]  공식 실행기를 창 없이 띄워 
   need_prefix; need_launcher
   [ $force = 1 ] || space_check
   game_update_start $show
+  # 공식 실행기는 깔렸는데 게임이 없으면 앱의 다운로드 단추가 이 명령을 불러요. 그때도 ‘게임 받기’를 대신 눌러요
+  [ $show = 1 ] || first_download_press
 }
 # 진단 기록 (설정 wine_log): 게임이 창 없이 멈추거나 메모리만 느는 맥에서, Wine이 무엇을 하고 있었는지 적어 보내게 해요.
 # 게임은 공식 실행기의 자식이라 실행기를 켤 때 준 값을 물려받고, 적는 곳도 실행기 로그예요.
