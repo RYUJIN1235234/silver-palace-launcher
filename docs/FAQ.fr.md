@@ -174,7 +174,7 @@ Choisis **Graphismes > Graphismes du jeu > Silencieux** (60 FPS, qualité plus b
 
 ### 40. C'est quoi le Wine arm64 ?
 
-**Expérimental > Wine > Wine arm64 (sans Rosetta)** fait tourner Wine et les graphismes sans Rosetta. Il faut macOS 27 ou plus récent. C'est expérimental : vérifié seulement jusqu'à la fenêtre du jeu, il dessine avec un autre traducteur au lieu de D3DMetal et MetalFX, et on ne sait pas encore comment l'anti-triche le voit. Le désactiver remet le Wine normal.
+**Expérimental > Wine > Wine arm64 (sans Rosetta)** fait tourner Wine et les graphismes sans Rosetta. Il faut macOS 27 ou plus récent. C'est expérimental : vérifié seulement jusqu'à la fenêtre du jeu, il dessine avec un autre traducteur au lieu de D3DMetal (en DirectX 11, sauf si vous choisissez DirectX 12), et on ne sait pas encore comment l'anti-triche le voit. Le désactiver remet le Wine normal.
 
 ### 41. Variables d'environnement perso
 

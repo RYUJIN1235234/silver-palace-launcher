@@ -174,7 +174,7 @@ Pilih **Grafis > Grafis game > Senyap** (60 FPS, kualitas lebih rendah) dan nyal
 
 ### 40. Apa itu Wine arm64?
 
-**Eksperimental > Wine > Wine arm64 (tanpa Rosetta)** menjalankan Wine dan grafis tanpa Rosetta. Butuh macOS 27 atau lebih baru. Ini eksperimen: baru dicek sampai jendela game muncul, menggambar dengan penerjemah lain sebagai ganti D3DMetal dan MetalFX, dan belum diketahui bagaimana anti-cheat melihatnya. Mematikannya kembali ke Wine biasa.
+**Eksperimental > Wine > Wine arm64 (tanpa Rosetta)** menjalankan Wine dan grafis tanpa Rosetta. Butuh macOS 27 atau lebih baru. Ini eksperimen: baru dicek sampai jendela game muncul, menggambar dengan penerjemah lain sebagai ganti D3DMetal (dengan DirectX 11, kecuali kamu memilih DirectX 12), dan belum diketahui bagaimana anti-cheat melihatnya. Mematikannya kembali ke Wine biasa.
 
 ### 41. Variabel lingkungan sendiri
 

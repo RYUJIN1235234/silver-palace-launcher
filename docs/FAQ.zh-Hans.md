@@ -174,7 +174,7 @@ Silver Wine sp12 已修复。在 **高级** > Wine 里确认版本。安装目�
 
 ### 40. arm64 Wine 是什么？
 
-**实验性 > Wine > arm64 Wine（不用 Rosetta）** 让 Wine 和图形不经过 Rosetta 运行。需要 macOS 27 或更新。它是实验版：只确认到游戏窗口出现，用另一种转换层代替 D3DMetal 和 MetalFX 绘制，也还不知道反作弊会怎么看。关闭后回到普通 Wine。
+**实验性 > Wine > arm64 Wine（不用 Rosetta）** 让 Wine 和图形不经过 Rosetta 运行。需要 macOS 27 或更新。它是实验版：只确认到游戏窗口出现，用另一种转换层代替 D3DMetal 绘制（除非选择 DirectX 12，否则使用 DirectX 11），也还不知道反作弊会怎么看。关闭后回到普通 Wine。
 
 ### 41. 想自己加环境变量
 
