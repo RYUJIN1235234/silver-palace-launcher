@@ -1078,7 +1078,23 @@ secs_since() { if [ -n "$1" ]; then awk -v a="$1" -v b="$2" 'BEGIN {printf "%.1f
 # 맥 경로를 Wine 안 경로로 (C: 드라이브 안이면 C:\…, 아니면 맥 전체가 보이는 Z:\…)
 winpath() { local p="$1"; case "$p" in "$DRIVE_C"/*) p="C:${p#"$DRIVE_C"}" ;; *) p="Z:$p" ;; esac; printf '%s' "${p//\//\\}"; }
 
-cmd_stop() { launcher_resume; rm -f "$WARM_FLAG"; [ -x "$WINE_DIR/bin/wineserver" ] && wserver -k 2>/dev/null || true; echo "Wine 프로세스를 모두 껐어요."; }
+# 강제 종료 단추: 게임, 공식 실행기, 이 런처의 Wine을 모두 꺼요. wineserver -k로 먼저 정리하고, 5초 안에 안 꺼진 것
+# (멈춘 게임, wineserver가 먼저 없어진 뒤 남은 .exe)은 이 런처의 Wine으로 확인된 것만 KILL로 꺼요. 다른 Wine은 건드리지 않아요.
+cmd_stop() {
+  local i p lw
+  launcher_resume; rm -f "$WARM_FLAG"
+  [ -x "$WINE_DIR/bin/wineserver" ] && { wserver -k 2>/dev/null || true; }
+  for i in 1 2 3 4 5 6 7 8 9 10; do { wine_running || game_up || launcher_up; } || break; sleep 0.5; done
+  if wine_running || game_up; then
+    lw="$(wine_pids_lsof both)"
+    for p in $lw $(game_pids_wine "$lw"); do kill -KILL "$p" 2>/dev/null || true; done
+    for i in 1 2 3 4 5 6; do wine_running || break; sleep 0.5; done
+  fi
+  launcher_up && launcher_signal KILL
+  wine_orphans_kill
+  rm -f "$PAUSED_FLAG"
+  echo "Wine 프로세스를 모두 껐어요."
+}
 # 고치기 단추: 런처 쪽 상태만 처음처럼 맞춰요. 게임 파일은 건드리지 않아요 (게임 파일 검사는 공식 실행기 몫이에요).
 #   남은 Wine 프로세스와 표시 파일 정리 → Wine이 안 돌면 다시 깔기 → 레지스트리 설정 다시 쓰기 → 그래픽 파일 다시 넣기
 cmd_repair() {
@@ -1339,15 +1355,17 @@ launcher_kill() {
 # 환경 변수 WINEPREFIX가 이 런처의 것인 프로세스만 골라요.
 # wineserver 없이 남은 .exe 가운데 이 런처의 Wine으로 돈 것만 꺼요. macOS의 ps는 다른 프로세스의 환경 변수(WINEPREFIX)를
 # 보여 주지 않아서 (맥 2026-12-12), 그 프로세스가 연 실행 파일·라이브러리(lsof txt)가 이 런처의 Wine 폴더에 있는지 봐요.
-wine_orphans_kill() {
+wine_orphans() { # 찍기만 해요 (한 줄에 pid 하나)
   local p real
   real="$(home_real)/wine/"
   for p in $(pgrep -f '\.exe' 2>/dev/null || true); do
     # grep -q는 첫 줄에서 멈춰서 lsof가 SIGPIPE로 끝나면 pipefail 때문에 거짓이 돼요. 그래서 끝까지 읽고 세요
-    [ "$(lsof -a -p "$p" -d txt -Fn 2>/dev/null | grep -cE "^n($(re_escape "$WINE_DIR/")|$(re_escape "$real"))" || true)" -gt 0 ] \
-      && kill -KILL "$p" 2>/dev/null || true
+    [ "$(timed 3 lsof -a -p "$p" -d txt -Fn 2>/dev/null | grep -cE "^n($(re_escape "$WINE_DIR/")|$(re_escape "$real"))" || true)" -gt 0 ] \
+      && echo "$p"
   done
+  return 0
 }
+wine_orphans_kill() { local p; for p in $(wine_orphans); do kill -KILL "$p" 2>/dev/null || true; done; }
 # 적어 둔 pid만 멈춰요. 멈춘 다음에 다시 봐요: 그사이 게임시작이나 ‘실행기 보기’가 실행기를 깨웠으면 멈춘 걸 풀어요
 # (깨운 뒤에 멈춰 두지 않게)
 launcher_pause() {
@@ -1761,6 +1779,9 @@ cmd_status() {
   # running: Wine이 떠 있어요. wine_busy: Wine을 바꾸거나 정리하려면 기다려야 해요 (쉬고 있는 실행기만 떠 있으면 아니에요)
   if wine_running; then
     echo "running=1"; echo "wine_busy=$(launcher_releasable && echo 0 || echo 1)"
+  elif [ -n "$(wine_orphans)" ]; then
+    # wineserver 없이 남은 이 런처의 .exe (멈춘 게임 같은): 강제 종료 단추가 보이게 돌고 있다고 알려요
+    echo "running=1"; echo "wine_busy=0"; echo "leftover=1"
   else
     echo "running=0"; echo "wine_busy=0"
   fi
