@@ -356,6 +356,10 @@ struct ReportDraft: Identifiable {
     var title: String
     var text: String
     let path: String
+    /// 보고서 전체와 로그를 가려서 담은 zip (silverctl report_zip). 이슈 페이지에 끌어다 놓는 파일이에요
+    var zip: String? = nil
+    /// 이슈 페이지에 끌어다 놓을 파일: zip이 있으면 zip, 없으면 보고서 글 파일
+    var attachment: String { zip ?? path }
 }
 
 /// 커뮤니티 디스코드 서버 (실버 팰리스 맥 런처 이야기와 문제 해결). 초대 링크가 비어 있으면 단추를 모두 숨겨요.
@@ -377,6 +381,7 @@ struct ReportSheet: View {
     @State var draft: ReportDraft
     @Environment(\.dismiss) private var dismiss
     @State private var truncated = false
+    @State private var opened = false
     @State private var area = 0
     @State private var what = ""
     @State private var steps = ""
@@ -490,13 +495,17 @@ struct ReportSheet: View {
                 editor($draft.text).frame(height: 150)
             }
             .font(.system(size: 12, weight: .medium))
-            if truncated {
+            if opened && draft.zip != nil {
+                Text("보고서 전체와 로그를 zip 파일 하나로 묶어 Finder에 띄웠어요. 이슈 페이지 맨 아래 ‘런처 보고서’ 칸에 끌어다 놓아 주세요. 그래야 잘린 부분과 로그까지 보여요.")
+                    .font(.system(size: 11)).foregroundStyle(Ink.waiting)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if truncated {
                 Text("보고서가 길어서 GitHub 주소에는 앞부분만 넣었어요. Finder에 띄운 보고서 파일을 이슈 페이지 맨 아래 ‘런처 보고서’ 칸에 끌어다 놓아 주세요.")
                     .font(.system(size: 11)).foregroundStyle(Ink.waiting)
             }
             Spacer(minLength: 0)
             HStack {
-                Button("파일 보기") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: draft.path)]) }
+                Button("파일 보기") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: draft.attachment)]) }
                 Button("복사") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(markdown, forType: .string)
@@ -504,11 +513,13 @@ struct ReportSheet: View {
                 Spacer()
                 Button("GitHub에 이슈 열기") {
                     let (url, cut) = Self.issueURL(title: title, fields: fields, report: draft.text,
-                                                   template: isCompat ? "compatibility.yml" : "bug_report.yml")
-                    truncated = cut
+                                                   template: isCompat ? "compatibility.yml" : "bug_report.yml",
+                                                   zipName: draft.zip.map { ($0 as NSString).lastPathComponent })
+                    truncated = cut; opened = true
                     NSWorkspace.shared.open(url)
-                    // 잘렸으면 보고서 파일을 Finder에 바로 띄워서, 이슈 페이지 맨 아래 칸에 끌어다 놓기만 하면 되게 해요
-                    if cut { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: draft.path)]) }
+                    // 보고서 zip(전체 보고서와 로그)은 늘, zip이 없으면 잘렸을 때 보고서 파일을 Finder에 바로 띄워서
+                    // 이슈 페이지 맨 아래 칸에 끌어다 놓기만 하면 되게 해요 (이슈 #16: 앞부분만 붙고 로그가 빠졌어요)
+                    if cut || draft.zip != nil { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: draft.attachment)]) }
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(what.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -559,7 +570,7 @@ struct ReportSheet: View {
 
     /// A "new issue" link that opens the bug_report form with its fields filled in. GitHub refuses very long addresses,
     /// so each typed field is capped and the launcher report is cut to fit what is left.
-    static func issueURL(title: String, fields: [(String, String)], report: String, template: String = "bug_report.yml") -> (URL, Bool) {
+    static func issueURL(title: String, fields: [(String, String)], report: String, template: String = "bug_report.yml", zipName: String? = nil) -> (URL, Bool) {
         let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
         func enc(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: allowed) ?? "" }
         var cut = false
@@ -576,14 +587,16 @@ struct ReportSheet: View {
         for (k, v) in fields where !v.isEmpty { base += "&" + k + "=" + capped(v, 1500) }
         base += "&report="
         let limit = 7800 - base.count   // GitHub answers 414 a little above 8,000 characters
-        var b = enc(report)
+        let tail = zipName.map { "\n\n_(Full report and logs: \($0), attached below.)_" } ?? ""
+        var b = enc(report + tail)
         if b.count > limit {
             cut = true
             var lines = report.components(separatedBy: "\n")
             func assemble() -> String {
                 var s = lines.joined(separator: "\n")
                 if lines.filter({ $0.hasPrefix("```") }).count % 2 == 1 { s += "\n```" }
-                return s + "\n\n_(Report shortened to fit the link; the full report file is attached below.)_"
+                return s + (zipName.map { "\n\n_(Report shortened to fit the link; the full report and logs are in \($0), attached below.)_" }
+                            ?? "\n\n_(Report shortened to fit the link; the full report file is attached below.)_")
             }
             while lines.count > 1 && enc(assemble()).count > limit { lines.removeLast() }
             b = enc(assemble())

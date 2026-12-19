@@ -2538,6 +2538,7 @@ GPU_LIVE="$PLAY_DIR/gpu-live.log"    # 이번 판에서 macOS 로그에 찍힌 �
 GPU_LIVE_PID="$PLAY_DIR/gpu-live.pid"
 MEM_SERIES="$PLAY_DIR/memory-series"
 PERF_SERIES="$PLAY_DIR/perf-series"
+SENSOR_SERIES="$PLAY_DIR/sensors-series"   # spsensors가 10초마다 적는 CPU/GPU 전력(W)과 온도(°C): "<epoch> <cpu W> <gpu W> <cpu °C> <gpu °C>"
 FPS_HISTORY="$PLAY_DIR/fps-history"
 WATCH_PID="$PLAY_DIR/watch.pid"
 GM_FORCED="$PLAY_DIR/game-mode-forced"
@@ -3518,6 +3519,47 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
     report_tail "DXMT DXGI log" "$(newest "$LOG_DIR"/SilverPalaceClient*_dxgi.log)" 20
   } 2>/dev/null | redact > "$f"
   echo "report=$f"
+  local z; if z="$(report_zip "$f" "$hung" "$gc" "$mq" "$gfx" "$ll" "$dlog" "$gl" "$dl")"; then echo "report_zip=$z"; fi
+}
+# 보고서 zip: GitHub 주소에는 보고서 앞부분만 들어가서 (이슈 #16: 성능 기록 중간에서 잘리고 FSR 다리 로그가 빠졌어요), 보고서 전체와
+# 로그들을 가린 채로 하나의 zip에 담아요. 앱이 Finder에 띄워서 이슈 페이지에 끌어다 놓게 해요. GitHub 첨부는 25MB까지라 파일마다
+# 끝 REPORT_ZIP_LINES줄만 넣고, 그래도 크면 줄 수를 줄여서 다시 만들어요.
+REPORT_ZIP_LINES=20000
+REPORT_ZIP_MAX=24000000
+report_zip_add() { # <파일> [이름]  끝 $n줄을 가려서 $d/report/logs/에 넣어요 (report_zip 안에서만, UTF-16 로그도 읽히게 NUL은 지워요)
+  [ -n "$1" ] && [ -f "$1" ] || return 0
+  local name="${2:-$(basename "$1")}"
+  [ ! -e "$d/report/logs/$name" ] || return 0
+  LC_ALL=C tr -d '\000\r' < "$1" 2>/dev/null | tail -n "$n" | LC_ALL=C cut -c1-2000 | LC_ALL=C redact > "$d/report/logs/$name" 2>/dev/null || true
+}
+report_zip() { # <보고서> <멈춤> <GPU 멈춤> <메모리 지킴이> <그래픽 점검> <실행기 로그> <진단 로그> <게임 로그> <DXMT 로그>  zip 경로를 찍어요
+  local f="$1" d z n="$REPORT_ZIP_LINES" p crash
+  z="${f%.txt}.zip"
+  d="$(mktemp -d "${TMPDIR:-/tmp}/silver-report.XXXXXX")" || return 1
+  crash="$(ue_crash_globs | while IFS= read -r p; do echo "$(stat -f%m "$p" 2>/dev/null || echo 0) $p"; done | sort -rn | head -n 1 | cut -d' ' -f2-)"
+  while :; do
+    rm -rf "${d:?}/report"; mkdir -p "$d/report/logs"
+    cp "$f" "$d/report/report.txt"
+    report_zip_add "$6"; report_zip_add "$7"
+    while IFS= read -r p; do report_zip_add "$p"; done < <(ls -t "$LOG_DIR"/launcher-*.log 2>/dev/null | head -n 2; ls -t "$LOG_DIR"/play-*.log 2>/dev/null | head -n 3)
+    [ -z "$8" ] || report_zip_add "$8" "game-$(basename "$8")"
+    report_zip_add "$LOG_DIR/fsrmfx.log"
+    report_zip_add "$2"; report_zip_add "$3"; report_zip_add "$4"; report_zip_add "$5"
+    report_zip_add "$9"; report_zip_add "$(newest "$LOG_DIR"/SilverPalaceClient*_dxgi.log)"
+    report_zip_add "$PERF_SERIES" perf-series.txt; report_zip_add "$PERF_SERIES.prev" perf-series-before.txt
+    report_zip_add "$MEM_SERIES" memory-series.txt; report_zip_add "$SENSOR_SERIES" sensors-series.txt
+    report_zip_add "$FPS_HISTORY" fps-history.txt; report_zip_add "$EXES_HISTORY" exes-history.txt
+    report_zip_add "$(gus_file)" GameUserSettings.ini; report_zip_add "$(saved_dir)/Config/WindowsClient/Engine.ini" Engine.ini
+    if [ -n "$crash" ] && [ -d "$crash" ]; then   # 가장 최근 게임 크래시 폴더의 로그와 크래시 내용 (덤프 파일은 빼요)
+      for p in "$crash"/*.log "$crash"/*.runtime-xml; do report_zip_add "$p" "crash-$(basename "$p")"; done
+    fi
+    rm -f "$z"
+    ditto -c -k --keepParent "$d/report" "$z" 2>/dev/null || { rm -rf "$d"; return 1; }
+    [ "$(file_size "$z")" -gt "$REPORT_ZIP_MAX" ] && [ "$n" -gt 500 ] || break
+    n=$((n / 4))
+  done
+  rm -rf "$d"
+  echo "$z"
 }
 
 # ---------- 정리 · 지우기 ----------

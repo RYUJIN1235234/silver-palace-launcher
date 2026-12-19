@@ -906,7 +906,8 @@ final class Runner: ObservableObject {
                 self.showNotice(String(localized: "문제 보고서를 만들지 못했어요."))
                 return
             }
-            self.report = ReportDraft(title: "Problem report (v\(self.appVersion))", text: text, path: path)
+            let zip = Runner.parse(out)["report_zip"].flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil }
+            self.report = ReportDraft(title: "Problem report (v\(self.appVersion))", text: text, path: path, zip: zip)
         }
     }
 
