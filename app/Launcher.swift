@@ -536,8 +536,11 @@ final class Runner: ObservableObject {
     }
     /// Installs this version's Silver Wine in place of the current Wine (download, checksum, swap).
     func updateRuntime(then: ((Bool) -> Void)? = nil) {
-        let latest = runtimeLatest
-        run(["install-runtime"]) { _, ok in
+        let expected = runtimeLatest
+        run(["install-runtime"]) { out, ok in
+            // 종류를 막 바꿨으면 상태의 이름이 아직 예전 것이라, 실제로 깔린 이름("Wine: <이름> (<버전>)")을 읽어요
+            let line = out.split(separator: "\n").last { $0.hasPrefix("Wine: ") }
+            let latest = line.flatMap { $0.dropFirst("Wine: ".count).split(separator: " ").first.map(String.init) } ?? expected
             self.warmTried = .distantPast   // 바꾸려고 꺼 둔 공식 실행기를 바로 다시 미리 켜요
             self.showNotice(ok ? String(localized: "Wine을 새 실버 와인으로 바꿨어요: \(latest)")
                                : String(localized: "새 Wine을 받지 못했어요. 설정 > 고급에서 다시 해 볼 수 있어요."))
