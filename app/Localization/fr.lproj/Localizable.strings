@@ -759,3 +759,6 @@
 "컨트롤러 호환은 패드를 SDL로만 읽어요. 패드가 안 잡히거나 버튼이 엉뚱하게 눌릴 때 켜 보세요. 다음 게임시작부터 적용돼요." = "La compatibilité manette lit les manettes uniquement via SDL. Essaie-la si ta manette n'est pas détectée ou si les boutons réagissent bizarrement. Effective au prochain lancement.";
 "dxmt_fps는 off, auto, 30, 40, 60, 90, 120" = "dxmt_fps doit valoir off, auto, 30, 40, 60, 90 ou 120";
 "DX11 프레임 제한" = "Limite d'images DX11";
+"프레임 생성 프레임 제한" = "Limite d’images de la génération d’images";
+"프레임 생성을 켜면 게임 안 프레임 제한이 잠겨요. 위 스위치를 켰을 때 화면에 보이는 프레임을 여기서 묶을 수 있어요. 실제로 그리는 프레임은 그 절반이에요. 다음 게임시작부터 적용돼요." = "Le jeu verrouille sa propre limite d’images quand la génération d’images est activée. Avec l’option ci-dessus activée, vous pouvez limiter ici les images affichées à l’écran. Les images réellement rendues en sont la moitié. S’applique au prochain lancement du jeu.";
+"fsr_fps는 off, 30, 40, 60, 90, 120" = "fsr_fps doit être off, 30, 40, 60, 90 ou 120";
