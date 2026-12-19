@@ -1790,6 +1790,7 @@ cmd_status() {
   echo "ace=$(ace_builtin && echo 내장 || echo 없음)"
   echo "runtime_latest=$RUNTIME_NAME"
   echo "runtime_flavor=$(setting runtime_flavor)"
+  echo "low_spec=$([ -f "$LOW_SPEC_SAVED" ] && echo 1 || echo 0)"
   echo "runtime_lite=$(lite_ready && echo 1 || echo 0)"
   echo "runtime_arm64=$(arm64_ready && echo 1 || { [ -n "$ARM64_SHA256" ] && echo macos || echo 0; })"   # macos: 나와 있지만 이 macOS에서는 안 돼요
   need="$(space_need)"; echo "disk_need=$need"
@@ -1995,6 +1996,41 @@ cmd_preset() { # <quiet|balanced|performance>
   rm -f "$POWER_MARK"   # 직접 고른 프리셋이 이제 원래 설정이에요
   [ -z "$(setting start_preset)" ] || cmd_set start_preset "" >/dev/null   # 처음 설정에서 고른 프리셋은 이제 안 써요
   echo "preset=$p"
+}
+# 저사양 호환 (고급 탭 단추 하나): 게임이 멈추거나 그래픽이 깨질 때 먼저 해 볼 값을 한꺼번에 켜요. 켜기 전 값은 low-spec.saved에
+# 적어 두고 off로 그대로 돌려요. 게임 그래픽은 ‘조용히’ 프리셋 (그 전 게임 설정은 수동 백업으로 떠 둬요). 저사양 Wine으로
+# 바꾸는 건 내려받기가 있어서 앱이 따로 해요 (runtime_suggest=lite).
+LOW_SPEC_SAVED="$APP_HOME/low-spec.saved"
+LOW_SPEC_SET="metal4=0 metalfx=0 raytracing=0 fsr_metalfx=0 vram_cap=1 metal_hud=0 wine_log=0 mem_guard=1 launcher_close=1"
+cmd_low_spec() { # <on|off>
+  local kv k v b=""
+  game_up && die "게임을 끈 뒤에 바꿔 주세요."
+  case "${1:-}" in
+    on)
+      if [ ! -f "$LOW_SPEC_SAVED" ]; then
+        mkdir -p "$APP_HOME"
+        for kv in $LOW_SPEC_SET; do k="${kv%%=*}"; echo "$k=$(setting "$k")"; done > "$LOW_SPEC_SAVED.tmp"
+        echo "runtime_flavor=$(setting runtime_flavor)" >> "$LOW_SPEC_SAVED.tmp"
+        if b="$( (config_backup manual) 2>/dev/null)"; then echo "config_${b}" >> "$LOW_SPEC_SAVED.tmp"; fi
+        mv "$LOW_SPEC_SAVED.tmp" "$LOW_SPEC_SAVED"
+      fi
+      for kv in $LOW_SPEC_SET; do cmd_set "${kv%%=*}" "${kv#*=}" >/dev/null; done
+      if ( preset_write quiet ) >/dev/null 2>&1; then rm -f "$POWER_MARK"; echo "preset=quiet"; else echo "preset=skipped"; fi
+      if lite_ready && [ "$(setting runtime_flavor)" = standard ]; then echo "runtime_suggest=lite"; fi
+      echo "low_spec=on" ;;
+    off)
+      [ -f "$LOW_SPEC_SAVED" ] || { echo "low_spec=off"; return 0; }
+      while IFS='=' read -r k v; do
+        case "$k" in
+          config_backup) ( cmd_config_restore "$v" ) >/dev/null 2>&1 || true ;;
+          runtime_flavor) [ "$v" = "$(setting runtime_flavor)" ] || echo "runtime_suggest=$v" ;;
+          *) case " $LOW_SPEC_SET " in *" $k="*) cmd_set "$k" "$v" >/dev/null 2>&1 || true ;; esac ;;
+        esac
+      done < "$LOW_SPEC_SAVED"
+      rm -f "$LOW_SPEC_SAVED"
+      echo "low_spec=off" ;;
+    *) die "low-spec 뒤에 on 또는 off를 주세요." ;;
+  esac
 }
 # 배터리라서 ‘조용히’로 바꿔 둔 값(프레임 제한과 품질 단계)만 백업 값으로 돌려요. 그 사이에 바꾼 다른 설정(해상도 등)은 그대로 둬요
 preset_restore() { # <백업 id>
@@ -3425,7 +3461,7 @@ main() {
     open-c) cmd_open_c ;; open-game) cmd_open_game ;;
     check-update) cmd_check_update "$@" ;; self-update) cmd_self_update "$@" ;; update-result) cmd_update_result ;;
     self-rollback) cmd_self_rollback "$@" ;; link-game) cmd_link_game "$@" ;; find-exes) need_prefix; EXES_WHY=find-exes find_exes ;;
-    preset) cmd_preset "$@" ;; config-backup) cmd_config_backup "$@" ;; config-backups) cmd_config_backups ;; config-restore) cmd_config_restore "$@" ;;
+    preset) cmd_preset "$@" ;; low-spec) cmd_low_spec "$@" ;; config-backup) cmd_config_backup "$@" ;; config-backups) cmd_config_backups ;; config-restore) cmd_config_restore "$@" ;;
     probe) cmd_probe "$@" ;; play) cmd_play "$@" ;; stop) cmd_stop ;; repair) cmd_repair ;; status) cmd_status ;; logs) cmd_logs ;;
     download-status) cmd_download_status ;; download-resume) cmd_download_resume ;; game-update) cmd_game_update "$@" ;; launcher-keeper) cmd_launcher_keeper ;;
     launcher-window) cmd_launcher_window "$@" ;; launcher-quit) cmd_launcher_quit "$@" ;;

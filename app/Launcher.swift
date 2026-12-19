@@ -526,6 +526,24 @@ final class Runner: ObservableObject {
 
     /// 기본/저사양/arm64 Wine을 고르면 설정을 바꾸고 그 Wine으로 그 자리에서 바꿔요 (받은 압축 파일이 있으면 그걸 써요).
     /// 새 Wine을 못 받으면 쓰던 Wine이 그대로 남아서, 고른 값도 원래대로 돌려요.
+    /// 저사양 호환: 문제가 잦은 그래픽 기능을 끄고 가벼운 값으로 한 번에 바꿔요. 끄면 켜기 전 값으로 돌려요.
+    /// 저사양 Wine이 준비돼 있으면 그것도 바꿔 끼워요 (내려받기가 있어서 silverctl이 알려 주면 여기서 해요).
+    func setLowSpec(_ on: Bool) {
+        status["low_spec"] = on ? "1" : "0"
+        run(["low-spec", on ? "on" : "off"]) { out, ok in
+            guard ok else { self.refresh(); return }
+            let m = Runner.parse(out)
+            if let f = m["runtime_suggest"], f != (self.status["runtime_flavor"] ?? "standard") {
+                self.setRuntimeFlavor(f)
+            } else {
+                self.refresh()
+            }
+            self.showNotice(on ? (m["preset"] == "quiet"
+                                  ? String(localized: "저사양 호환을 켰어요. 게임 그래픽도 ‘조용히’로 바꿨어요.")
+                                  : String(localized: "저사양 호환을 켰어요. 게임 그래픽은 게임을 한 번 켰다 끈 뒤에 ‘조용히’로 바꿀 수 있어요."))
+                               : String(localized: "저사양 호환을 끄고 전에 쓰던 설정으로 돌렸어요."))
+        }
+    }
     func setRuntimeFlavor(_ f: String) {
         let old = status["runtime_flavor"] ?? "standard"
         guard f != old else { return }
@@ -2490,6 +2508,8 @@ struct SettingsPanel: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
+                Toggle("저사양 호환", isOn: Binding(get: { r.status["low_spec"] == "1" }, set: { r.setLowSpec($0) }))
+                    .disabled(r.busy || r.gameRunning)
                 Toggle("멈춘 게임 자동 종료", isOn: r.toggle("auto_quit"))
                 Toggle("메모리 감시 (게임 창이 뜨기 전)", isOn: r.toggle("mem_guard"))
                 Toggle("진단 기록 (게임이 느려져요)", isOn: r.toggle("wine_log"))
@@ -2500,7 +2520,8 @@ struct SettingsPanel: View {
             } header: {
                 Text("문제 해결")
             } footer: {
-                FoldNote(lines: ["진단 기록을 켜면 다음 게임시작부터 Wine과 그래픽 엔진이 하는 일을 로그에 적어요. 게임이 켜지지 않을 때만 켜고, 문제 보고를 보낸 뒤에는 꺼 주세요.",
+                FoldNote(lines: ["저사양 호환은 컷신에서 멈추거나 그래픽이 깨질 때 먼저 해 볼 설정을 한 번에 켜요: Metal 4, MetalFX, 레이 트레이싱, FSR 프레임 생성 끄기, 그래픽 메모리 줄이기, 게임 그래픽 ‘조용히’, 준비돼 있으면 저사양 Wine. 끄면 켜기 전 설정으로 돌아가요.",
+                                 "진단 기록을 켜면 다음 게임시작부터 Wine과 그래픽 엔진이 하는 일을 로그에 적어요. 게임이 켜지지 않을 때만 켜고, 문제 보고를 보낸 뒤에는 꺼 주세요.",
                                  "게임 창이 맨 앞에 있는데 30초 넘게 아무 반응이 없으면 멈춘 것으로 봐요. 자동 종료를 켜면 1분 더 기다린 뒤에 꺼요. 문제 보고는 개인 정보를 가린 영어 보고서로 GitHub 이슈를 열어요. 런처 고치기는 남은 Wine 프로세스를 끄고 Wine, Windows 환경 설정, 그래픽 파일을 다시 맞춰요 (게임 파일은 건드리지 않아요)."])
             }
             DiagnosisSection(r: r)
