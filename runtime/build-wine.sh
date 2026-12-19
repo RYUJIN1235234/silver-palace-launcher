@@ -1325,7 +1325,7 @@ PY
 # the game fills; when the game's audio thread is late, CoreAudio's render callback finds too little
 # and pads with zeros: the jump from the last sample to 0 and back is the pop. In shared mode Wine
 # gives a stream 3 periods (30 ms) unless the game asks for more; if the game waits for room for
-# its own 1024-sample frame (21 ms) has only a few ms of slack. This edit
+# its own 1024-sample frame (21 ms), it has only a few ms of slack. This edit
 #  - raises a shared-mode render stream's buffer to WINE_SILVER_AUDIO_MIN_MS (default 60, 0 = off),
 #    so a late audio thread has more time before the buffer runs dry (up to ~30 ms more latency);
 #  - fades float32 sound out over 2.7 ms when the buffer runs dry and back in when data comes again,
