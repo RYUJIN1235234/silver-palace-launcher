@@ -43,10 +43,11 @@ Lo que jugadores y el desarrollador vieron en sus propios Mac. Una fila por info
 | MacBook Pro | M5 Max, 32-core GPU | — | 27.2.1 | D3DMetal 3.0 | ⚠️ Se puede jugar, con un problema | 4K Muy alto con DLSS Calidad: bloqueo de la GPU en una escena de diálogo tras unos 15 minutos. Sin problemas con MetalFX desactivado y niebla e iluminación volumétricas en Medio | Reddit |
 | — | M4 Pro | — | 27.2.1 | D3DMetal, DX11 | ⚠️ Se puede jugar, con un problema | La página de inicio de sesión del juego se veía negra en DX11. Sin problemas con DirectX en Automático o DX12 | Discord |
 | Mac17,3 | M5 | 16 GB | 26.6.2 | DXMT | ✅ Se puede jugar | La persona jugó y dijo que iba fluido | [#11](https://github.com/SELCORE/silver-palace-launcher/issues/11) |
+| MacBook Pro 16" (MacBookPro18,1) | M1 Pro, 16-core GPU | 16 GB | 26.6.2 | D3DMetal 3.0, MetalFX | ✅ Se puede jugar | Ajustes equilibrados, escalado activado, 1728x1117, límite de 60 FPS: unos 30 FPS explorando las primeras zonas (según el informe). Registro del launcher: 51 FPS de media los primeros 5 minutos, 41 FPS después (GPU unos 23 ms por imagen), memoria del juego hasta 12 GB | [#15](https://github.com/SELCORE/silver-palace-launcher/issues/15) |
 | Mac17,2 | M5 | 16 GB | 26.2 | DXMT, D3DMetal | ❌ No aparece la ventana del juego | La memoria crece unos 125 MB por segundo y la ventana nunca aparece, con ambos motores | [#5](https://github.com/SELCORE/silver-palace-launcher/issues/5), [#6](https://github.com/SELCORE/silver-palace-launcher/issues/6) |
 | Mac16,6 | M4 Max | 36 GB | 15.5 | D3DMetal 3.0 | ❌ No aparece la ventana del juego | La memoria crece unos 100 MB por segundo hasta 27 GB y la ventana nunca aparece | [#9](https://github.com/SELCORE/silver-palace-launcher/issues/9) |
 
-Aún sin informes: macOS 26.3 a 26.5, Mac con 8 GB, chips M1 y M2, y FPS y memoria en el campo y en combate. **Añade tu Mac:** activa **Configuración > Gráficos > Metal HUD**, juega un rato con el juego al frente y luego elige **Informar de un problema > Funciona: compartir los resultados de mi Mac**. El informe incluye tu Mac, macOS y ajustes, y la memoria, la CPU y los FPS de cada minuto de la última partida (los primeros 5 minutos tras abrirse la ventana, normalmente el título y el inicio de sesión, se cuentan aparte). Sin Metal HUD solo incluye memoria y CPU.
+Aún sin informes: macOS 26.3 a 26.5, Mac con 8 GB, chips M1 y M2 básicos, y FPS y memoria en el campo y en combate. **Añade tu Mac:** activa **Configuración > Gráficos > Metal HUD**, juega un rato con el juego al frente y luego elige **Informar de un problema > Funciona: compartir los resultados de mi Mac**. El informe incluye tu Mac, macOS y ajustes, y la memoria, la CPU y los FPS de cada minuto de la última partida (los primeros 5 minutos tras abrirse la ventana, normalmente el título y el inicio de sesión, se cuentan aparte). Sin Metal HUD solo incluye memoria y CPU.
 
 ## Instalación
 
@@ -56,7 +57,7 @@ Aún sin informes: macOS 26.3 a 26.5, Mac con 8 GB, chips M1 y M2, y FPS y memor
 
 ## Primeros pasos
 
-La primera vez que lo abres, el lanzador te pregunta el idioma. Puedes elegir entre los 12 idiomas del juego y cambiarlo después en **Configuración > Lanzador**.
+La primera vez que lo abres, el lanzador te pregunta el idioma. Puedes elegir entre los 12 idiomas del juego y cambiarlo después en **Configuración > General**.
 
 El botón grande de abajo a la derecha muestra el siguiente paso. Solo tienes que pulsarlo en orden.
 
@@ -96,7 +97,7 @@ La **compatibilidad con tpshell** de **Avanzado > Antitrampas** viene desactivad
 
 ## Actualizaciones del lanzador
 
-Al iniciarse, el lanzador busca una versión nueva; si la hay, muestra las novedades y se actualiza. Comprueba la suma de verificación y la firma del archivo descargado y conserva la versión anterior, que puedes restaurar en **Configuración > Lanzador**.
+Al iniciarse, el lanzador busca una versión nueva; si la hay, muestra las novedades y se actualiza. Comprueba la suma de verificación y la firma del archivo descargado y conserva la versión anterior, que puedes restaurar en **Configuración > General**.
 
 ## Si algo falla
 

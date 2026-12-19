@@ -20,7 +20,7 @@ La descarga ya terminó y el lanzador oficial está comprobando y descomprimiend
 
 ### 4. Al instalar en un disco externo, el instalador muestra `Storage available: -1B`
 
-Pasaba cuando los datos del lanzador se habían movido a un disco externo y la carpeta de instalación era una ruta `Z:\Volumes\…`. Está corregido en Silver Wine sp12 (lanzador 0.3.30): comprueba en **Configuración > Wine** que el entorno sea sp12 o posterior. Deja la carpeta de instalación predeterminada `C:\Program Files\SilverPalaceLauncherGlobal`: se guarda en el disco que tiene los datos del lanzador, así que de todos modos acaba en el disco externo.
+Pasaba cuando los datos del lanzador se habían movido a un disco externo y la carpeta de instalación era una ruta `Z:\Volumes\…`. Está corregido en Silver Wine sp12 (lanzador 0.3.30): comprueba en **Configuración > Avanzado > Wine** que el entorno sea sp12 o posterior. Deja la carpeta de instalación predeterminada `C:\Program Files\SilverPalaceLauncherGlobal`: se guarda en el disco que tiene los datos del lanzador, así que de todos modos acaba en el disco externo.
 
 ### 5. El juego está instalado, pero el lanzador me pide descargarlo otra vez (unos 123 GB)
 
@@ -52,7 +52,7 @@ El inicio de sesión del juego se abre en tu navegador predeterminado. Con Safar
 
 ### 11. La ventana de inicio de sesión del juego está en negro
 
-Pasa con DX11. Pon Configuración > Juego > DirectX en Automático o DX12.
+Pasa con DX11. Pon Configuración > Gráficos > DirectX en Automático o DX12.
 
 ### 12. El inicio de sesión falla con el error -21001, o la página de inicio de sesión no termina de cargar
 
@@ -80,11 +80,11 @@ Se informó como un tiempo de espera de la GPU con ajustes exigentes como 4K Muy
 
 ### 17. No detecta el mando, o los avisos de botones cambian una y otra vez entre mando y teclado
 
-Comprueba en Configuración > Wine que el runtime sea sp11 o posterior y vuelve a conectar el mando. Si sigue pasando, envía un informe.
+Comprueba en Configuración > Avanzado > Wine que el runtime sea sp11 o posterior y vuelve a conectar el mando. Si sigue pasando, envía un informe.
 
 ### 18. Uso un DualSense pero veo botones de Xbox (Y A X)
 
-Elige PlayStation en Configuración > Avanzado > Mando > Iconos de botones. Se aplica con el juego cerrado.
+Elige PlayStation en Configuración > Juego > Mando > Iconos de botones. Se aplica con el juego cerrado.
 
 ### 19. En el chat, el coreano solo aparece después de pulsar Espacio
 
@@ -94,7 +94,7 @@ Aún se está corrigiendo. Pulsa Espacio una vez antes de Intro y la última let
 
 ### 20. Menos de 16 GB de memoria, y el juego va a tirones o se cierra
 
-El juego recomienda 16 GB o más. Cierra otras apps mientras juegas y prueba Equipos modestos en Configuración > Wine.
+El juego recomienda 16 GB o más. Cierra otras apps mientras juegas y prueba Equipos modestos en Configuración > Avanzado > Wine.
 
 ## ¿Sigue sin solucionarse?
 

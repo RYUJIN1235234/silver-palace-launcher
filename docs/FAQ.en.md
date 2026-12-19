@@ -20,7 +20,7 @@ The download is done and the official launcher is checking and unpacking the fil
 
 ### 4. Installing on an external disk, the installer says `Storage available: -1B`
 
-This happened when the launcher's data was moved to an external disk and the install folder was a `Z:\Volumes\…` path. It is fixed in Silver Wine sp12 (launcher 0.3.30): check in **Settings > Wine** that the runtime is sp12 or newer. Keep the default install folder `C:\Program Files\SilverPalaceLauncherGlobal`; it is stored on the disk that holds the launcher's data, so it ends up on the external disk anyway.
+This happened when the launcher's data was moved to an external disk and the install folder was a `Z:\Volumes\…` path. It is fixed in Silver Wine sp12 (launcher 0.3.30): check in **Settings > Advanced > Wine** that the runtime is sp12 or newer. Keep the default install folder `C:\Program Files\SilverPalaceLauncherGlobal`; it is stored on the disk that holds the launcher's data, so it ends up on the external disk anyway.
 
 ### 5. The game is installed, but the launcher asks me to download it again (about 123 GB)
 
@@ -52,7 +52,7 @@ The game's login opens in your default browser. With Safari as the default it fa
 
 ### 11. The in-game login window is black
 
-It happens with DX11. Set Settings > Game > DirectX to Auto or DX12.
+It happens with DX11. Set Settings > Graphics > DirectX to Auto or DX12.
 
 ### 12. Login fails with error -21001, or the login page keeps loading
 
@@ -80,11 +80,11 @@ This was reported as a GPU timeout with heavy settings such as 4K Very High. Tur
 
 ### 17. The controller isn't detected, or the button prompts keep switching between pad and keyboard
 
-Check in Settings > Wine that the runtime is sp11 or newer, then reconnect the controller. If it still happens, please send a report.
+Check in Settings > Advanced > Wine that the runtime is sp11 or newer, then reconnect the controller. If it still happens, please send a report.
 
 ### 18. I use a DualSense but see Xbox buttons (Y A X)
 
-Choose PlayStation in Settings > Advanced > Controller > Button icons. It applies while the game is closed.
+Choose PlayStation in Settings > Game > Controller > Button icons. It applies while the game is closed.
 
 ### 19. In chat, Korean letters only show after pressing Space
 
@@ -94,7 +94,7 @@ Still being fixed. Press Space once before Enter and the last letter goes in too
 
 ### 20. Less than 16 GB of memory, and the game stutters or quits
 
-The game recommends 16 GB or more. Close other apps while playing, and try Low-spec in Settings > Wine.
+The game recommends 16 GB or more. Close other apps while playing, and try Low-spec in Settings > Advanced > Wine.
 
 ## Still not fixed?
 

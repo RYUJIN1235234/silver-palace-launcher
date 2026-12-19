@@ -20,7 +20,7 @@ Le téléchargement est terminé et le lanceur officiel vérifie et décompresse
 
 ### 4. En installant sur un disque externe, l'installateur affiche `Storage available: -1B`
 
-Ça arrivait quand les données du lanceur avaient été déplacées sur un disque externe et que le dossier d'installation était un chemin `Z:\Volumes\…`. C'est corrigé dans Silver Wine sp12 (lanceur 0.3.30) : vérifie dans **Réglages > Wine** que l'environnement est sp12 ou plus récent. Garde le dossier d'installation par défaut `C:\Program Files\SilverPalaceLauncherGlobal` : il est stocké sur le disque qui contient les données du lanceur, donc il finit de toute façon sur le disque externe.
+Ça arrivait quand les données du lanceur avaient été déplacées sur un disque externe et que le dossier d'installation était un chemin `Z:\Volumes\…`. C'est corrigé dans Silver Wine sp12 (lanceur 0.3.30) : vérifie dans **Réglages > Avancé > Wine** que l'environnement est sp12 ou plus récent. Garde le dossier d'installation par défaut `C:\Program Files\SilverPalaceLauncherGlobal` : il est stocké sur le disque qui contient les données du lanceur, donc il finit de toute façon sur le disque externe.
 
 ### 5. Le jeu est installé, mais le lanceur me demande de le télécharger à nouveau (environ 123 Go)
 
@@ -52,7 +52,7 @@ La connexion au jeu s'ouvre dans votre navigateur par défaut. Avec Safari par d
 
 ### 11. La fenêtre de connexion du jeu est noire
 
-Cela arrive avec DX11. Réglez Réglages > Jeu > DirectX sur Auto ou DX12.
+Cela arrive avec DX11. Réglez Réglages > Graphismes > DirectX sur Auto ou DX12.
 
 ### 12. La connexion échoue avec l'erreur -21001, ou la page de connexion charge sans fin
 
@@ -80,11 +80,11 @@ Cela a été signalé comme un délai GPU dépassé avec des réglages lourds co
 
 ### 17. La manette n'est pas détectée, ou les indications de boutons alternent entre manette et clavier
 
-Vérifiez dans Réglages > Wine que le runtime est sp11 ou plus récent, puis reconnectez la manette. Si cela continue, envoyez un rapport.
+Vérifiez dans Réglages > Avancé > Wine que le runtime est sp11 ou plus récent, puis reconnectez la manette. Si cela continue, envoyez un rapport.
 
 ### 18. J'utilise une DualSense mais je vois des boutons Xbox (Y A X)
 
-Choisissez PlayStation dans Réglages > Avancé > Manette > Icônes des boutons. Le changement s'applique quand le jeu est fermé.
+Choisissez PlayStation dans Réglages > Jeu > Manette > Icônes des boutons. Le changement s'applique quand le jeu est fermé.
 
 ### 19. Dans le chat, le coréen n'apparaît qu'après avoir appuyé sur Espace
 
@@ -94,7 +94,7 @@ Correction en cours. Appuyez une fois sur Espace avant Entrée pour que la derni
 
 ### 20. Moins de 16 Go de mémoire, et le jeu saccade ou se ferme
 
-Le jeu recommande 16 Go ou plus. Fermez les autres apps pendant le jeu et essayez Configuration modeste dans Réglages > Wine.
+Le jeu recommande 16 Go ou plus. Fermez les autres apps pendant le jeu et essayez Configuration modeste dans Réglages > Avancé > Wine.
 
 ## Toujours pas réglé ?
 

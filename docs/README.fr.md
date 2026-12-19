@@ -43,10 +43,11 @@ Ce que des joueurs et le développeur ont vu sur leur propre Mac. Une ligne par 
 | MacBook Pro | M5 Max, 32-core GPU | — | 27.2.1 | D3DMetal 3.0 | ⚠️ Jouable, avec un problème | 4K Très élevé avec DLSS Qualité : blocage du GPU dans une scène de dialogue après environ 15 minutes. Aucun souci avec MetalFX désactivé et brouillard et éclairage volumétriques sur Moyen | Reddit |
 | — | M4 Pro | — | 27.2.1 | D3DMetal, DX11 | ⚠️ Jouable, avec un problème | La page de connexion du jeu restait noire en DX11. Aucun souci avec DirectX sur Auto ou DX12 | Discord |
 | Mac17,3 | M5 | 16 GB | 26.6.2 | DXMT | ✅ Jouable | La personne a joué et dit que ça tournait bien | [#11](https://github.com/SELCORE/silver-palace-launcher/issues/11) |
+| MacBook Pro 16" (MacBookPro18,1) | M1 Pro, 16-core GPU | 16 GB | 26.6.2 | D3DMetal 3.0, MetalFX | ✅ Jouable | Réglages équilibrés, upscaling activé, 1728x1117, limite 60 FPS : environ 30 FPS en exploration dans les premières zones (selon la personne). Relevé du lanceur : 51 FPS en moyenne les 5 premières minutes, 41 FPS ensuite (GPU environ 23 ms par image), mémoire du jeu jusqu'à 12 Go | [#15](https://github.com/SELCORE/silver-palace-launcher/issues/15) |
 | Mac17,2 | M5 | 16 GB | 26.2 | DXMT, D3DMetal | ❌ Pas de fenêtre de jeu | La mémoire augmente d'environ 125 Mo par seconde et la fenêtre ne s'ouvre jamais, avec les deux moteurs | [#5](https://github.com/SELCORE/silver-palace-launcher/issues/5), [#6](https://github.com/SELCORE/silver-palace-launcher/issues/6) |
 | Mac16,6 | M4 Max | 36 GB | 15.5 | D3DMetal 3.0 | ❌ Pas de fenêtre de jeu | La mémoire augmente d'environ 100 Mo par seconde jusqu'à 27 Go et la fenêtre ne s'ouvre jamais | [#9](https://github.com/SELCORE/silver-palace-launcher/issues/9) |
 
-Pas encore de rapport : macOS 26.3 à 26.5, Mac avec 8 Go, puces M1 et M2, et FPS et mémoire en exploration et en combat. **Ajoutez votre Mac :** activez **Réglages > Graphismes > Metal HUD**, jouez un moment avec le jeu au premier plan, puis choisissez **Signaler un problème > Ça marche : partager les résultats de mon Mac**. Le rapport contient votre Mac, macOS et vos réglages, ainsi que la mémoire, le CPU et les FPS de chaque minute de la dernière partie (les 5 premières minutes après l'ouverture de la fenêtre, en général l'écran titre et la connexion, sont comptées à part). Sans Metal HUD, le rapport n'a que la mémoire et le CPU.
+Pas encore de rapport : macOS 26.3 à 26.5, Mac avec 8 Go, puces M1 et M2 de base, et FPS et mémoire en exploration et en combat. **Ajoutez votre Mac :** activez **Réglages > Graphismes > Metal HUD**, jouez un moment avec le jeu au premier plan, puis choisissez **Signaler un problème > Ça marche : partager les résultats de mon Mac**. Le rapport contient votre Mac, macOS et vos réglages, ainsi que la mémoire, le CPU et les FPS de chaque minute de la dernière partie (les 5 premières minutes après l'ouverture de la fenêtre, en général l'écran titre et la connexion, sont comptées à part). Sans Metal HUD, le rapport n'a que la mémoire et le CPU.
 
 ## Installation
 
@@ -56,7 +57,7 @@ Pas encore de rapport : macOS 26.3 à 26.5, Mac avec 8 Go, puces M1 et M2, et FP
 
 ## Premiers pas
 
-Au premier lancement, le lanceur vous demande sa langue. Vous pouvez choisir parmi les 12 langues du jeu et la changer plus tard dans **Réglages > Lanceur**.
+Au premier lancement, le lanceur vous demande sa langue. Vous pouvez choisir parmi les 12 langues du jeu et la changer plus tard dans **Réglages > Général**.
 
 Le grand bouton en bas à droite indique l'étape suivante. Il suffit de le suivre dans l'ordre.
 
@@ -96,7 +97,7 @@ La **compatibilité tpshell** dans **Avancé > Anti-triche** est désactivée su
 
 ## Mises à jour du lanceur
 
-Au démarrage, le lanceur cherche une nouvelle version ; s'il y en a une, il affiche les nouveautés puis se met à jour. Il vérifie la somme de contrôle et la signature du fichier téléchargé et garde la version précédente, que vous pouvez restaurer dans **Réglages > Lanceur**.
+Au démarrage, le lanceur cherche une nouvelle version ; s'il y en a une, il affiche les nouveautés puis se met à jour. Il vérifie la somme de contrôle et la signature du fichier téléchargé et garde la version précédente, que vous pouvez restaurer dans **Réglages > Général**.
 
 ## En cas de problème
 

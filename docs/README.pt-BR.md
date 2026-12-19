@@ -43,10 +43,11 @@ O que jogadores e o desenvolvedor viram nos próprios Macs. Uma linha por relato
 | MacBook Pro | M5 Max, 32-core GPU | — | 27.2.1 | D3DMetal 3.0 | ⚠️ Dá para jogar, com um problema | 4K Muito alto com DLSS Qualidade: travamento da GPU numa cena de diálogo depois de uns 15 minutos. Tudo certo com MetalFX desligado e névoa e iluminação volumétricas em Médio | Reddit |
 | — | M4 Pro | — | 27.2.1 | D3DMetal, DX11 | ⚠️ Dá para jogar, com um problema | A página de login do jogo ficava preta no DX11. Tudo certo com DirectX em Automático ou DX12 | Discord |
 | Mac17,3 | M5 | 16 GB | 26.6.2 | DXMT | ✅ Dá para jogar | A pessoa jogou e disse que rodou liso | [#11](https://github.com/SELCORE/silver-palace-launcher/issues/11) |
+| MacBook Pro 16" (MacBookPro18,1) | M1 Pro, 16-core GPU | 16 GB | 26.6.2 | D3DMetal 3.0, MetalFX | ✅ Dá para jogar | Ajustes equilibrados, upscaling ligado, 1728x1117, limite de 60 FPS: cerca de 30 FPS explorando as primeiras áreas (segundo o relato). Registro do launcher: 51 FPS em média nos primeiros 5 minutos, 41 FPS depois (GPU cerca de 23 ms por quadro), memória do jogo até 12 GB | [#15](https://github.com/SELCORE/silver-palace-launcher/issues/15) |
 | Mac17,2 | M5 | 16 GB | 26.2 | DXMT, D3DMetal | ❌ A janela do jogo não abre | A memória cresce cerca de 125 MB por segundo e a janela nunca abre, nos dois motores | [#5](https://github.com/SELCORE/silver-palace-launcher/issues/5), [#6](https://github.com/SELCORE/silver-palace-launcher/issues/6) |
 | Mac16,6 | M4 Max | 36 GB | 15.5 | D3DMetal 3.0 | ❌ A janela do jogo não abre | A memória cresce cerca de 100 MB por segundo até 27 GB e a janela nunca abre | [#9](https://github.com/SELCORE/silver-palace-launcher/issues/9) |
 
-Ainda sem relatos: macOS 26.3 a 26.5, Macs com 8 GB, chips M1 e M2, e FPS e memória no campo e em combate. **Adicione o seu Mac:** ative **Ajustes > Gráficos > Metal HUD**, jogue um tempo com o jogo na frente e depois escolha **Relatar um problema > Funciona: compartilhar os resultados do meu Mac**. O relatório traz seu Mac, macOS e ajustes, além de memória, CPU e FPS de cada minuto da última partida (os primeiros 5 minutos depois que a janela abre, normalmente título e login, são contados à parte). Sem Metal HUD, só memória e CPU.
+Ainda sem relatos: macOS 26.3 a 26.5, Macs com 8 GB, chips M1 e M2 básicos, e FPS e memória no campo e em combate. **Adicione o seu Mac:** ative **Ajustes > Gráficos > Metal HUD**, jogue um tempo com o jogo na frente e depois escolha **Relatar um problema > Funciona: compartilhar os resultados do meu Mac**. O relatório traz seu Mac, macOS e ajustes, além de memória, CPU e FPS de cada minuto da última partida (os primeiros 5 minutos depois que a janela abre, normalmente título e login, são contados à parte). Sem Metal HUD, só memória e CPU.
 
 ## Instalação
 
@@ -56,7 +57,7 @@ Ainda sem relatos: macOS 26.3 a 26.5, Macs com 8 GB, chips M1 e M2, e FPS e mem�
 
 ## Primeiros passos
 
-Na primeira vez, o launcher pergunta o idioma. Você pode escolher entre os 12 idiomas do jogo e mudar depois em **Ajustes > Launcher**.
+Na primeira vez, o launcher pergunta o idioma. Você pode escolher entre os 12 idiomas do jogo e mudar depois em **Ajustes > Geral**.
 
 O botão grande no canto inferior direito mostra o próximo passo. É só apertar na ordem.
 
@@ -96,7 +97,7 @@ A **compatibilidade com tpshell** em **Avançado > Anticheat** vem desativada em
 
 ## Atualizações do launcher
 
-Ao abrir, o launcher procura uma versão nova; se houver, mostra as novidades e se atualiza. Ele confere o checksum e a assinatura do arquivo baixado e guarda a versão anterior, que pode ser restaurada em **Ajustes > Launcher**.
+Ao abrir, o launcher procura uma versão nova; se houver, mostra as novidades e se atualiza. Ele confere o checksum e a assinatura do arquivo baixado e guarda a versão anterior, que pode ser restaurada em **Ajustes > Geral**.
 
 ## Se algo der errado
 

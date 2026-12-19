@@ -20,7 +20,7 @@ Der Download ist fertig, und der offizielle Launcher prüft und entpackt die Dat
 
 ### 4. Beim Installieren auf eine externe Festplatte zeigt das Installationsprogramm `Storage available: -1B`
 
-Das passierte, wenn die Launcher-Daten auf eine externe Festplatte verschoben wurden und der Installationsordner ein `Z:\Volumes\…`-Pfad war. Behoben in Silver Wine sp12 (Launcher 0.3.30): Prüfe unter **Einstellungen > Wine**, dass die Laufzeit sp12 oder neuer ist. Behalte den Standard-Installationsordner `C:\Program Files\SilverPalaceLauncherGlobal`: Er liegt auf der Festplatte mit den Launcher-Daten und landet so ohnehin auf der externen Festplatte.
+Das passierte, wenn die Launcher-Daten auf eine externe Festplatte verschoben wurden und der Installationsordner ein `Z:\Volumes\…`-Pfad war. Behoben in Silver Wine sp12 (Launcher 0.3.30): Prüfe unter **Einstellungen > Erweitert > Wine**, dass die Laufzeit sp12 oder neuer ist. Behalte den Standard-Installationsordner `C:\Program Files\SilverPalaceLauncherGlobal`: Er liegt auf der Festplatte mit den Launcher-Daten und landet so ohnehin auf der externen Festplatte.
 
 ### 5. Das Spiel ist installiert, aber der Launcher will es erneut herunterladen (etwa 123 GB)
 
@@ -52,7 +52,7 @@ Die Anmeldung zum Spiel öffnet sich im Standardbrowser. Mit Safari als Standard
 
 ### 11. Das Anmeldefenster im Spiel ist schwarz
 
-Das passiert mit DX11. Stelle Einstellungen > Spiel > DirectX auf Automatisch oder DX12.
+Das passiert mit DX11. Stelle Einstellungen > Grafik > DirectX auf Automatisch oder DX12.
 
 ### 12. Die Anmeldung scheitert mit Fehler -21001, oder die Anmeldeseite lädt endlos
 
@@ -80,11 +80,11 @@ Das wurde als GPU-Zeitüberschreitung bei hohen Einstellungen wie 4K Sehr hoch g
 
 ### 17. Der Controller wird nicht erkannt oder die Tastenhinweise wechseln ständig zwischen Pad und Tastatur
 
-Prüfe unter Einstellungen > Wine, ob die Laufzeit sp11 oder neuer ist, und verbinde den Controller neu. Wenn es weiter passiert, schick bitte einen Bericht.
+Prüfe unter Einstellungen > Erweitert > Wine, ob die Laufzeit sp11 oder neuer ist, und verbinde den Controller neu. Wenn es weiter passiert, schick bitte einen Bericht.
 
 ### 18. Ich nutze einen DualSense, sehe aber Xbox-Tasten (Y A X)
 
-Wähle PlayStation unter Einstellungen > Erweitert > Controller > Tastensymbole. Das gilt, wenn das Spiel geschlossen ist.
+Wähle PlayStation unter Einstellungen > Spiel > Controller > Tastensymbole. Das gilt, wenn das Spiel geschlossen ist.
 
 ### 19. Im Chat erscheint Koreanisch erst nach der Leertaste
 
@@ -94,7 +94,7 @@ Wird noch behoben. Drück vor Enter einmal die Leertaste, dann kommt auch der le
 
 ### 20. Weniger als 16 GB Speicher, und das Spiel ruckelt oder beendet sich
 
-Das Spiel empfiehlt 16 GB oder mehr. Schließe beim Spielen andere Apps und probiere Schwache Hardware unter Einstellungen > Wine.
+Das Spiel empfiehlt 16 GB oder mehr. Schließe beim Spielen andere Apps und probiere Schwache Hardware unter Einstellungen > Erweitert > Wine.
 
 ## Immer noch nicht gelöst?
 
