@@ -355,10 +355,10 @@ dxmt_fps_value() {
     auto) r="${SILVER_REFRESH:-60}"; [ "$h" = 0 ] || r="$h"; [[ "$r" =~ ^[0-9]+$ ]] && [ "$r" -gt 0 ] || r=60
           awk -v r="$r" 'BEGIN { d = int(r / 60); if (d < 1) d = 1; v = r / d; if (v != int(v)) v = int(v) + 1; print v }' ;;
     30|40|60|90|120)
-      # 주사율을 직접 넣었으면 고정 제한도 그 화면이 고르게 보여 줄 수 있는 가장 가까운 값(주사율 ÷ 정수)으로 맞춰요.
+      # 주사율을 직접 넣었으면 고정 제한도 그 화면이 고르게 보여 줄 수 있는 값(주사율 ÷ 정수)으로 맞춰요. 고른 값 이상 중 가장 낮은 값인데, 25%보다 많이 넘으면 한 단계 아래로 내려요.
       # 안 그러면 144Hz에서 60을 골라도 48로 떨어져요 (DXMT는 주사율의 약수여야 고르게 나와요)
       if [ "$h" = 0 ]; then echo "$v"
-      else awk -v r="$h" -v c="$v" 'BEGIN { d = int(r / c + 0.5); if (d < 1) d = 1; v = r / d; if (v != int(v)) v = int(v) + 1; print v }'; fi ;;
+      else awk -v r="$h" -v c="$v" 'BEGIN { d = int(r / c); if (d < 1) d = 1; if (r / d > c * 1.25) d++; v = r / d; if (v != int(v)) v = int(v) + 1; print v }'; fi ;;
     *) echo 0 ;;
   esac
 }
