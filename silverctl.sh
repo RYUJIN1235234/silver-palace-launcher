@@ -3104,6 +3104,73 @@ clean_paths() { # <항목> → 지울 경로 (한 줄에 하나)
   esac
   return 0
 }
+# ---------- 셰이더 캐시 ----------
+# 그래픽 엔진이 게임 셰이더를 번역해 둔 캐시는 프리픽스 밖, macOS 사용자 캐시 폴더(getconf DARWIN_USER_CACHE_DIR)에 있어요
+# (맥 2026-12-19): d3dm/<게임 exe>/shaders.cache/MTLGPUFamilyApple*/ (D3DMetal, 약 700MB), dxmt/<게임 exe>/ (DXMT),
+# app.mach9/dxmt/<게임 exe>/ (arm64 Wine의 DXMT). 같은 폴더에 다른 앱 캐시도 있어서 게임 exe 폴더만 정확히 골라요.
+# Apple Metal 드라이버 캐시(<번들 id>.<exe>/com.apple.metal)는 macOS 업데이트마다 새로 만들어져서 담지 않아요.
+# 캐시는 GPU 세대와 D3DMetal/DXMT 판에 묶여 있어서, 다른 맥이나 다른 판의 캐시는 엔진이 알아서 버리고 새로 만들어요.
+SHADER_EXE="SilverPalaceClient-Win64-Shipping.exe"
+SHADER_RELS="d3dm/$SHADER_EXE dxmt/$SHADER_EXE app.mach9/dxmt/$SHADER_EXE"
+SHADER_BK_DIR="$APP_HOME/shader-backups"
+SHADER_BK_KEEP=2
+shader_cache_root() { getconf DARWIN_USER_CACHE_DIR 2>/dev/null | sed 's:/*$::'; }
+shader_rels_present() { local c r; c="$(shader_cache_root)"; for r in $SHADER_RELS; do [ -d "$c/$r" ] && echo "$r"; done; return 0; }
+# 가져올 묶음 검사: 위 세 폴더 아래의 보통 파일과 폴더만 (절대 경로, .., 링크, 장치 파일이 있으면 거절해요)
+shader_archive_ok() { # <tar.gz>
+  local e r ok
+  tar -tzf "$1" >/dev/null 2>&1 || return 1
+  tar -tvzf "$1" 2>/dev/null | awk '{ t = substr($1, 1, 1); if (t != "-" && t != "d") bad = 1 } END { exit bad }' || return 1
+  while IFS= read -r e; do
+    e="${e#./}"; [ -n "$e" ] || continue
+    case "$e" in /*|*..*) return 1 ;; esac
+    ok=0; for r in $SHADER_RELS; do case "$e" in "$r"|"$r"/*) ok=1 ;; esac; done
+    case "$e" in d3dm|d3dm/|dxmt|dxmt/|app.mach9|app.mach9/|app.mach9/dxmt|app.mach9/dxmt/) ok=1 ;; esac
+    [ "$ok" = 1 ] || return 1
+  done < <(tar -tzf "$1" 2>/dev/null)
+  return 0
+}
+cmd_shader_cache() { # info | backup [--to <파일>] | restore [<파일>] | import <파일>
+  local c f rels r tmp n
+  c="$(shader_cache_root)"; [ -n "$c" ] && [ -d "$c" ] || die "macOS 캐시 폴더를 찾지 못했어요."
+  case "${1:-info}" in
+    info)
+      for r in $SHADER_RELS; do [ -d "$c/$r" ] && echo "shader_cache=${r%%/*}|$(( $(kb_of "$c/$r") * 1024 ))"; done
+      f="$(ls -1t "$SHADER_BK_DIR"/*.tar.gz 2>/dev/null | head -1 || true)"
+      [ -z "$f" ] || echo "shader_backup=$(basename "$f")|$(wc -c < "$f" | tr -d ' ')"
+      return 0 ;;
+    backup)
+      game_up && die "게임을 끈 뒤에 해 주세요. 게임이 캐시 파일을 쓰는 중이에요."
+      rels="$(shader_rels_present)"; [ -n "$rels" ] || die "아직 셰이더 캐시가 없어요. 게임을 한 번 해 본 뒤에 백업해 주세요."
+      if [ "${2:-}" = --to ]; then f="${3:?저장할 파일}"; else mkdir -p "$SHADER_BK_DIR"; f="$SHADER_BK_DIR/shaders-$(date +%Y%m%d-%H%M%S).tar.gz"; fi
+      say "셰이더 캐시 묶는 중"
+      # shellcheck disable=SC2086
+      ( cd "$c" && COPYFILE_DISABLE=1 tar -czf "$f.part" $rels ) || { rm -f "$f.part"; die "셰이더 캐시를 묶지 못했어요."; }
+      mv "$f.part" "$f"
+      if [ "${2:-}" != --to ]; then
+        ls -1t "$SHADER_BK_DIR"/*.tar.gz 2>/dev/null | tail -n +$((SHADER_BK_KEEP + 1)) | while IFS= read -r r; do rm -f "$r"; done
+      fi
+      echo "shader_saved=$f" ;;
+    restore|import)
+      game_up && die "게임을 끈 뒤에 해 주세요. 게임이 캐시 파일을 쓰는 중이에요."
+      f="${2:-}"
+      [ -n "$f" ] || f="$(ls -1t "$SHADER_BK_DIR"/*.tar.gz 2>/dev/null | head -1 || true)"
+      [ -n "$f" ] && [ -f "$f" ] || die "되돌릴 셰이더 캐시 백업이 없어요."
+      shader_archive_ok "$f" || die "셰이더 캐시 묶음이 아니에요 (이 런처가 만든 파일만 가져올 수 있어요)."
+      say "셰이더 캐시 넣는 중"
+      tmp="$(mktemp -d "$c/.silver-shaders.XXXXXX")"
+      tar -xzf "$f" -C "$tmp" || { rm -rf "$tmp"; die "셰이더 캐시를 풀지 못했어요."; }
+      n=0
+      for r in $SHADER_RELS; do
+        [ -d "$tmp/$r" ] || continue
+        mkdir -p "$(dirname "$c/$r")"; rm -rf "$c/$r"; mv "$tmp/$r" "$c/$r"; n=$((n + 1))
+      done
+      rm -rf "$tmp"
+      [ "$n" -gt 0 ] || die "묶음 안에 게임 셰이더 캐시가 없어요."
+      echo "shader_restored=$n" ;;
+    *) die "shader-cache 뒤에 info, backup, restore, import 가운데 하나를 주세요." ;;
+  esac
+}
 kb_of() { du -sk "$@" 2>/dev/null | awk '{s += $1} END {print s + 0}'; }
 paths_kb() { local p k=0; while IFS= read -r p; do [ -e "$p" ] && k=$((k + $(kb_of "$p"))); done; echo "$k"; }
 cmd_cleanup() { # [--apply <항목,항목>]   항목: logs runtime temp crashes update
@@ -3462,6 +3529,7 @@ main() {
     check-update) cmd_check_update "$@" ;; self-update) cmd_self_update "$@" ;; update-result) cmd_update_result ;;
     self-rollback) cmd_self_rollback "$@" ;; link-game) cmd_link_game "$@" ;; find-exes) need_prefix; EXES_WHY=find-exes find_exes ;;
     preset) cmd_preset "$@" ;; low-spec) cmd_low_spec "$@" ;; config-backup) cmd_config_backup "$@" ;; config-backups) cmd_config_backups ;; config-restore) cmd_config_restore "$@" ;;
+    shader-cache) cmd_shader_cache "$@" ;;
     probe) cmd_probe "$@" ;; play) cmd_play "$@" ;; stop) cmd_stop ;; repair) cmd_repair ;; status) cmd_status ;; logs) cmd_logs ;;
     download-status) cmd_download_status ;; download-resume) cmd_download_resume ;; game-update) cmd_game_update "$@" ;; launcher-keeper) cmd_launcher_keeper ;;
     launcher-window) cmd_launcher_window "$@" ;; launcher-quit) cmd_launcher_quit "$@" ;;
