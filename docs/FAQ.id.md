@@ -88,7 +88,7 @@ Itu DX11. Atur **Grafis > Engine grafis** > DirectX ke **Otomatis** atau DX12.
 
 ### 20. Login gagal dengan error -21001, atau halaman login terus memuat
 
-Game tidak bisa mencapai server konfigurasi atau loginnya. Pemain Windows juga mengalaminya, jadi ini masalah jaringan, bukan Wine. Cek apakah `login.elementagames.com` terbuka di browser, lalu coba jaringan lain (hotspot HP berhasil untuk satu pemain) atau VPN ke Singapura atau Jepang. Kalau kamu pakai proxy, isi di **Lanjutan > Variabel lingkungan > Proksi** sebagai `host:port` atau `socks5://host:port`. Unduhan dan login lewat proxy itu; apakah game sendiri ikut lewat proxy belum dipastikan. Kosongkan untuk mematikannya.
+Game tidak bisa mencapai server konfigurasi atau loginnya. Pemain Windows juga mengalaminya, jadi ini masalah jaringan, bukan Wine. Cek apakah `login.elementagames.com` terbuka di browser, lalu coba jaringan lain (hotspot HP berhasil untuk satu pemain) atau VPN ke Singapura atau Jepang. Kalau kamu pakai proxy, isi di **Lanjutan > Variabel lingkungan > Proksi** sebagai `host:port` atau `socks5://host:port`. Proxy ini diberikan ke launcher resmi, game, dan halaman login-nya, tapi belum dipastikan mana yang benar-benar memakainya. Kosongkan untuk mematikannya.
 
 ### 21. Aku main pakai beberapa akun. Bisa ganti cepat?
 

@@ -88,7 +88,7 @@ O login abre no seu navegador padrão. Com o Safari como padrão falhou para alg
 
 ### 20. O login falha com o erro -21001, ou a página de login fica carregando
 
-O jogo não alcança os servidores de configuração ou de login. Jogadores de Windows também têm isso, então é a rede, não o Wine. Veja se `login.elementagames.com` abre no navegador e tente outra rede (o roteador do celular funcionou para um jogador) ou uma VPN para Singapura ou Japão. Se você usa proxy, coloque em **Avançado > Variáveis de ambiente > Proxy** como `host:porta` ou `socks5://host:porta`. Downloads e login passam por ele; ainda não está confirmado se o próprio jogo segue. Deixe vazio para desligar.
+O jogo não alcança os servidores de configuração ou de login. Jogadores de Windows também têm isso, então é a rede, não o Wine. Veja se `login.elementagames.com` abre no navegador e tente outra rede (o roteador do celular funcionou para um jogador) ou uma VPN para Singapura ou Japão. Se você usa proxy, coloque em **Avançado > Variáveis de ambiente > Proxy** como `host:porta` ou `socks5://host:porta`. Ele é passado para o launcher oficial, o jogo e a página de login, mas ainda não confirmamos quais deles usam de verdade. Deixe vazio para desligar.
 
 ### 21. Jogo com várias contas. Dá para trocar rápido?
 

@@ -88,7 +88,7 @@ Das ist DX11. Stell **Grafik > Grafik-Engine** > DirectX auf **Automatisch** ode
 
 ### 20. Die Anmeldung scheitert mit Fehler -21001, oder die Anmeldeseite lädt endlos
 
-Das Spiel erreicht seine Config- oder Login-Server nicht. Windows-Spieler haben das auch, also liegt es am Netz, nicht an Wine. Prüf, ob `login.elementagames.com` im Browser aufgeht, und probier ein anderes Netz (ein Handy-Hotspot hat bei einem Spieler geklappt) oder ein VPN nach Singapur oder Japan. Wenn du einen Proxy nutzt, trag ihn unter **Erweitert > Umgebungsvariablen > Proxy** als `host:port` oder `socks5://host:port` ein. Downloads und Login laufen darüber; ob das Spiel selbst ihm folgt, ist noch nicht bestätigt. Leer lassen schaltet ihn aus.
+Das Spiel erreicht seine Config- oder Login-Server nicht. Windows-Spieler haben das auch, also liegt es am Netz, nicht an Wine. Prüf, ob `login.elementagames.com` im Browser aufgeht, und probier ein anderes Netz (ein Handy-Hotspot hat bei einem Spieler geklappt) oder ein VPN nach Singapur oder Japan. Wenn du einen Proxy nutzt, trag ihn unter **Erweitert > Umgebungsvariablen > Proxy** als `host:port` oder `socks5://host:port` ein. Er wird an den offiziellen Launcher, das Spiel und seine Login-Seite übergeben, aber welche davon ihn wirklich nutzen, ist noch nicht bestätigt. Leer lassen schaltet ihn aus.
 
 ### 21. Ich spiele mit mehreren Konten. Kann ich schnell wechseln?
 

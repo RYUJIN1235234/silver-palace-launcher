@@ -88,7 +88,7 @@ C'est DX11. Mets **Graphismes > Moteur graphique** > DirectX sur **Auto** ou DX1
 
 ### 20. La connexion échoue avec l'erreur -21001, ou la page de connexion charge sans fin
 
-Le jeu n'arrive pas à joindre ses serveurs de config ou de connexion. Les joueurs Windows ont ça aussi, donc c'est le réseau, pas Wine. Vérifie que `login.elementagames.com` s'ouvre dans ton navigateur, puis essaie un autre réseau (un partage de connexion du téléphone a marché pour un joueur) ou un VPN vers Singapour ou le Japon. Si tu utilises un proxy, mets-le dans **Avancé > Variables d'environnement > Proxy** sous la forme `hôte:port` ou `socks5://hôte:port`. Les téléchargements et la connexion passent par lui ; on ne sait pas encore si le jeu lui-même le suit. Laisse vide pour le désactiver.
+Le jeu n'arrive pas à joindre ses serveurs de config ou de connexion. Les joueurs Windows ont ça aussi, donc c'est le réseau, pas Wine. Vérifie que `login.elementagames.com` s'ouvre dans ton navigateur, puis essaie un autre réseau (un partage de connexion du téléphone a marché pour un joueur) ou un VPN vers Singapour ou le Japon. Si tu utilises un proxy, mets-le dans **Avancé > Variables d'environnement > Proxy** sous la forme `hôte:port` ou `socks5://hôte:port`. Il est transmis au launcher officiel, au jeu et à sa page de connexion, mais on n'a pas encore confirmé lesquels l'utilisent vraiment. Laisse vide pour le désactiver.
 
 ### 21. Je joue sur plusieurs comptes. Je peux changer vite ?
 

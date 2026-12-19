@@ -88,7 +88,7 @@ That's DX11. Set **Graphics > Graphics Engine** > DirectX to **Auto** or DX12.
 
 ### 20. Login fails with error -21001, or the login page keeps loading
 
-The game couldn't reach its config or login servers. Windows players get this too, so it's the network, not Wine. Check that `login.elementagames.com` opens in your browser, then try another network (a phone hotspot worked for one player) or a VPN to Singapore or Japan. If you use a proxy, put it in **Advanced > Environment variables > Proxy** as `host:port` or `socks5://host:port`. Downloads and login traffic go through it; whether the game itself follows it isn't confirmed yet. Leave it empty to turn it off.
+The game couldn't reach its config or login servers. Windows players get this too, so it's the network, not Wine. Check that `login.elementagames.com` opens in your browser, then try another network (a phone hotspot worked for one player) or a VPN to Singapore or Japan. If you use a proxy, put it in **Advanced > Environment variables > Proxy** as `host:port` or `socks5://host:port`. It's handed to the official launcher, the game and its login page, but we haven't confirmed yet which of them actually use it. Leave it empty to turn it off.
 
 ### 21. I play on more than one account. Can I switch quickly?
 

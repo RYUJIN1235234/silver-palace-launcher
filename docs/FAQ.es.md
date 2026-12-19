@@ -88,7 +88,7 @@ Es DX11. Pon **Gráficos > Motor gráfico** > DirectX en **Automático** o DX12.
 
 ### 20. El inicio de sesión falla con el error -21001, o la página no termina de cargar
 
-El juego no llega a sus servidores de configuración o de inicio de sesión. A los jugadores de Windows también les pasa, así que es la red, no Wine. Comprueba que `login.elementagames.com` abre en tu navegador y prueba otra red (a un jugador le funcionó el punto de acceso del móvil) o una VPN a Singapur o Japón. Si usas un proxy, ponlo en **Avanzado > Variables de entorno > Proxy** como `host:puerto` o `socks5://host:puerto`. Las descargas y el inicio de sesión pasan por él; aún no está confirmado si el juego en sí lo sigue. Déjalo vacío para apagarlo.
+El juego no llega a sus servidores de configuración o de inicio de sesión. A los jugadores de Windows también les pasa, así que es la red, no Wine. Comprueba que `login.elementagames.com` abre en tu navegador y prueba otra red (a un jugador le funcionó el punto de acceso del móvil) o una VPN a Singapur o Japón. Si usas un proxy, ponlo en **Avanzado > Variables de entorno > Proxy** como `host:puerto` o `socks5://host:puerto`. Se le pasa al launcher oficial, al juego y a su página de inicio de sesión, pero aún no está confirmado cuáles lo usan de verdad. Déjalo vacío para apagarlo.
 
 ### 21. Juego con varias cuentas. ¿Puedo cambiar rápido?
 
