@@ -320,11 +320,15 @@ wine_env() {
   # Windows 사용자 이름: 기본 Wine(CrossOver 소스)은 늘 crossover인데 arm64 Wine은 맥 계정 이름($USER)을 써요. 그러면 실행기와 게임이
   # 저장해 둔 것(C:\users\crossover)을 못 찾아 새 기기처럼 로그인부터 다시 해야 해서, 같은 이름을 쓰게 해요.
   if runtime_arm64; then extra+=(USER=crossover); fi
+  # arm64 Wine의 MetalFX: compatdb 규칙으로 게임에만 DXMT의 NVIDIA 확장(nvext)을 켜요. 사용자가 준 규칙은 뒤에 붙여서 그쪽이 이겨요
+  local nv; nv="$(arm64_nvext_rule)"
+  if [ -n "$nv" ]; then extra+=("WINE_COMPATDB=$nv${WINE_COMPATDB:+$'\n'$WINE_COMPATDB}"); fi
   # 사용자가 고급 탭에 넣은 환경 변수는 맨 끝에: 같은 이름이면 위 값보다 이겨요
   # DXMT_CONFIG를 직접 넣었으면 프레임 제한 값을 앞에 붙여 합쳐요 (사용자가 직접 프레임 제한을 적었으면 그 값만 둬요)
   while IFS= read -r uv; do
     [ -n "$uv" ] || continue
     if [ "$fc" -gt 0 ] && [[ "$uv" == DXMT_CONFIG=* ]] && [[ "$uv" != *preferredMaxFrameRate* ]]; then uv="DXMT_CONFIG=d3d11.preferredMaxFrameRate=$fc;${uv#DXMT_CONFIG=}"; fi
+    if [ -n "$nv" ] && [[ "$uv" == WINE_COMPATDB=* ]]; then uv="WINE_COMPATDB=$nv"$'\n'"${uv#WINE_COMPATDB=}"; fi
     extra+=("$uv")
   done < <(env_vars_list)
   # ROSETTA_ADVERTISE_AVX=1: Rosetta can run AVX/AVX2 but hides them (and OSXSAVE/XCR0) from CPUID by default.
@@ -2298,7 +2302,7 @@ fsr_fg_apply() {
 DX_MARK="$APP_HOME/.dx-applied"
 DX_CHOSEN="$APP_HOME/.dx-chosen"
 dx_apply() {
-  local f want; f="$(gus_file)"
+  local f want cur was; f="$(gus_file)"
   [ -f "$f" ] || return 0
   # 0.3.26까지는 DirectX 선택이 평소 게임시작에 안 먹었어요. 그때 골라 둔 값이 갑자기 적용되지 않게 한 번 자동으로 돌려요
   # (DX11은 게임 안 로그인 창이 까맣게 나올 수 있어요). 0.3.27부터 고른 값은 cmd_set이 표시해 둬서 그대로 써요.
@@ -2306,13 +2310,20 @@ dx_apply() {
     [ "$(setting dx)" = auto ] || cmd_set dx auto >/dev/null
     touch "$DX_CHOSEN"
   fi
-  case "$(setting dx)" in 11) want=dx11 ;; 12) want=dx12 ;; *) want="" ;; esac
+  # arm64 Wine은 자동이면 DX11로 켜요: 타이틀 화면 CPU가 DX11(DXMT) 139%, DX12(vkd3d) 330%쯤이었고 MetalFX도 DX11에서만 돼요.
+  # 기본 Wine으로 돌아오면 자동은 다시 빈 값이라, 아래에서 우리가 넣은 값을 지워요
+  case "$(setting dx)" in 11) want=dx11 ;; 12) want=dx12 ;; *) want=""; ! runtime_arm64 || want=dx11 ;; esac
   runtime_arm64 || [ "$(setting engine)" != dxmt ] || [ "$want" != dx12 ] || want=dx11   # DXMT는 DX11만 돼요 (arm64 Wine은 vkd3d로 DX12도 돼요). 자동이면 전처럼 아무것도 안 써요
   if [ -n "$want" ]; then
-    [ "$(ini_get "$f" D3DRHIPreference PreferredRHI)" = "$want" ] || ini_set "$f" D3DRHIPreference PreferredRHI "$want"
-    echo "$want" > "$DX_MARK"
+    # 표시 파일: "<우리가 넣은 값> <넣기 전에 있던 값>". 자동으로 돌아가면 전에 있던 값을 돌려놔요 (없었으면 지워요)
+    cur="$(ini_get "$f" D3DRHIPreference PreferredRHI)"
+    if [ -f "$DX_MARK" ]; then was="$(awk 'NR==1 {print $2}' "$DX_MARK")"; else was="$cur"; fi
+    [ "$cur" = "$want" ] || ini_set "$f" D3DRHIPreference PreferredRHI "$want"
+    echo "$want${was:+ $was}" > "$DX_MARK"
   elif [ -f "$DX_MARK" ]; then
-    ini_del "$f" D3DRHIPreference PreferredRHI; rm -f "$DX_MARK"
+    was="$(awk 'NR==1 {print $2}' "$DX_MARK")"
+    if [ -n "$was" ]; then ini_set "$f" D3DRHIPreference PreferredRHI "$was"; else ini_del "$f" D3DRHIPreference PreferredRHI; fi
+    rm -f "$DX_MARK"
   fi
 }
 # 게임 HDR: 맥에서는 HDR로 켜면 화면이 하얗게 뜬 것처럼 뿌옇게 보일 수 있어요 (DXMT는 화면을 HDR10이라고 알려 줘요).
@@ -2479,6 +2490,12 @@ ue_crash_globs() { # UE 크래시 폴더들 (정리의 crashes 항목도 써요)
   ls -d "$(game_dir)"/SilverPalace/Saved/Crashes/* "$DRIVE_C"/users/*/AppData/Local/SilverPalace/Saved/Crashes/* 2>/dev/null || true
 }
 metalfx_active() { [ "$(setting metalfx)" = 1 ] && [ "$(engine_current)" = d3dmetal ]; }
+# arm64 Wine에서 DLSS를 MetalFX로 돌리는 compatdb 규칙 (안 쓰면 빈 줄). DXMT의 nvngx.dll은 DX11만 돼서, DX12를 직접 골랐으면 안 켜요.
+# 이 확장이 켜진 프로그램은 그래픽 카드를 NVIDIA로 알아서, 게임 실행 파일에만 걸어요
+arm64_nvext_rule() {
+  runtime_arm64 && [ "$(setting metalfx)" = 1 ] && [ "$(setting dx)" != 12 ] || return 0
+  echo 'exe=SilverPalaceClient-Win64-Shipping.exe;nvext=true'
+}
 # FSR 프레임 생성 다리를 쓸 수 있으면 그 폴더(안에 x86_64-windows/)를 찍어요: 설정이 켜져 있고, MetalFX가 켜진 D3DMetal이고,
 # D3DMetal이 4 이상(MetalFX 프레임 보간은 GPTK 4부터)이고, 앱에 DLL이 들어 있을 때만
 fsr_metalfx_dir() {
