@@ -2346,6 +2346,14 @@ struct SettingsPanel: View {
                     Text("이 맥(M1, M2)에는 레이 트레이싱 하드웨어가 없어서 GPU 코어로 계산해요. 많이 느려질 수 있어요.")
                         .font(.caption).foregroundStyle(Ink.waiting).fixedSize(horizontal: false, vertical: true)
                 }
+                LabeledContent("NVIDIA 카드로 보이기") {
+                    Picker("NVIDIA 카드로 보이기", selection: r.binding("gpu_spoof", quiet: true)) {
+                        Text("끄기").tag("off"); Text(verbatim: "RTX 5060").tag("rtx5060"); Text(verbatim: "RTX 5070").tag("rtx5070")
+                    }.pickerStyle(.segmented).labelsHidden().frame(width: 240)
+                }
+                .disabled((r.settings["engine"] ?? "d3dmetal") != "d3dmetal")
+                Text("게임은 레이 트레이싱 항목을 NVIDIA 카드에서만 보여 준다고 알려져 있어요. 고르면 D3DMetal이 게임에 이 맥을 그 NVIDIA 카드로 알려요. 레이 트레이싱이 켜져 있어야 해요 (위). 게임 보호 프로그램(ACE)이 이를 어떻게 보는지 몰라서 계정 제재 위험이 있을 수 있어요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 LabeledContent("D3DMetal") {
                     HStack {
                         Text(verbatim: r.gptkOK ? String(localized: "버전 \(r.status["d3dmetal"] ?? "")") : String(localized: "없음"))

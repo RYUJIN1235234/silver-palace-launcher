@@ -655,3 +655,6 @@
 "D3DMetal이 게임에 DX12 레이 트레이싱을 내놓을지 정해요. 자동은 D3DMetal 기본값이에요 (M1, M2는 꺼짐, M3부터 켜짐). 게임 그래픽 설정에 레이 트레이싱 항목이 있어야 쓰이고, 켜면 무거워질 수 있어요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요." = "Sets whether D3DMetal offers DX12 ray tracing to the game. Auto is D3DMetal's default (off on M1 and M2, on from M3). It only matters if the game's graphics settings have a ray tracing option, and turning it on can make the game heavier. A change made while the game runs applies from the next Start Game.";
 "이 맥(M1, M2)에는 레이 트레이싱 하드웨어가 없어서 GPU 코어로 계산해요. 많이 느려질 수 있어요." = "This Mac (M1, M2) has no ray tracing hardware, so the GPU cores do the work. It can get much slower.";
 "dxr는 auto, 0, 1" = "dxr must be auto, 0 or 1";
+"NVIDIA 카드로 보이기" = "Appear as an NVIDIA card";
+"게임은 레이 트레이싱 항목을 NVIDIA 카드에서만 보여 준다고 알려져 있어요. 고르면 D3DMetal이 게임에 이 맥을 그 NVIDIA 카드로 알려요. 레이 트레이싱이 켜져 있어야 해요 (위). 게임 보호 프로그램(ACE)이 이를 어떻게 보는지 몰라서 계정 제재 위험이 있을 수 있어요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요." = "The game reportedly shows its ray tracing option only on NVIDIA cards. Pick a card and D3DMetal tells the game this Mac is that NVIDIA card. Ray tracing (above) must be on. It's unknown how the game's protection (ACE) sees this, so there may be a risk of an account ban. A change made while the game runs applies from the next Start Game.";
+"gpu_spoof는 off, rtx5060, rtx5070" = "gpu_spoof must be off, rtx5060 or rtx5070";
