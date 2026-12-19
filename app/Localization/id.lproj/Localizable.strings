@@ -739,6 +739,9 @@
 "컨트롤러 호환은 패드를 SDL로만 읽어요. 패드가 안 잡히거나 버튼이 엉뚱하게 눌릴 때 켜 보세요. 다음 게임시작부터 적용돼요." = "Kompatibilitas kontroler membaca pad hanya lewat SDL. Coba jika kontroler tidak terdeteksi atau tombol aneh. Berlaku mulai Mulai Game berikutnya.";
 "dxmt_fps는 off, auto, 30, 40, 60, 90, 120" = "dxmt_fps harus off, auto, 30, 40, 60, 90, atau 120";
 "DX11 프레임 제한" = "Batas frame DX11";
+"프레임 생성 프레임 제한" = "Batas frame untuk pembuatan frame";
+"프레임 생성을 켜면 게임 안 프레임 제한이 잠겨요. 위 스위치를 켰을 때 화면에 보이는 프레임을 여기서 묶을 수 있어요. 실제로 그리는 프레임은 그 절반이에요. 다음 게임시작부터 적용돼요." = "Game mengunci batas frame-nya sendiri saat pembuatan frame aktif. Jika sakelar di atas menyala, kamu bisa membatasi frame yang tampil di layar di sini. Frame yang benar-benar dirender adalah setengahnya. Berlaku mulai game dijalankan berikutnya.";
+"fsr_fps는 off, 30, 40, 60, 90, 120" = "fsr_fps harus off, 30, 40, 60, 90, atau 120";
 "게임 설정 백업" = "Cadangan pengaturan game";
 "이 Wine에는 ACE 패치가 처음부터 들어 있어서 따로 켜고 끄지 않아요." = "Wine ini sudah berisi patch ACE, jadi tidak perlu dinyalakan atau dimatikan terpisah.";
 "tpshell 호환 처리 (실버 와인)" = "Kompatibilitas tpshell (Silver Wine)";

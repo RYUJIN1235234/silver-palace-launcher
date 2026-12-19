@@ -2806,6 +2806,15 @@ struct SettingsPanel: View {
                         .disabled((r.settings["engine"] ?? "d3dmetal") != "d3dmetal" || r.settings["metalfx"] != "1")
                     Text("켜면 게임시작 때 게임의 FSR 프레임 생성을 켜고, 끼워 넣는 프레임을 Apple의 MetalFX가 만들어요. 끄면 원래대로 돌려요. MetalFX 업스케일러가 켜져 있어야 해요. 게임 파일은 그대로지만 게임 안에서 AMD의 서명된 파일 대신 런처의 파일이 쓰여서, 안티치트(ACE)가 이를 문제 삼으면 계정이 정지될 수 있어요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요.")
                         .font(.caption).foregroundStyle(Ink.waiting).fixedSize(horizontal: false, vertical: true)
+                    LabeledContent("프레임 생성 프레임 제한") {
+                        Picker("프레임 생성 프레임 제한", selection: r.binding("fsr_fps", quiet: true)) {
+                            Text("끔").tag("off")
+                            ForEach(["30", "40", "60", "90", "120"], id: \.self) { Text(verbatim: "\($0) FPS").tag($0) }
+                        }.labelsHidden().fixedSize()
+                    }
+                    .disabled(r.settings["fsr_metalfx"] != "1")
+                    Text("프레임 생성을 켜면 게임 안 프레임 제한이 잠겨요. 위 스위치를 켰을 때 화면에 보이는 프레임을 여기서 묶을 수 있어요. 실제로 그리는 프레임은 그 절반이에요. 다음 게임시작부터 적용돼요.")
+                        .font(.caption).foregroundStyle(Ink.waiting).fixedSize(horizontal: false, vertical: true)
                 }
             } header: {
                 Text("그래픽")

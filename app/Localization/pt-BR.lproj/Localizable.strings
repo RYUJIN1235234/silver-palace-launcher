@@ -739,6 +739,9 @@
 "컨트롤러 호환은 패드를 SDL로만 읽어요. 패드가 안 잡히거나 버튼이 엉뚱하게 눌릴 때 켜 보세요. 다음 게임시작부터 적용돼요." = "A compatibilidade de controle lê os controles só via SDL. Tente se o controle não for detectado ou os botões agirem estranho. Vale a partir do próximo Iniciar jogo.";
 "dxmt_fps는 off, auto, 30, 40, 60, 90, 120" = "dxmt_fps deve ser off, auto, 30, 40, 60, 90 ou 120";
 "DX11 프레임 제한" = "Limite de quadros DX11";
+"프레임 생성 프레임 제한" = "Limite de quadros da geração de quadros";
+"프레임 생성을 켜면 게임 안 프레임 제한이 잠겨요. 위 스위치를 켰을 때 화면에 보이는 프레임을 여기서 묶을 수 있어요. 실제로 그리는 프레임은 그 절반이에요. 다음 게임시작부터 적용돼요." = "O jogo trava o próprio limite de quadros enquanto a geração de quadros está ativada. Com a opção acima ativada, você pode limitar aqui os quadros mostrados na tela. Os quadros realmente renderizados são a metade disso. Vale a partir da próxima vez que o jogo for iniciado.";
+"fsr_fps는 off, 30, 40, 60, 90, 120" = "fsr_fps deve ser off, 30, 40, 60, 90 ou 120";
 "게임 설정 백업" = "Backup das configurações do jogo";
 "이 Wine에는 ACE 패치가 처음부터 들어 있어서 따로 켜고 끄지 않아요." = "Este Wine já vem com os patches do ACE, então não há nada para ligar ou desligar.";
 "tpshell 호환 처리 (실버 와인)" = "Compatibilidade com tpshell (Silver Wine)";

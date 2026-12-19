@@ -27,3 +27,5 @@ Test knobs (environment, read when the game creates frame generation):
 - `FSRMFX_NO_REALOUT=1`: don't ask NGX for its copy of the real frame.
 - `FSRMFX_NO_HUDLESS=1`: don't pass the HUD-less color.
 - `FSRMFX_ASYNC=0`: don't run the MetalFX step on the swapchain's async queue (on by default: about 5% more frames on an M5 Pro, 97 vs 92 shown at the same field spot).
+- `FSRMFX_VSYNC=0`: don't force vsync. The game locks vsync off while frame generation is on, so the swapchain presented unsynced with ALLOW_TEARING and the screen tore; the bridge now syncs every present to the display (which also caps shown frames at the refresh rate).
+- `FSRMFX_MAX_FPS=<n>`: cap shown frames at n (launcher setting `fsr_fps`). The game locks its own frame limit while frame generation is on. Real frames are held to n/2 while a frame is inserted between each pair.
