@@ -73,11 +73,11 @@ the big button takes you through it:
 4. **Play** - the hidden official launcher starts the game. the game only runs if the official launcher starts it: it checks a one-time launch value (`-Key`, shared memory and a pipe) and quits within seconds without it. the launcher just presses the official launcher's own start button, so that value never goes through this app. if the official launcher or the game doesn't come up it presses start again after 5, 10 and 20 sec (settings > advanced > retry when play fails, a banner shows the countdown with **Try Now** and **Stop**)
 
 **Settings** (⌘,) slides in from the right:
-- game
-- wine: which silver wine you're on, winecfg, terminal
-- graphics: D3DMetal or DXMT, metalfx, gptk import, retina, metal hud, macOS game mode
-- launcher: language, what happens after the game, menu bar + shortcuts, playtime, background, updates
-- advanced: input, troubleshooting, check-up, anti-cheat, data folder, cleanup, uninstall
+- general: language, what happens after the game, launcher window + menu bar, updates
+- graphics: D3DMetal or DXMT, directx, metalfx, game graphics presets, retina, metal hud
+- game: installed game, input, controller, shortcuts
+- advanced (the troubleshooting stuff): check-up, wine, finding the game, game start + official launcher, metal 4, 16 GB vram cap, data folder, cleanup, uninstall
+- experimental: stuff that's barely tested or might get you banned (tpshell, ray tracing, fsr frame gen -> metalfx). all off by default
 
 **Check Everything** (in advanced) checks the data folder disk, wine, the windows environment, rosetta 2, the graphics engine, game files, the official launcher, the download, free space, leftover wine processes and your internet in one go, and gives you a fix button where there is one. it doesn't change anything on its own.
 
