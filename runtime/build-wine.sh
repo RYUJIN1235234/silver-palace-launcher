@@ -1330,15 +1330,21 @@ PY
 #    so a late audio thread has more time before the buffer runs dry (up to ~30 ms more latency);
 #  - fades float32 sound out over 2.7 ms when the buffer runs dry and back in when data comes again,
 #    so a gap that still happens is a short dip instead of a click;
-#  - writes one line per stream (format, buffer, period) and, every 10 s with a gap in it, a line with
-#    the number of gaps, the silence filled, the lowest fill and the longest wait between the game's
-#    writes ("silver-audio: ..." on stderr, so in the launcher's game log; WINE_SILVER_AUDIO_LOG=0 off).
+#  - allocates the stream's wrap-around buffer up front and asks the HAL for the latency without the
+#    stream lock: before, GetBuffer could allocate memory (Wine's virtual memory lock, which other
+#    threads hold for tens of ms while the game streams) while holding the lock the output callback
+#    needs. macOS logged "skipping cycle due to overload" for the game 3-4 times a session, the
+#    callback taking 32-118 ms of a 11 ms budget with ~0.4 ms of CPU, so it was waiting (v2);
+#  - writes one line per stream (format, buffer, period) and, every 10 s with an event in it, lines
+#    with the gaps, the silence filled, the lowest fill, the longest wait between the game's writes,
+#    how often and how long the output callback waited for the stream lock and the output cycles
+#    macOS skipped ("silver-audio: ..." on stderr, so in the launcher's game log; WINE_SILVER_AUDIO_LOG=0 off).
 silver_audio_cushion() { # <dlls/winecoreaudio.drv>
   python3 -I - "$1/coreaudio.c" <<'PY'
 import sys
 path = sys.argv[1]
 s = open(path, encoding='utf-8').read()
-mark = 'silver-audio-cushion v1'
+mark = 'silver-audio-cushion v2'
 if mark in s:
     print('already ' + mark)
     sys.exit(0)
@@ -1348,6 +1354,11 @@ def once(name, old, new):
         sys.exit('ERROR: dlls/winecoreaudio.drv/coreaudio.c is not as expected (silver-audio-cushion): ' + name)
     s = s.replace(old, new)
 
+once('include',
+     '#include <os/lock.h>\n',
+     '#include <os/lock.h>\n'
+     '#include <mach/mach_time.h>  /* ' + mark + ' */\n')
+
 once('struct end',
      '    BYTE *local_buffer, *cap_buffer, *wrap_buffer, *resamp_buffer, *tmp_buffer;\n};\n',
      '    BYTE *local_buffer, *cap_buffer, *wrap_buffer, *resamp_buffer, *tmp_buffer;\n'
@@ -1356,6 +1367,9 @@ once('struct end',
      '    float silver_last[8];\n'
      '    UINT32 silver_gaps, silver_gap_frames, silver_min_held;\n'
      '    LONGLONG silver_last_write, silver_max_wait, silver_report_at;\n'
+     '    UINT64 silver_lock_slow, silver_max_lock;  /* mach ticks */\n'
+     '    UINT32 silver_slow_locks, silver_skips, silver_skip_frames;\n'
+     '    Float64 silver_next_sample;\n'
      '};\n')
 
 once('zero_bits',
@@ -1416,8 +1430,10 @@ once('zero_bits',
      'static void silver_report(struct coreaudio_stream *stream)\n'
      '{\n'
      '    LARGE_INTEGER now;\n'
-     '    UINT32 gaps, gap_frames, min_held, rate;\n'
+     '    UINT32 gaps, gap_frames, min_held, rate, slow_locks, skips, skip_frames;\n'
      '    LONGLONG max_wait;\n'
+     '    UINT64 max_lock;\n'
+     '    mach_timebase_info_data_t tb;\n'
      '\n'
      '    if (!stream->silver_log || stream->flow != eRender) return;\n'
      '    NtQueryPerformanceCounter(&now, NULL);\n'
@@ -1425,17 +1441,45 @@ once('zero_bits',
      '    os_unfair_lock_lock(&stream->lock);\n'
      '    gaps = stream->silver_gaps; gap_frames = stream->silver_gap_frames;\n'
      '    min_held = stream->silver_min_held; max_wait = stream->silver_max_wait;\n'
+     '    slow_locks = stream->silver_slow_locks; max_lock = stream->silver_max_lock;\n'
+     '    skips = stream->silver_skips; skip_frames = stream->silver_skip_frames;\n'
+     '    stream->silver_slow_locks = stream->silver_skips = stream->silver_skip_frames = 0;\n'
+     '    stream->silver_max_lock = 0;\n'
      '    stream->silver_gaps = stream->silver_gap_frames = 0;\n'
      '    stream->silver_min_held = ~0u; stream->silver_max_wait = 0;\n'
      '    stream->silver_report_at = now.QuadPart + 100000000;  /* 10 s in 100 ns units */\n'
      '    os_unfair_lock_unlock(&stream->lock);\n'
-     '    if (!gaps) return;\n'
+     '    if (!gaps && !slow_locks && !skips) return;\n'
      '    rate = stream->fmt->nSamplesPerSec;\n'
-     '    fprintf(stderr, "silver-audio: last 10 s: %u gaps, %.1f ms of silence filled in, lowest fill %.1f ms"\n'
+     '    mach_timebase_info(&tb);\n'
+     '    if (gaps) fprintf(stderr, "silver-audio: last 10 s: %u gaps, %.1f ms of silence filled in, lowest fill %.1f ms"\n'
      '            " of %.1f ms, longest wait between the game\'s writes %.1f ms\\n", gaps,\n'
      '            gap_frames * 1000.0 / rate, (min_held == ~0u ? 0 : min_held) * 1000.0 / rate,\n'
      '            stream->bufsize_frames * 1000.0 / rate, max_wait / 10000.0);\n'
+     '    else fprintf(stderr, "silver-audio: last 10 s: no gaps\\n");\n'
+     '    fprintf(stderr, "silver-audio: last 10 s: the output callback waited over 2 ms for the stream lock %u times"\n'
+     '            " (longest %.1f ms); macOS skipped %u output cycles (%.1f ms)\\n", slow_locks,\n'
+     '            max_lock * (double)tb.numer / tb.denom / 1e6, skips, skip_frames * 1000.0 / rate);\n'
      '}\n')
+
+once('render callback lock',
+     '    struct coreaudio_stream *stream = user;\n'
+     '    UINT32 to_copy_bytes, to_copy_frames, chunk_bytes, lcl_offs_bytes;\n\n'
+     '    os_unfair_lock_lock(&stream->lock);\n',
+     '    struct coreaudio_stream *stream = user;\n'
+     '    UINT32 to_copy_bytes, to_copy_frames, chunk_bytes, lcl_offs_bytes;\n'
+     '    UINT64 silver_t0 = mach_absolute_time();  /* ' + mark + ': how long the lock takes */\n\n'
+     '    os_unfair_lock_lock(&stream->lock);\n'
+     '    silver_t0 = mach_absolute_time() - silver_t0;\n'
+     '    if(silver_t0 > stream->silver_max_lock) stream->silver_max_lock = silver_t0;\n'
+     '    if(stream->silver_lock_slow && silver_t0 > stream->silver_lock_slow) stream->silver_slow_locks++;\n'
+     '    if(ts && (ts->mFlags & kAudioTimeStampSampleTimeValid)){  /* output cycles macOS skipped */\n'
+     '        if(stream->silver_next_sample > 0 && ts->mSampleTime > stream->silver_next_sample + 0.5){\n'
+     '            stream->silver_skips++;\n'
+     '            stream->silver_skip_frames += (UINT32)(ts->mSampleTime - stream->silver_next_sample);\n'
+     '        }\n'
+     '        stream->silver_next_sample = ts->mSampleTime + nframes;\n'
+     '    }\n')
 
 once('render callback end',
      '        silence_buffer(stream, ((BYTE *)data->mBuffers[0].mData) + to_copy_bytes, nframes - to_copy_frames);\n\n'
@@ -1468,6 +1512,11 @@ once('buffer size',
      '        stream->silver_float = silver_is_float(stream->fmt);\n'
      '        stream->silver_log = silver_env_int("WINE_SILVER_AUDIO_LOG", 1) != 0;\n'
      '        stream->silver_min_held = ~0u;\n'
+     '        {\n'
+     '            mach_timebase_info_data_t tb;\n'
+     '            mach_timebase_info(&tb);\n'
+     '            stream->silver_lock_slow = (UINT64)2000000 * tb.denom / tb.numer;  /* 2 ms */\n'
+     '        }\n'
      '        if(stream->silver_log)\n'
      '            fprintf(stderr, "silver-audio: playback stream %u Hz, %u ch, %u-bit%s, flags 0x%x, buffer %.1f ms"\n'
      '                    " (Wine gave %.1f ms), period %.1f ms\\n", (unsigned)stream->fmt->nSamplesPerSec,\n'
@@ -1475,6 +1524,42 @@ once('buffer size',
      '                    (unsigned)stream->flags, stream->bufsize_frames * 1000.0 / stream->fmt->nSamplesPerSec,\n'
      '                    asked * 1000.0 / stream->fmt->nSamplesPerSec, stream->period / 10000.0);\n'
      '    }\n')
+
+once('tmp buffer up front',
+     '    silence_buffer(stream, stream->local_buffer, stream->bufsize_frames);\n',
+     '    silence_buffer(stream, stream->local_buffer, stream->bufsize_frames);\n'
+     '    if(stream->flow == eRender)  /* ' + mark + ': no allocation later, while the output callback waits */\n'
+     '    {\n'
+     '        size = stream->bufsize_frames * stream->fmt->nBlockAlign;\n'
+     '        if(!NtAllocateVirtualMemory(GetCurrentProcess(), (void **)&stream->tmp_buffer, zero_bits,\n'
+     '                                    &size, MEM_COMMIT, PAGE_READWRITE))\n'
+     '            stream->tmp_buffer_frames = stream->bufsize_frames;\n'
+     '    }\n')
+
+once('latency without the lock',
+     '    OSStatus sc;\n\n'
+     '    os_unfair_lock_lock(&stream->lock);\n\n'
+     '    addr.mScope = get_scope(stream->flow);\n'
+     '    addr.mSelector = kAudioDevicePropertyLatency;\n',
+     '    OSStatus sc;\n\n'
+     '    /* ' + mark + ': no stream lock around the HAL queries (they only read fields that do not change),\n'
+     '     * so the output callback never waits for coreaudiod */\n\n'
+     '    addr.mScope = get_scope(stream->flow);\n'
+     '    addr.mSelector = kAudioDevicePropertyLatency;\n')
+once('latency unlock 1',
+     '        WARN("Couldn\'t get _Latency property: %x\\n", (int)sc);\n'
+     '        os_unfair_lock_unlock(&stream->lock);\n',
+     '        WARN("Couldn\'t get _Latency property: %x\\n", (int)sc);\n')
+once('latency unlock 2',
+     '    if(FAILED(params->result)){\n'
+     '        os_unfair_lock_unlock(&stream->lock);\n'
+     '        return STATUS_SUCCESS;\n',
+     '    if(FAILED(params->result)){\n'
+     '        return STATUS_SUCCESS;\n')
+once('latency unlock 3',
+     '    *params->latency = muldiv(latency, 10000000, stream->fmt->nSamplesPerSec) + stream->period;\n\n'
+     '    os_unfair_lock_unlock(&stream->lock);\n',
+     '    *params->latency = muldiv(latency, 10000000, stream->fmt->nSamplesPerSec) + stream->period;\n\n')
 
 once('release render buffer',
      '        stream->held_frames += params->written_frames;\n'
