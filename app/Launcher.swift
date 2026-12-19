@@ -2530,12 +2530,20 @@ struct SettingsPanel: View {
                             ForEach(["30", "40", "60", "90", "120"], id: \.self) { Text(verbatim: "\($0) FPS").tag($0) }
                         }.labelsHidden().fixedSize()
                     }
+                    // 맥이 알려 주는 주사율이 틀려 FPS가 60 아래(144Hz에서 48 등)에 묶일 때 직접 고르는 주사율 (YAAGL과 같은 설정)
+                    LabeledContent("모니터 주사율") {
+                        Picker("모니터 주사율", selection: r.binding("refresh_hz", quiet: true)) {
+                            Text("자동 (\(NSScreen.main?.maximumFramesPerSecond ?? 60)Hz)").tag("0")
+                            ForEach(["60", "75", "90", "100", "120", "144", "165", "240"], id: \.self) { Text(verbatim: "\($0)Hz").tag($0) }
+                        }.labelsHidden().fixedSize()
+                    }
                 }
             } header: {
                 Text("화면")
             } footer: {
                 FoldNote(lines: ["macOS 화면 배율이 1배면(4K 모니터를 3840x2160으로 쓸 때 등) 게임이 8K로 커지지 않게 저절로 꺼져요.",
-                                 "DX11 프레임 제한은 DXMT(DX11)로 켤 때만 쓰여요. 화면에 맞춤은 120Hz 화면이면 60, 144Hz면 72처럼 주사율을 고르게 나눠요. 게임 안 프레임 제한과 따로 걸려요. 다음 게임시작부터 적용돼요."])
+                                 "DX11 프레임 제한은 DXMT(DX11)로 켤 때만 쓰여요. 화면에 맞춤은 120Hz 화면이면 60, 144Hz면 72처럼 주사율을 고르게 나눠요. 게임 안 프레임 제한과 따로 걸려요. 다음 게임시작부터 적용돼요.",
+                                 "FPS가 60 아래로 묶이면 (예: 144Hz 모니터에서 48 FPS) 모니터 주사율을 직접 골라 보세요. 고르면 그 주사율로 화면에 맞춤 제한을 걸어요."])
             }
         }
         .formStyle(.grouped)

@@ -744,3 +744,7 @@
 "tpshell 호환 처리 (실버 와인)" = "tpshell-Kompatibilität (Silver Wine)";
 "켜면 텐센트 보호 셸이 찾는 ntdll 함수 두 개 대신 쓸 함수를 넘겨줘요. ACE가 이를 변조로 보면 계정이 정지될 수 있어요." = "Wenn aktiv, bekommt die Tencent-Schutzhülle Ersatzfunktionen für zwei ntdll-Funktionen. ACE kann das als Manipulation werten, und dein Konto könnte gesperrt werden.";
 "지금 Wine에는 ACE 패치가 없어요. 설정 > 고급에서 실버 와인을 다시 깔아 주세요." = "Das aktuelle Wine hat keine ACE-Patches. Installiere Silver Wine unter Einstellungen > Erweitert neu.";
+"모니터 주사율" = "Bildwiederholrate des Monitors";
+"자동 (%@Hz)" = "Automatisch (%@ Hz)";
+"FPS가 60 아래로 묶이면 (예: 144Hz 모니터에서 48 FPS) 모니터 주사율을 직접 골라 보세요. 고르면 그 주사율로 화면에 맞춤 제한을 걸어요." = "Wenn die FPS unter 60 hängen (z. B. 48 FPS auf einem 144-Hz-Monitor), wähle hier die Bildwiederholrate deines Monitors. „An Bildschirm anpassen“ nutzt dann diese Rate.";
+"refresh_hz는 0(자동) 또는 24~500" = "refresh_hz muss 0 (automatisch) oder 24–500 sein";
