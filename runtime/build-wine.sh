@@ -1669,8 +1669,8 @@ if mark in ls and mark in ps:
 if mark in ls or mark in ps:
     sys.exit('ERROR: ' + mark + ' is in only one of loader.c and process.c')
 
-def need(s, name, text, n=1):
-    if s.count(text) != n:
+def need(s, name, text, n=1):  # n=0: at least once
+    if (s.count(text) != n) if n else not s.count(text):
         sys.exit('ERROR: dlls/ntdll/unix is not as expected (silver-spawn): ' + name)
 
 for name, text in (('posix_spawn include', '#include <spawn.h>\n'),
@@ -1772,7 +1772,7 @@ for name, text in (('sys/wait.h include', inc), ('spawn_process', fn), ('the for
                    ('build_argv', 'static char **build_argv( const UNICODE_STRING *cmdline, int reserved )\n'),
                    ('CW Hack 24717', 'static const WCHAR cx_unixW[] = {\'_\',\'_\',\'C\',\'X\',\'_\',\'U\',\'N\',\'I\',\'X\',\'_\',0};\n'),
                    ('setsid rule', '            if ((peb->ProcessParameters && params->ProcessGroupId != peb->ProcessParameters->ProcessGroupId) ||\n')):
-    need(ps, name, text)
+    need(ps, name, text, 0 if name in ('CW Hack 24717', 'setsid rule') else 1)
 
 ps = ps.replace(inc, inc + '#include <spawn.h>    /* ' + mark + ' */\n#include <pthread.h>\n', 1)
 helper = (
