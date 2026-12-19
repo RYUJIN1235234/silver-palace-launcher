@@ -2197,11 +2197,19 @@ GPU_HANG_LOG_RE='gpu ?(crash|timeout|hang|fault)|device ?(removed|hung|lost|rese
 # 12/15-12/19 멈춤 네 번 모두 "MTL4CommandQueueErrorDomain error 1"(Timeout)이었고, UE는 "Hang detected on GameThread"만
 # 남기거나 크래시 폴더를 아예 안 남겼어요.
 GPU_QUEUE_RE='MTL4CommandQueueErrorDomain|kIOGPUCommandBufferCallbackError|MTLCommandBufferErrorDomain'
+# 숨긴 실행기가 여러 판 동안 떠 있으면 로그 하나에 앞 판의 줄도 있어서, 판이 시작될 때 로그마다 크기를 적어 두고
+# (gpu_log_marks) 그 뒤에 붙은 부분만 봐요. 꼬리 조각이 돌아서 작아졌으면 처음부터 봐요.
+GPU_LOG_MARKS="$PLAY_DIR/gpu-log-marks"
+gpu_log_files() { local f; for f in "$LOG_DIR"/launcher-*.log "$LOG_DIR"/launcher-*.log.tail-[ab] "$LOG_DIR"/play-*.log; do [ -f "$f" ] && echo "$f"; done; return 0; }
+gpu_log_marks() { local f; mkdir -p "$PLAY_DIR"; gpu_log_files | while IFS= read -r f; do printf '%s\t%s\n' "$(stat -f%z "$f" 2>/dev/null || echo 0)" "$f"; done > "$GPU_LOG_MARKS"; }
 gpu_queue_errors() { # <판 시작 시각>  그 뒤에 쓰인 Wine 로그에서 그런 줄 (마지막 20줄)
-  local f
-  for f in "$LOG_DIR"/launcher-*.log "$LOG_DIR"/launcher-*.log.tail-[ab] "$LOG_DIR"/play-*.log; do
-    [ -f "$f" ] && [ "$(stat -f%m "$f" 2>/dev/null || echo 0)" -ge "$1" ] || continue
-    grep -aE "$GPU_QUEUE_RE" "$f" 2>/dev/null || true
+  local f off sz
+  gpu_log_files | while IFS= read -r f; do
+    [ "$(stat -f%m "$f" 2>/dev/null || echo 0)" -ge "$1" ] || continue
+    off="$(awk -F'\t' -v f="$f" '$2 == f {print $1; exit}' "$GPU_LOG_MARKS" 2>/dev/null || true)"
+    sz="$(stat -f%z "$f" 2>/dev/null || echo 0)"
+    [[ "$off" =~ ^[0-9]+$ ]] && [ "$off" -le "$sz" ] || off=0
+    tail -c "+$((off + 1))" "$f" 2>/dev/null | grep -aE "$GPU_QUEUE_RE" || true
   done | tail -n 20 | LC_ALL=C cut -c1-400
 }
 ue_gpu_crash() { # <크래시 폴더> [Wine 로그에 GPU 오류가 있었으면 1]
@@ -2581,6 +2589,7 @@ cmd_play_watch() {
   echo "$start $now" > "$PLAY_OPEN"; hb=$now
   rm -f "$HUNG_FLAG"
   mtl4="$(metal4_active && echo 1 || echo 0)"
+  gpu_log_marks || true
   mfx="$(metalfx_active && echo 1 || echo 0)"   # 게임은 켤 때의 환경 값을 써요: 판 중간에 설정을 바꿔도 이 값이에요
   # armed: 1 지켜봐요, 2 적기만 해요 (지킴이를 끈 경우), 0 물러났어요
   armed=1; [ "$(setting mem_guard)" = 1 ] || armed=2
