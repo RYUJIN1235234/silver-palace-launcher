@@ -743,3 +743,4 @@
 "공식 실행기가 게임을 받기 시작했어요" = "Launcher resmi mulai mengunduh game";
 "공식 실행기 창을 열었어요. 거기서 게임 다운로드를 마저 진행해 주세요 (%@). 기록: %@" = "Launcher resmi sudah dibuka. Lanjutkan mulai unduh game di sana (%@). Log: %@";
 "공식 실행기 창을 열었어요. 거기서 설치 위치를 확인하고 게임 다운로드를 마저 진행해 주세요." = "Launcher resmi sudah dibuka. Cek lokasi instalasi di sana lalu lanjutkan mulai unduh game.";
+"바로 게임시작: 런처를 열고 몇 초 뒤 준비가 되면 게임시작을 대신 눌러요. 업데이트를 받는 중이거나 런처 업데이트가 있으면 누르지 않아요." = "Langsung mulai: beberapa detik setelah launcher dibuka, launcher menekan Mulai Game untukmu saat semuanya siap. Tidak dilakukan jika pembaruan sedang diunduh atau ada pembaruan launcher.";
