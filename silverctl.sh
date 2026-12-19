@@ -891,6 +891,7 @@ cmd_play() { # [--official|--launcher|--direct]
     game_lang_apply || true
     pad_icons_apply || true
     ( web_gpu_apply ) >/dev/null 2>&1 || true
+    ( fsr_fg_apply ) >/dev/null 2>&1 || true
   fi
   local mode="${1:---auto}" exe args=() log
   ( logs_prune ) >/dev/null 2>&1 || true   # 오래된 로그와 보고서 자동 삭제 (설정에 따라)
@@ -1996,6 +1997,37 @@ web_gpu_apply() {
   [ -f "$f" ] || : > "$f"
   ini_set "$f" SystemSettings "$WEB_GPU_KEY" 0
   touch "$WEB_GPU_MARK"; echo "web_gpu_applied=0"
+}
+# FSR 프레임 생성 -> MetalFX (fsr_metalfx): 게임 메뉴에서 프레임 생성을 FSR로 골라도 게임이 켤 때 읽는 Engine.ini의
+# r.FidelityFX.FI.Load가 0으로 남아 FSR 프레임 생성이 안 불려요 (맥 2026-12-19: 1과 r.Streamline.DLSSG.Load=0으로 고치자 돌았어요).
+# 다리를 쓸 수 있을 때는 게임시작 때 이 두 줄을 맞추고, 원래 값을 표시 파일에 남겨 두었다가 끄면 되돌려요.
+FSR_FG_KEYS="r.FidelityFX.FI.Load=1 r.Streamline.DLSSG.Load=0"
+FSR_FG_MARK="$APP_HOME/.fsr-fg-applied"
+ini_section_of() { # <파일> <키>  그 키가 처음 나오는 섹션 이름 (없으면 SystemSettings)
+  awk -v key="$2" '{ sub(/\r$/, "") } /^\[/ { sec = substr($0, 2, length($0) - 2) }
+    index($0, key "=") == 1 { print sec; f = 1; exit } END { if (!f) print "SystemSettings" }' "$1" 2>/dev/null || echo SystemSettings
+}
+fsr_fg_apply() {
+  local f kv k v sec old; f="$(saved_dir)/Config/WindowsClient/Engine.ini"
+  [ -d "$(dirname "$f")" ] || return 0   # 게임을 처음 켜기 전에는 폴더가 없어요 (다음 게임시작 때 맞춰요)
+  if ! fsr_metalfx_dir >/dev/null; then
+    [ -f "$FSR_FG_MARK" ] || return 0
+    while IFS='|' read -r sec k old; do   # 우리가 바꾼 값을 원래대로 (원래 없던 줄은 지워요)
+      [ -n "$k" ] || continue
+      if [ -z "$old" ]; then ini_del "$f" "$sec" "$k"; else ini_set "$f" "$sec" "$k" "$old"; fi
+    done < "$FSR_FG_MARK"
+    rm -f "$FSR_FG_MARK"; echo "fsr_fg_applied=0"; return 0
+  fi
+  [ -f "$f" ] || : > "$f"
+  for kv in $FSR_FG_KEYS; do
+    k="${kv%%=*}"; v="${kv#*=}"; sec="$(ini_section_of "$f" "$k")"; old="$(ini_get "$f" "$sec" "$k")"
+    [ "$old" != "$v" ] || continue
+    mkdir -p "$BACKUP_DIR"   # 처음 바꾸기 전 원본을 남겨요
+    [ -f "$BACKUP_DIR/Engine.ini.original" ] || cp -p "$f" "$BACKUP_DIR/Engine.ini.original"
+    grep -q "^$sec|$k|" "$FSR_FG_MARK" 2>/dev/null || printf '%s|%s|%s\n' "$sec" "$k" "$old" >> "$FSR_FG_MARK"
+    ini_set "$f" "$sec" "$k" "$v"
+  done
+  echo "fsr_fg_applied=1"
 }
 # DirectX 선택: 공식 실행기를 거쳐 켜면 게임 인자(-dx11)를 넘길 수 없어서, 게임 설정 파일의 RHI 선호 값으로 맞춰요
 # (Unreal의 [D3DRHIPreference] PreferredRHI). 자동이면 우리가 넣은 값만 지워요. 파일은 게임을 한 번 켜야 생겨요.
