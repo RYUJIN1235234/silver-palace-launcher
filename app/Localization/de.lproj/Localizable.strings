@@ -756,3 +756,5 @@
 "셰이더 캐시를 지웠어요." = "Shader-Cache gelöscht.";
 "지금 캐시를 모두 지워요. 백업은 그대로 둬요. 다음 몇 판은 캐시를 다시 만드느라 끊길 수 있어요." = "Löscht den gesamten aktuellen Cache. Backups bleiben. Die nächsten Runden können ruckeln, während der Cache neu aufgebaut wird.";
 "보고서 전체와 로그를 zip 파일 하나로 묶어 Finder에 띄웠어요. 이슈 페이지 맨 아래 ‘런처 보고서’ 칸에 끌어다 놓아 주세요. 그래야 잘린 부분과 로그까지 보여요." = "Der vollständige Bericht und die Protokolle sind in einer ZIP-Datei gebündelt und im Finder angezeigt. Zieh sie in das Feld „Launcher report“ ganz unten auf der Issue-Seite, damit auch der abgeschnittene Teil und die Protokolle ankommen.";
+"DX12에서 코어 8개만 쓰기" = "Unter DX12 nur 8 Kerne nutzen";
+"arm64 Wine으로 DX12를 쓸 때 게임에 CPU 코어를 8개까지만 알려요. 게임이 셰이더를 만드는 스레드가 줄어서, 타이틀 화면에서 92에서 99 FPS로 오르고 CPU도 덜 썼어요(한 번씩 잰 값). 코어가 8개 이하인 맥은 달라지지 않아요. 다음 게임시작부터 적용돼요." = "Mit arm64-Wine unter DX12 meldet dem Spiel höchstens 8 CPU-Kerne. Das Spiel startet weniger Threads zum Erstellen von Shadern: im Titelbildschirm von 92 auf 99 FPS und weniger CPU-Last (je eine Messung). Macs mit 8 Kernen oder weniger ändern sich nicht. Gilt ab dem nächsten Spielstart.";

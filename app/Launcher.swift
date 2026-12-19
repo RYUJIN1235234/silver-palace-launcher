@@ -2840,6 +2840,11 @@ struct SettingsPanel: View {
                     Text(a == "macos" ? "macOS 27 이상에서만 켤 수 있어요." : "arm64 Wine은 아직 준비 중이에요.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+                if r.arm64Wine {
+                    Toggle("DX12에서 코어 8개만 쓰기", isOn: r.toggle("arm64_cpu8")).disabled(r.settings["dx"] == "11")
+                    Text("arm64 Wine으로 DX12를 쓸 때 게임에 CPU 코어를 8개까지만 알려요. 게임이 셰이더를 만드는 스레드가 줄어서, 타이틀 화면에서 92에서 99 FPS로 오르고 CPU도 덜 썼어요(한 번씩 잰 값). 코어가 8개 이하인 맥은 달라지지 않아요. 다음 게임시작부터 적용돼요.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
             } header: {
                 Text(verbatim: "Wine")
             }
