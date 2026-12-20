@@ -12,6 +12,7 @@
 //   every 5 min (cron) members who got the role get a code by DM by themselves, members who left or lost it are switched off.
 //   GET /get/<code> downloads the newest beta app zip in a browser (link the bot hands out).
 //   secrets: DISCORD_PUBLIC_KEY, DISCORD_TOKEN, DISCORD_GUILD_ID, DISCORD_ROLE_ID
+//   optional: DISCORD_ANNOUNCE_CHANNEL (+ DISCORD_ANNOUNCE_PING=1): a post there when a new beta app is uploaded
 
 const NAME = /^[A-Za-z0-9._-]{1,200}$/;
 
@@ -149,6 +150,28 @@ async function sweep(env) {
   }
 }
 
+// new beta app on the server -> one post in the announce channel (optional: DISCORD_ANNOUNCE_CHANNEL, and
+// DISCORD_ANNOUNCE_PING=1 to mention the beta tester role). KV "cfg:announced" = the last version posted, so each
+// version is posted once. the bot needs View Channel + Send Messages (+ Mention Everyone for the ping) in that channel.
+async function announce(env) {
+  const ch = env.DISCORD_ANNOUNCE_CHANNEL;
+  if (!env.DISCORD_TOKEN || !/^[0-9]{15,22}$/.test(ch || "")) return;
+  const mo = await env.BETA.get("manifest.json");
+  const app = mo && (await mo.json()).app;
+  const v = app?.version;
+  if (!v || !/^[0-9.]{3,20}$/.test(v) || (await env.CODES.get("cfg:announced")) === v) return;
+  const ping = env.DISCORD_ANNOUNCE_PING === "1" && env.DISCORD_ROLE_ID;
+  const head = `${ping ? `<@&${env.DISCORD_ROLE_ID}> ` : ""}**Beta Silver Palace Launcher ${v}**`;
+  const tail = "\n\n앱 안에서 업데이트돼요. 처음이면 서버에서 /betacode\nupdates inside the app. new here? run /betacode in the server";
+  let notes = String(app.notes || "").trim();
+  const room = 2000 - head.length - tail.length - 4;
+  if (notes.length > room) notes = notes.slice(0, room - 1) + "…";
+  const r = await api(env, `/channels/${ch}/messages`, { method: "POST", body: JSON.stringify({
+    content: `${head}${notes ? "\n\n" + notes : ""}${tail}`,
+    allowed_mentions: { parse: [], roles: ping ? [env.DISCORD_ROLE_ID] : [] } }) });
+  if (r.ok) await env.CODES.put("cfg:announced", v);   // failed (no access, rate limit): try again next run
+}
+
 // browser download of the newest beta app for the link the bot hands out
 async function getApp(code, env) {
   if (!(await codeOk(code, env))) return new Response("beta code missing or not valid\n", { status: 401 });
@@ -172,7 +195,7 @@ function parseRange(h, size) {
 }
 
 export default {
-  async scheduled(event, env, ctx) { ctx.waitUntil(sweep(env)); },
+  async scheduled(event, env, ctx) { ctx.waitUntil(Promise.all([announce(env).catch(() => {}), sweep(env)])); },
 
   async fetch(request, env) {
     const url = new URL(request.url);

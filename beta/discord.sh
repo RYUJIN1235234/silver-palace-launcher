@@ -12,6 +12,19 @@ if [ "${1:-}" = update ]; then   # new worker version: redeploy (cron) and tell 
   echo "worker updated. developer portal > Bot > Privileged Gateway Intents: turn on SERVER MEMBERS INTENT and save."
   exit 0
 fi
+if [ "${1:-}" = announce ]; then   # post new beta versions in a channel: beta/discord.sh announce
+  echo "discord (developer mode on) > right click the channel > Copy Channel ID. empty = stop posting."
+  read -r -p "  Channel ID: " ch; [ -z "$ch" ] || [[ "$ch" =~ ^[0-9]{15,22}$ ]] || die "that doesn't look right"
+  read -r -p "  mention the beta tester role in each post? [y/N]: " p; [[ "$p" =~ ^[yY] ]] && p=1 || p=0
+  sed "s/REPLACE_WITH_KV_ID/$(kv_id)/" "$HERE/wrangler.toml" > "$HERE/wrangler.local.toml"
+  printf '%s' "${ch:-none}" | wr secret put DISCORD_ANNOUNCE_CHANNEL -c wrangler.local.toml >/dev/null 2>&1 || die "could not set the channel"
+  printf '%s' "$p" | wr secret put DISCORD_ANNOUNCE_PING -c wrangler.local.toml >/dev/null 2>&1 || die "could not set the ping"
+  wr deploy -c wrangler.local.toml >/dev/null 2>&1 || die "deploy failed"
+  [ -z "$ch" ] && { echo "posting off."; exit 0; }
+  echo "done. within 5 min the bot posts the current beta version there (once per version)."
+  echo "the bot needs View Channel + Send Messages there$( [ $p = 1 ] && echo ', and Mention Everyone for the role ping')."
+  exit 0
+fi
 if [ "${1:-}" = command ]; then   # only register /betacode again (secrets already set)
   app="$(ask "Application ID" '^[0-9]{15,22}$')"
   read -r -s -p "bot token (hidden, a new one from Reset Token is fine): " tok; echo; [ -n "$tok" ] || die "no token"
