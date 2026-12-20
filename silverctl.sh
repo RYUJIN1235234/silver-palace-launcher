@@ -940,7 +940,10 @@ cmd_install_launcher() { # [설치 프로그램 .exe]
   (cd "$(dirname "$exe")" && w "$exe") >"$log" 2>&1 & pid=$!
   while kill -0 "$pid" 2>/dev/null; do
     sleep 2
-    if launcher_ours; then t=$((t + 2)); [ "$t" -ge 10 ] && break; fi   # 실행기가 뜬 뒤 10초 (설치 프로그램이 마무리할 시간)
+    if launcher_ours; then
+      device_note >/dev/null 2>&1 || true   # 설치 끝에 뜬 실행기의 기기 사양 알림을 닫아요
+      t=$((t + 2)); [ "$t" -ge 10 ] && break   # 실행기가 뜬 뒤 10초 (설치 프로그램이 마무리할 시간)
+    fi
   done
   if ! kill -0 "$pid" 2>/dev/null; then
     wait "$pid" || rc=$?
@@ -1064,7 +1067,8 @@ first_download_press() {
     sleep 4   # 새 실행기는 공지와 버전을 받아 온 뒤에야 단추가 눌려요
     # 받기가 시작되면 큰 단추가 일시정지로 바뀌어서, 큰 단추는 20초 뒤에야 다시 눌러요 (그 사이 받는 폴더가 생기면 끝나요).
     # 누르기 전부터 창이 떠 있으면(사용자가 열어 둔 설치 경로 창) 누르지 않고 실행기를 보여 줘요 (result=dialog)
-    r="$(SPWIN_DIALOG_SIZE=544x354 SPWIN_SKIP_IF_DIALOG=1 SPWIN_EVERY_MS=20000 SPWIN_MAX_CLICKS=2 SPWIN_SHOW_FLAG="$(winpath "$SHOW_FLAG")" \
+    # 사양 알림(444x290)은 언제 떴든 0.5 0.83을 눌러 닫고 이어 가요. 설치 경로 창에는 0.83을 쓰면 안 돼요 (바로 위가 ‘지금 검색하기’)
+    r="$(SPWIN_NOTE_SIZE="$DEVICE_NOTE_SIZE" SPWIN_NOTE_AT="${DIALOG_OK_AT[*]}" SPWIN_DIALOG_SIZE=544x354 SPWIN_SKIP_IF_DIALOG=1 SPWIN_EVERY_MS=20000 SPWIN_MAX_CLICKS=2 SPWIN_SHOW_FLAG="$(winpath "$SHOW_FLAG")" \
         w "$e" /start "${START_AT[@]}" "${FIRST_DL_OK_AT[@]}" "$FIRST_DL_WAIT" "$(winpath "$dl")" 2>/dev/null | tr -d '\r' | tee -a "$log" | awk -F= '$1=="result" {print $2}')" || true   # spwin은 download(4), dialog(6)도 0이 아닌 코드로 끝나요 (set -e)
   fi
   if [ "$r" = download ]; then say "공식 실행기가 게임을 받기 시작했어요"; echo "first_download=ok"; return 0; fi
@@ -1248,6 +1252,11 @@ cmd_play() { # [--official|--launcher|--direct]
 # 공식 실행기 화면에서 ‘게임 시작’ 단추와 기기 사양 알림의 ‘확인’ 단추 자리 (창 크기에 대한 비율)
 START_AT=(0.866 0.80)
 DIALOG_OK_AT=(0.5 0.83)
+# 기기 사양 알림 (DeviceCheckDialog): 공식 실행기가 기기 정보를 게임사 서버에 보내 GPU·CPU·램 합격 여부를 받고, 하나라도 떨어지면
+# ‘요구 사양을 만족하지 않는다’는 창을 띄워요. 진행을 막지 않는 안내라서 설치 중이나 실행기가 떠 있을 때 런처가 확인을 대신 눌러요
+# (게임시작 중에는 spwin /start가 DIALOG_OK_AT으로 같은 창을 눌러요). 이 크기의 창만 눌러요.
+DEVICE_NOTE_SIZE=444x290
+device_note() { SPWIN_NOTE_SIZE="$DEVICE_NOTE_SIZE" spwin /note "${DIALOG_OK_AT[@]}" "$@"; }
 PLAY_TIMES="$LOG_DIR/play-times.log"   # 게임시작마다 단계별 걸린 시간 (초)
 # 게임시작: 실행기 창 찾기, 게임 시작 누르기, 알림 창 닫기, 게임 창 기다리기를 spwin.exe 하나가 0.1초마다 살피며 해요.
 # 단계는 앱의 진행 막대에 보이고, 게임 창이 뜨면 끝나요. 미리 켜 둔 실행기가 있으면 깨워서 바로 눌러요.
@@ -1710,7 +1719,9 @@ cmd_launcher_keeper() {
     fi
     # 게임시작이 실행기를 쓰는 동안에는 spwin /start가 창을 숨기고, 끄거나 멈추지도 않아요
     if play_starting; then sleep 3; continue; fi
-    [ -f "$SHOW_FLAG" ] || spwin /hide >/dev/null 2>&1 || true
+    # 숨긴 실행기에 뜬 기기 사양 알림을 닫고 창을 숨겨요 (Wine 프로세스 하나로 둘 다). 사용자가 실행기를 보는 중이면 아무것도
+    # 누르지 않아요: 같은 크기의 다른 안내 창일 수도 있고, 보는 사람이 직접 닫으면 돼요
+    [ -f "$SHOW_FLAG" ] || device_note hide >/dev/null 2>&1 || true
     # 게임 중에는 실행기를 그대로 두니 15초에 한 번만 봐요. spwin은 부를 때마다 Wine 프로세스를 하나 띄워요
     # (맥 2026-12-12: 3초마다 부르면 게임을 켜는 2분 동안 35번)
     if game_up; then sleep 15; continue; fi
@@ -2669,7 +2680,7 @@ GPU_HANG_LOG_RE='gpu ?(crash|timeout|hang|fault)|device ?(removed|hung|lost|rese
 # Metal이 GPU 작업을 버렸다는 줄: 게임은 Wine 출력(실행기 로그 launcher-*.log와 그 꼬리 조각, 바로 켤 때 play-*.log)에 찍혀요.
 # 12/15-12/19 멈춤 네 번 모두 "MTL4CommandQueueErrorDomain error 1"(Timeout)이었고, UE는 "Hang detected on GameThread"만
 # 남기거나 크래시 폴더를 아예 안 남겼어요.
-GPU_QUEUE_RE='MTL4CommandQueueErrorDomain|kIOGPUCommandBufferCallbackError|MTLCommandBufferErrorDomain'
+GPU_QUEUE_RE='MTL4CommandQueueErrorDomain|kIOGPUCommandBufferCallbackError|MTLCommandBufferErrorDomain|\[D3DMetal[]:]'
 # 숨긴 실행기가 여러 판 동안 떠 있으면 로그 하나에 앞 판의 줄도 있어서, 판이 시작될 때 로그마다 크기를 적어 두고
 # (gpu_log_marks) 그 뒤에 붙은 부분만 봐요. 꼬리 조각이 돌아서 작아졌으면 처음부터 봐요.
 GPU_LOG_MARKS="$PLAY_DIR/gpu-log-marks"
@@ -2714,8 +2725,10 @@ gpu_live_start() { # <게임 pid>
   [[ "${1:-}" =~ ^[0-9]+$ ]] && [ -x /usr/bin/log ] || return 0
   gpu_live_stop
   # 조건을 둘로 나눠 써요: log가 맨 위에 찍는 조건 줄에 오류 이름 전체가 들어가지 않게 (GPU_QUEUE_RE에 걸리지 않게)
+  # D3DMetal의 fault도 받아요: 12/20 16:35 멈춤은 레이 트레이싱을 켠 판에서 D3DMetal이 "Unknown geometry type 2"(FATAL)를
+  # 남긴 0.3초 뒤부터 그림이 멈췄는데 GPU 시간 초과 줄은 없었어요 (줄 머리에 [D3DMetal:…]가 붙어요)
   /usr/bin/log stream --style compact \
-    --predicate "processID == $1 AND eventMessage CONTAINS \"kIOGPUCommandBuffer\" AND eventMessage CONTAINS \"CallbackError\"" \
+    --predicate "processID == $1 AND ((eventMessage CONTAINS \"kIOGPUCommandBuffer\" AND eventMessage CONTAINS \"CallbackError\") OR (subsystem == \"D3DMetal\" AND messageType == fault))" \
     >> "$GPU_LIVE" 2>/dev/null &
   echo $! > "$GPU_LIVE_PID"
 }
@@ -2729,6 +2742,11 @@ gpu_live_check() { # <지금> ; 상태는 전역 gls_first, gls_n
   local n
   [ -f "$GPU_LIVE" ] || return 0
   [ -f "$GPU_LIVE_PID" ] || return 0   # 이번 판은 이미 그만 받았어요
+  # D3DMetal이 fault를 남기면 그 판은 그림이 바로 멈췄어요 (12/20 16:35): 기다리지 않고 멈춤으로 봐요
+  if LC_ALL=C grep -aq '\[D3DMetal[]:]' "$GPU_LIVE" 2>/dev/null; then
+    [ -f "$GPUSTALL_FLAG" ] || echo "$1" > "$GPUSTALL_FLAG"
+    gpu_live_stop; return 0
+  fi
   n="$(LC_ALL=C grep -ac 'SubmissionsIgnored' "$GPU_LIVE" 2>/dev/null || true)"; [[ "$n" =~ ^[0-9]+$ ]] || n=0
   # 8MB가 차도록 버린 작업이면 잠깐 걸린 게 아니에요 (맥 12/20: 시작하고 6-7초 만에 찼어요): 10초를 기다리지 않고 남겨요
   if [ "$(stat -f%z "$GPU_LIVE" 2>/dev/null || echo 0)" -gt $GPU_LIVE_MAX ]; then
@@ -3460,6 +3478,7 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
     echo "- Hang detected: $(if [ -n "$hung" ]; then echo "yes, see $(basename "$hung")"; else echo no; fi)"
     echo "- GPU stall now (macOS ignores the game's GPU work, screen frozen): $([ -f "$GPUSTALL_FLAG" ] && game_up && echo "yes, since $(date -r "$(cat "$GPUSTALL_FLAG")" '+%H:%M:%S' 2>/dev/null || echo '?')" || echo no)"
     if [ -s "$GPU_LIVE" ]; then echo "- macOS GPU errors of the last game: $(LC_ALL=C grep -aoE 'kIOGPUCommandBufferCallbackError[A-Za-z]+' "$GPU_LIVE" | sort | uniq -c | awk '{printf "%s%s x%s", (NR > 1 ? ", " : ""), $2, $1}')"; fi
+    if [ -s "$GPU_LIVE" ] && LC_ALL=C grep -aq '\[D3DMetal[]:]' "$GPU_LIVE"; then echo "- D3DMetal faults of the last game: $(LC_ALL=C grep -a '\[D3DMetal[]:]' "$GPU_LIVE" | head -n 3 | LC_ALL=C sed 's/.*\[D3DMetal[]:][^]]*\] *//' | LC_ALL=C cut -c1-160 | paste -sd '|' -)"; fi
     echo "- Last auto quit: ${aq:-never}"
     echo "- GPU hang crash (Unreal GPUCrash/Hang): $(if [ -n "$gc" ]; then echo "last at ${gct:-?}, see $(basename "$gc")"; else echo never; fi)"
     echo "- Crash record (macOS crash report or Unreal crash folder at the end of a game): $(if [ -n "$cr" ]; then echo "last at ${crt:-?}, see $(basename "$cr")"; else echo never; fi)"

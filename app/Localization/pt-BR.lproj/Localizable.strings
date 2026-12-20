@@ -782,3 +782,5 @@
 "또 멈추면 아래 설정을 꺼 보세요. 다음 게임시작부터 적용돼요." = "Se acontecer de novo, tente desligar as opções abaixo. Elas valem a partir do próximo início do jogo.";
 "FSR→MetalFX 끄기" = "Desligar FSR→MetalFX";
 "FSR→MetalFX를 껐어요. 다음 게임시작부터 적용돼요." = "FSR→MetalFX foi desligado. Vale a partir do próximo início do jogo.";
+"레이 트레이싱 끄기" = "Desativar ray tracing";
+"레이 트레이싱을 껐어요. 다음 게임시작부터 적용돼요." = "O ray tracing foi desativado. Vale a partir do próximo início do jogo.";
