@@ -889,7 +889,7 @@
 "게임 파일 검사" = "Check game files";
 "게임 파일에서 문제를 찾았어요:" = "Found problems in the game files:";
 "게임이 안 보일 때 FPS" = "FPS when the game is hidden";
-"공식 실행기 창을 열었어요. 실행기의 설정 메뉴에서 ‘복구’(파일 검사)를 눌러 주세요. 파일을 모두 검사하고 깨진 파일만 다시 받아요. 게임 타이틀 화면의 ‘복구’ 단추도 같은 일을 해요." = "The official launcher window is open. Press “Repair” (file check) in its settings menu. It checks every file and downloads only the broken ones again. The “Repair” button on the game's title screen does the same.";
+"공식 실행기 창을 열었어요. 실행기의 설정 메뉴에서 ‘복구’(파일 검사)를 눌러 주세요. 파일을 모두 검사하고 깨진 파일만 다시 받아요. 게임 타이틀 화면의 ‘복구’ 단추도 같은 일을 해요." = "The official launcher window is open. Press “One-Click Repair” (file check) in its game settings. It checks every file and downloads only the broken ones again. The “Repair” button on the game's title screen does the same.";
 "공식 실행기가 게임 업데이트를 다 받으면 알려요. 공식 사이트에 새 점검·업데이트 공지가 올라오면 한 번 알리고, 12시간 동안 15분마다 패치를 확인해서 점검이 끝나고 업데이트까지 받으면 다시 알려요." = "You get a notification when the official launcher finishes a game update. When a new maintenance or update notice appears on the official site you're told once, the launcher then checks for the patch every 15 minutes for 12 hours, and tells you again once maintenance is over and the update is downloaded.";
 "공식 실행기에서 복구" = "Repair in the official launcher";
 "공식 실행기의 복구로 깨진 파일만 다시 받을 수 있어요. 런처는 게임 파일을 직접 지우거나 받지 않아요." = "The official launcher's repair downloads only the broken files again. This launcher never deletes or downloads game files itself.";
@@ -908,7 +908,7 @@
 "배터리로 바뀌었어요. 게임 중에는 그래픽 설정을 바꿀 수 없어서, 게임을 다시 켜면 ‘조용히’로 켜져요." = "Switched to battery. Graphics can't change while the game runs, so it starts in “Quiet” next time.";
 "배터리일 때 ‘조용히’" = "“Quiet” on battery";
 "배터리일 때 ‘조용히’를 켜 두면 전원 어댑터를 뽑는 순간 바로 바꾸고, 다시 꽂으면 되돌려요. 게임 중이면 게임 설정을 건드릴 수 없어서 다음 게임시작 때 바꿔요." = "With “Quiet” on battery on, the switch happens the moment you unplug, and plugging back in undoes it. While the game runs its settings can't be touched, so it switches at the next Play.";
-"복구는 공식 실행기가 해요: 실행기 창을 열면 메뉴의 ‘복구’로 파일을 모두 검사하고 깨진 파일만 다시 받아요. 런처는 게임 파일을 직접 지우거나 받지 않아요 (안티치트·약관 때문이에요)." = "Repair is done by the official launcher: open its window and use “Repair” in its menu to check every file and download only the broken ones again. This launcher never deletes or downloads game files itself (anti-cheat and terms of service).";
+"복구는 공식 실행기가 해요: 실행기 창을 열면 메뉴의 ‘복구’로 파일을 모두 검사하고 깨진 파일만 다시 받아요. 런처는 게임 파일을 직접 지우거나 받지 않아요 (안티치트·약관 때문이에요)." = "Repair is done by the official launcher: open its window and use “One-Click Repair” in its game settings to check every file and download only the broken ones again. This launcher never deletes or downloads game files itself (anti-cheat and terms of service).";
 "새 점검·업데이트 공지가 올라왔어요" = "New maintenance or update notice";
 "스크린샷을 저장했어요" = "Screenshot saved";
 "스크린샷을 찍으면 알림" = "Notify when a screenshot is taken";
