@@ -2022,6 +2022,9 @@ cmd_status() {
   echo "play_open=$(awk '{print $1; exit}' "$PLAY_OPEN" 2>/dev/null || true)"
   echo "game_hung=$([ -f "$HUNG_FLAG" ] && echo 1 || echo 0)"
   echo "gpu_stall=$([ -f "$GPUSTALL_FLAG" ] && echo 1 || echo 0)"
+  # 멈춤이 판 시작 몇 초 뒤였는지: 앱이 타이틀·로그인 단계(진행이 사라질 게 없을 때)의 멈춤만 저절로 다시 켜요
+  local gsa=""; if [ -f "$GPUSTALL_FLAG" ] && [ -f "$PLAY_OPEN" ]; then gsa=$(( $(cat "$GPUSTALL_FLAG" 2>/dev/null || echo 0) - $(awk '{print $1+0; exit}' "$PLAY_OPEN" 2>/dev/null || echo 0) )); fi
+  echo "gpu_stall_after=$gsa"
   echo "auto_quit_at=$(cat "$AUTOQUIT_FLAG" 2>/dev/null || echo 0)"
   local mqt="" mqm=""
   if [ -f "$MEMQUIT_FLAG" ]; then read -r mqt mqm _ < "$MEMQUIT_FLAG" || true; fi
