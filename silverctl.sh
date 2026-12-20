@@ -3934,10 +3934,21 @@ beta_home_seed() {
   local src="$HOME/Library/Application Support/$STABLE_HOME_NAME" tmp="$APP_HOME.seeding"
   [ -d "$src" ] && [ ! -L "$src" ] || return 0
   [ -d "$src/prefix" ] || return 0
-  if pgrep -f "$src/wine/bin/wineserver" >/dev/null 2>&1; then die "정식 앱(Silver Palace Launcher)의 게임이나 공식 실행기를 먼저 꺼 주세요. 그 폴더를 베타용으로 복제해요."; fi
+  local a; a="$(re_escape "$src/wine")"   # wine_running과 같은 꼴 (lib/wine/../../bin, arm64 wine.app 아래)
+  if pgrep -f "$a/(wine\.app/Contents/SharedSupport/wine/)?(lib/wine/\.\./\.\./)?bin/wineserver" >/dev/null 2>&1; then die "정식 앱(Silver Palace Launcher)의 게임이나 공식 실행기를 먼저 꺼 주세요. 그 폴더를 베타용으로 복제해요."; fi
   rm -rf "$tmp"
   cp -cRp "$src" "$tmp" 2>/dev/null || { rm -rf "$tmp"; die "정식 앱 데이터 폴더를 복제하지 못했어요 (APFS 디스크가 아니거나 자리가 모자라요)."; }
   rm -f "$tmp"/playtime/open "$tmp"/playtime/watch.pid "$tmp"/.launcher-keeper.pid 2>/dev/null || true
+  # 복제본 안의 정식 폴더 경로를 베타 폴더로 바꿔요: 그대로 두면 exes.conf가 정식 폴더의 게임과 공식 실행기를 가리켜서
+  # 베타 앱이 그쪽 게임을 켜고 패치·설정도 그쪽에 써요. 런처의 작은 글 파일(prefix, wine, cache, logs 밖)과 레지스트리의 글꼴 경로.
+  local f
+  while IFS= read -r f; do
+    [ -n "$f" ] && SRC="$src/" DST="$APP_HOME/" perl -pi -e 's/\Q$ENV{SRC}\E/$ENV{DST}/g' "$f" 2>/dev/null || true
+  done < <(find "$tmp" \( -path "$tmp/prefix" -o -path "$tmp/wine" -o -path "$tmp/cache" -o -path "$tmp/logs" -o -path "$tmp/accounts" -o -path "$tmp/backups" \) -prune \
+             -o -type f -size -1024k -print 2>/dev/null | while IFS= read -r f; do LC_ALL=C grep -IlF "$src/" "$f" 2>/dev/null || true; done)
+  for f in "$tmp"/prefix/*.reg; do
+    [ -f "$f" ] && SRC="\\\\$STABLE_HOME_NAME\\\\" DST="\\\\$APP_HOME_NAME\\\\" perl -pi -e 's/Application Support\Q$ENV{SRC}\E/Application Support$ENV{DST}/g' "$f" 2>/dev/null || true
+  done
   mv "$tmp" "$APP_HOME"
   echo "$(date +%s) $src" > "$APP_HOME/.beta-seeded-from"
 }
