@@ -940,7 +940,10 @@ cmd_install_launcher() { # [설치 프로그램 .exe]
   (cd "$(dirname "$exe")" && w "$exe") >"$log" 2>&1 & pid=$!
   while kill -0 "$pid" 2>/dev/null; do
     sleep 2
-    if launcher_ours; then t=$((t + 2)); [ "$t" -ge 10 ] && break; fi   # 실행기가 뜬 뒤 10초 (설치 프로그램이 마무리할 시간)
+    if launcher_ours; then
+      device_note >/dev/null 2>&1 || true   # 설치 끝에 뜬 실행기의 기기 사양 알림을 닫아요
+      t=$((t + 2)); [ "$t" -ge 10 ] && break   # 실행기가 뜬 뒤 10초 (설치 프로그램이 마무리할 시간)
+    fi
   done
   if ! kill -0 "$pid" 2>/dev/null; then
     wait "$pid" || rc=$?
@@ -1064,7 +1067,8 @@ first_download_press() {
     sleep 4   # 새 실행기는 공지와 버전을 받아 온 뒤에야 단추가 눌려요
     # 받기가 시작되면 큰 단추가 일시정지로 바뀌어서, 큰 단추는 20초 뒤에야 다시 눌러요 (그 사이 받는 폴더가 생기면 끝나요).
     # 누르기 전부터 창이 떠 있으면(사용자가 열어 둔 설치 경로 창) 누르지 않고 실행기를 보여 줘요 (result=dialog)
-    r="$(SPWIN_DIALOG_SIZE=544x354 SPWIN_SKIP_IF_DIALOG=1 SPWIN_EVERY_MS=20000 SPWIN_MAX_CLICKS=2 SPWIN_SHOW_FLAG="$(winpath "$SHOW_FLAG")" \
+    # 사양 알림(444x290)은 언제 떴든 0.5 0.83을 눌러 닫고 이어 가요. 설치 경로 창에는 0.83을 쓰면 안 돼요 (바로 위가 ‘지금 검색하기’)
+    r="$(SPWIN_NOTE_SIZE="$DEVICE_NOTE_SIZE" SPWIN_NOTE_AT="${DIALOG_OK_AT[*]}" SPWIN_DIALOG_SIZE=544x354 SPWIN_SKIP_IF_DIALOG=1 SPWIN_EVERY_MS=20000 SPWIN_MAX_CLICKS=2 SPWIN_SHOW_FLAG="$(winpath "$SHOW_FLAG")" \
         w "$e" /start "${START_AT[@]}" "${FIRST_DL_OK_AT[@]}" "$FIRST_DL_WAIT" "$(winpath "$dl")" 2>/dev/null | tr -d '\r' | tee -a "$log" | awk -F= '$1=="result" {print $2}')" || true   # spwin은 download(4), dialog(6)도 0이 아닌 코드로 끝나요 (set -e)
   fi
   if [ "$r" = download ]; then say "공식 실행기가 게임을 받기 시작했어요"; echo "first_download=ok"; return 0; fi
@@ -1248,6 +1252,11 @@ cmd_play() { # [--official|--launcher|--direct]
 # 공식 실행기 화면에서 ‘게임 시작’ 단추와 기기 사양 알림의 ‘확인’ 단추 자리 (창 크기에 대한 비율)
 START_AT=(0.866 0.80)
 DIALOG_OK_AT=(0.5 0.83)
+# 기기 사양 알림 (DeviceCheckDialog): 공식 실행기가 기기 정보를 게임사 서버에 보내 GPU·CPU·램 합격 여부를 받고, 하나라도 떨어지면
+# ‘요구 사양을 만족하지 않는다’는 창을 띄워요. 진행을 막지 않는 안내라서 설치 중이나 실행기가 떠 있을 때 런처가 확인을 대신 눌러요
+# (게임시작 중에는 spwin /start가 DIALOG_OK_AT으로 같은 창을 눌러요). 이 크기의 창만 눌러요.
+DEVICE_NOTE_SIZE=444x290
+device_note() { SPWIN_NOTE_SIZE="$DEVICE_NOTE_SIZE" spwin /note "${DIALOG_OK_AT[@]}" "$@"; }
 PLAY_TIMES="$LOG_DIR/play-times.log"   # 게임시작마다 단계별 걸린 시간 (초)
 # 게임시작: 실행기 창 찾기, 게임 시작 누르기, 알림 창 닫기, 게임 창 기다리기를 spwin.exe 하나가 0.1초마다 살피며 해요.
 # 단계는 앱의 진행 막대에 보이고, 게임 창이 뜨면 끝나요. 미리 켜 둔 실행기가 있으면 깨워서 바로 눌러요.
@@ -1710,7 +1719,9 @@ cmd_launcher_keeper() {
     fi
     # 게임시작이 실행기를 쓰는 동안에는 spwin /start가 창을 숨기고, 끄거나 멈추지도 않아요
     if play_starting; then sleep 3; continue; fi
-    [ -f "$SHOW_FLAG" ] || spwin /hide >/dev/null 2>&1 || true
+    # 숨긴 실행기에 뜬 기기 사양 알림을 닫고 창을 숨겨요 (Wine 프로세스 하나로 둘 다). 사용자가 실행기를 보는 중이면 아무것도
+    # 누르지 않아요: 같은 크기의 다른 안내 창일 수도 있고, 보는 사람이 직접 닫으면 돼요
+    [ -f "$SHOW_FLAG" ] || device_note hide >/dev/null 2>&1 || true
     # 게임 중에는 실행기를 그대로 두니 15초에 한 번만 봐요. spwin은 부를 때마다 Wine 프로세스를 하나 띄워요
     # (맥 2026-12-12: 3초마다 부르면 게임을 켜는 2분 동안 35번)
     if game_up; then sleep 15; continue; fi
