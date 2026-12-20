@@ -1217,20 +1217,6 @@ enum LampState { case ready, next, later, warn, bad
     }
 }
 
-struct Lamp: View {
-    let state: LampState
-    var body: some View {
-        ZStack {
-            Circle().fill(Ink.well)
-            Circle().fill(state.color.opacity(state == .later ? 0.35 : 1)).padding(3)
-                .shadow(color: state == .later ? .clear : state.color.opacity(0.55), radius: 5, y: 1)
-        }
-        .overlay(Circle().strokeBorder(Color.white.opacity(0.09), lineWidth: 1))
-        .frame(width: 14, height: 14)
-        .accessibilityHidden(true)
-    }
-}
-
 /// 보조 단추: 테두리만 있는 은색 선.
 struct Hairline: ButtonStyle {
     @Environment(\.isEnabled) var enabled
@@ -1472,10 +1458,7 @@ struct ContentView: View {
     @State var showSettings = false
     @State var showLog = false
     @State var settingsTab = 0      // 설정 창을 열 때 처음 보여 줄 칸
-    @State var serverOpened = Date() >= ServerOpen.date
-    @AppStorage(ServerOpen.alertKey) var serverAlert = false
     @AppStorage("liveLog") var liveLog = true   // 받기·게임시작·준비 중에 메인 화면에 실시간 로그
-    @AppStorage("countdownExact") var countdownExact = false   // 남은 시간을 시·분·초로 (글자를 눌러 바꿔요)
     @State var askExe = false
     @StateObject var official = OfficialArt()
     @StateObject var news = OfficialNews()
@@ -1542,7 +1525,6 @@ struct ContentView: View {
                 try? await Task.sleep(for: .seconds(1800))
             }
         }
-        .task { await ServerOpen.reschedule() }
         .task(id: motionBackground) { if motionBackground { await art.load() } }
         .alert("알림", isPresented: Binding(get: { r.notice != nil }, set: { if !$0 { r.notice = nil; r.noticeActions = [] } })) {
             if r.noticeActions.isEmpty {
@@ -1674,7 +1656,7 @@ struct ContentView: View {
         .frame(width: Self.width, height: Self.heroHeight)
     }
 
-    /// 그림 왼쪽 아래에 쌓이는 띠들: 멈춤, 서버 오픈, 실시간 로그, 다시 시도, 런처 업데이트, 오류
+    /// 그림 왼쪽 아래에 쌓이는 띠들: 멈춤, 실시간 로그, 다시 시도, 런처 업데이트, 오류
     @ViewBuilder var heroBanners: some View {
             if r.hung {
                 banner {
@@ -1685,30 +1667,6 @@ struct ContentView: View {
                         .font(.system(size: 12, weight: .medium))
                     Button("강제 종료") { r.stopWine() }
                     Button("문제 보고…") { r.makeReport() }
-                }
-            }
-            if !serverOpened {
-                // 서버 오픈 카운트다운: 30초마다 (시·분·초로 볼 때는 1초마다) 다시 그려요
-                TimelineView(.periodic(from: .now, by: countdownExact ? 1 : 30)) { ctx in
-                    if ctx.date < ServerOpen.date {
-                        banner {
-                            Image(systemName: "hourglass")
-                            Button { countdownExact.toggle() } label: {
-                                Text("서버 오픈까지 \(ServerOpen.left(from: ctx.date, exact: countdownExact))")
-                                    .font(.system(size: 12, weight: .semibold)).monospacedDigit()
-                            }
-                            .buttonStyle(.plain)
-                            .help(countdownExact ? LocalizedStringKey("누르면 일과 시간으로 보여요") : LocalizedStringKey("누르면 시·분·초로 보여요"))
-                            Text(verbatim: ServerOpen.localTime).font(.system(size: 12)).foregroundStyle(.white.opacity(0.7))
-                            Button { toggleServerAlert() } label: {
-                                Label(serverAlert ? LocalizedStringKey("알림 켜짐") : LocalizedStringKey("열리면 알림"),
-                                      systemImage: serverAlert ? "bell.fill" : "bell")
-                            }
-                            .help(serverAlert ? LocalizedStringKey("누르면 알림을 꺼요") : LocalizedStringKey("서버가 열리는 시간에 macOS 알림을 보내요"))
-                        }
-                    } else {
-                        Color.clear.frame(height: 0).onAppear { serverOpened = true }
-                    }
                 }
             }
             if liveLog && liveLogActive {
@@ -1749,21 +1707,6 @@ struct ContentView: View {
                 .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 8))
                 .padding(.horizontal, 16).padding(.bottom, 8)
             }
-    }
-
-    func toggleServerAlert() {
-        let want = !serverAlert
-        Task { @MainActor in
-            let on = await ServerOpen.setAlert(want)
-            if want && !on {   // 켜려고 했는데 macOS가 막았어요
-                r.showNotice(String(localized: "알림이 꺼져 있어요. 시스템 설정 > 알림에서 Silver Palace Launcher를 켜 주세요."),
-                             action: String(localized: "시스템 설정 열기")) {
-                    if let u = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") {
-                        NSWorkspace.shared.open(u)
-                    }
-                }
-            }
-        }
     }
 
     /// 오류 틀(번역 전 한국어 문장)에 맞는 해결 단추 하나
