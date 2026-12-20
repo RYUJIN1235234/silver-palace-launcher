@@ -66,7 +66,7 @@ async function discord(request, env, origin) {
   if (i.guild_id !== env.DISCORD_GUILD_ID || !m) return say(ko ? "서버 안에서 써 주세요." : "Use this inside the server.");
   if (!(m.roles || []).includes(env.DISCORD_ROLE_ID)) return say(ko ? "베타테스터 역할이 있어야 받을 수 있어요." : "You need the beta tester role for a code.");
   if (origin && (await env.CODES.get("cfg:origin")) !== origin) await env.CODES.put("cfg:origin", origin);
-  const code = await issue(env, m.user.id, m.user.username);
+  const { code } = await issue(env, m.user.id, m.user.username);
   return say(codeText(code, origin, ko ? "ko" : "en"));
 }
 
@@ -77,7 +77,7 @@ async function issue(env, uid, username) {
   await env.CODES.put(h, JSON.stringify({ name: "discord:" + (username || uid), uid, off: false }));
   await env.CODES.put("uid:" + uid, h);
   if (old && old !== h) await env.CODES.delete(old);
-  return code;
+  return { code, h };
 }
 
 function codeText(code, origin, lang) {
@@ -125,17 +125,25 @@ async function sweep(env) {
     }
     cursor = list.list_complete ? undefined : list.cursor;
   } while (cursor);
-  // people with the role and no working code -> new code by DM (once; if their DMs are closed, try again in a day)
+  // people with the role and no working code -> new code by DM (once; if their DMs are closed, try again in a day).
+  // not before the beta app is on the server (the DM link would be dead), and at most 15 per run
+  // (workers free plan: 50 outside requests per run, the member list and 2 per DM)
   if (!origin) return;
+  const mo = await env.BETA.get("manifest.json");
+  if (!mo || !(await mo.json()).app?.version) return;
+  let sent = 0;
   for (const [uid, name] of has) {
+    if (sent >= 15) break;
     const h = await env.CODES.get("uid:" + uid);
     const v = h && (await env.CODES.get(h, "json"));
     if (v && !v.off) continue;
     if (await env.CODES.get("nodm:" + uid)) continue;
-    const code = await issue(env, uid, name);
-    if (!(await dm(env, uid, codeText(code, origin, "both")))) {
-      const nh = await env.CODES.get("uid:" + uid);
-      if (nh) { await env.CODES.delete(nh); await env.CODES.delete("uid:" + uid); }
+    sent++;
+    const { code, h: nh } = await issue(env, uid, name);
+    let ok = false;
+    try { ok = await dm(env, uid, codeText(code, origin, "both")); } catch {}
+    if (!ok) {
+      await env.CODES.delete(nh); await env.CODES.delete("uid:" + uid);
       await env.CODES.put("nodm:" + uid, "1", { expirationTtl: 86400 });
     }
   }
