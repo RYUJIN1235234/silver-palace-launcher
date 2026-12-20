@@ -146,7 +146,36 @@ fmt() {
 }
 say()  { printf '\n==> %s\n' "$(fmt "$@")"; }
 warn() { printf '주의: %s\n' "$(fmt "$@")" >&2; }
-die()  { printf '오류: %s\n' "$(fmt "$@")" >&2; exit 1; }
+die()  { : > "$SILVER_DIED" 2>/dev/null || true; printf '오류: %s\n' "$(fmt "$@")" >&2; exit 1; }
+# 예상하지 못한 실패: set -e로 멈추면 오류 줄 없이 끝나서 앱이 아무것도 알려 주지 못해요. 마지막으로 실패한 명령의 줄을
+# 기억해 두었다가(ERR, 함수 안에서도) 끝날 때 오류 한 줄로 알려요. die로 끝났거나(이미 오류 줄이 있어요), 3(space_check)이거나,
+# 신호로 꺼졌거나(128 이상, 앱의 멈추기), 하위 셸이면 말하지 않아요. 하위 셸의 die는 변수가 돌아오지 않아서 표시 파일로 알려요
+# ($$는 하위 셸에서도 이 스크립트의 pid). 끝날 때 할 일이 있는 함수의 trap ... EXIT도 끝에 silver_report를 불러요.
+SILVER_DIED="${TMPDIR:-/tmp}/silverctl-died.$$"
+SILVER_FAIL=""
+silver_report() { # <끝 코드>
+  local rc="${1:-0}"
+  if [ "$rc" = 0 ] || [ "$rc" = 3 ] || [ "$rc" -ge 128 ] || [ "${BASH_SUBSHELL:-0}" != 0 ] || [ -f "$SILVER_DIED" ]; then
+    [ "${BASH_SUBSHELL:-0}" != 0 ] || rm -f "$SILVER_DIED" 2>/dev/null || true
+    return 0
+  fi
+  [ -z "$SILVER_FAIL" ] || printf 'failed_at=%s\n' "$SILVER_FAIL" >&2
+  local free; free="$(free_bytes "$APP_HOME" 2>/dev/null || true)"
+  if [[ "$free" =~ ^[0-9]+$ ]] && [ "$free" -lt 104857600 ]; then   # 100MB 아래면 거의 늘 자리 탓이에요
+    printf '오류: %s\n' "$(fmt "저장 공간이 가득 차서 멈췄어요. 공간을 비운 뒤 다시 해 주세요 (남은 공간 %s MB)." "$((free / 1048576))")" >&2
+    return 0
+  fi
+  printf '오류: %s\n' "$(fmt "예상하지 못한 문제로 멈췄어요 (코드 %s). 다시 해 보거나 ‘자동으로 고치기’를 눌러 주세요." "$rc")" >&2
+}
+trap 'SILVER_FAIL="${LINENO}: ${BASH_COMMAND:0:160}"' ERR
+trap 'silver_report $?' EXIT
+set -E
+# 작은 글 파일을 통째로 바꿀 때: 표준 입력을 옆 파일에 다 쓴 다음에만 바꿔 넣어요 (디스크가 가득 차도 반쪽 파일이 남지 않아요)
+write_file() { # <파일>  실패하면 원래 파일을 그대로 두고 1
+  local t="$1.tmp.$$"
+  if cat > "$t" 2>/dev/null && mv -f "$t" "$1" 2>/dev/null; then return 0; fi
+  rm -f "$t" 2>/dev/null; return 1
+}
 sha_of() { shasum -a 256 "$1" | awk '{print $1}'; }
 progress() { local n="$1"; shift; printf 'progress=%s %s\n' "$n" "$(fmt "$@")"; }   # 앱의 진행 막대용
 now_ms() { perl -MTime::HiRes=time -e 'printf "%d\n", time * 1000' 2>/dev/null || echo "$(date +%s)000"; }   # 시간 재기용 (밀리초)
@@ -218,7 +247,7 @@ cmd_set() { # <이름> <값>
       && [ "$((10#${BASH_REMATCH[1]}))" -ne "$((10#${BASH_REMATCH[2]}))" ]; } || die "dl_hours는 비우거나 시작-끝 시각(0~23, 예: 1-7)" ;;
     *) die "모르는 설정이에요: %s" "$k" ;;
   esac
-  mkdir -p "$APP_HOME"; touch "$SETTINGS"
+  { mkdir -p "$APP_HOME" && touch "$SETTINGS"; } 2>/dev/null || die "설정 파일을 쓸 수 없어요: %s" "$SETTINGS"
   # 앱이 스위치마다 따로 부르니 여러 개가 겹칠 수 있어요: 잠금 폴더로 한 번에 하나씩 써요 (5초 넘게 잡혀 있으면 남은 잠금으로 보고 지워요)
   local i=0 round=0
   while ! mkdir "$SETTINGS.lock" 2>/dev/null; do
@@ -229,8 +258,12 @@ cmd_set() { # <이름> <값>
     fi
     sleep 0.1
   done
-  grep -v "^$k=" "$SETTINGS" > "$SETTINGS.tmp.$$" || true
-  printf '%s=%s\n' "$k" "$v" >> "$SETTINGS.tmp.$$"; mv "$SETTINGS.tmp.$$" "$SETTINGS"
+  # 새 파일을 다 쓴 다음에만 바꿔 넣어요: 디스크가 가득 차서 반만 써진 파일이 설정을 통째로 지우지 않게 (grep 1은 남은 줄 없음)
+  if ! { { grep -v "^$k=" "$SETTINGS" || [ $? = 1 ]; } && printf '%s=%s\n' "$k" "$v"; } > "$SETTINGS.tmp.$$" 2>/dev/null \
+     || ! mv -f "$SETTINGS.tmp.$$" "$SETTINGS" 2>/dev/null; then
+    rm -f "$SETTINGS.tmp.$$"; rmdir "$SETTINGS.lock" 2>/dev/null || true
+    die "설정 파일을 쓸 수 없어요: %s" "$SETTINGS"
+  fi
   rmdir "$SETTINGS.lock" 2>/dev/null || true
   [ "$k" != dx ] || touch "$DX_CHOSEN"   # 0.3.27부터 고른 DirectX는 진짜로 게임에 적용돼요 (dx_apply)
   # 게임 모드 강제는 게임이 켜져 있으면 바로 바꿔요
@@ -1159,16 +1192,25 @@ cmd_set_exe() { # <game|launcher> <파일>
   case "$f" in *.exe|*.EXE|*.Exe) ;; *) die ".exe 파일이 아니에요: %s" "$f" ;; esac
   g="$(exe_of game)"; l="$(exe_of launcher)"
   if [ "$k" = game ]; then g="$f"; else l="$f"; fi
-  mkdir -p "$APP_HOME"; { echo "game=$g"; echo "launcher=$l"; echo "manual=1"; } > "$APP_HOME/exes.conf"
+  mkdir -p "$APP_HOME"; { echo "game=$g"; echo "launcher=$l"; echo "manual=1"; } | write_file "$APP_HOME/exes.conf" \
+    || die "데이터 폴더에 쓰지 못했어요 (저장 공간이 가득 찼을 수 있어요): %s" "$APP_HOME"
   echo "$k=$f"
 }
 cmd_link_game() { # <게임 폴더>
   need_prefix
   local src="${1:?게임 폴더를 주세요}"; [ -d "$src" ] || die "폴더가 없어요: %s" "$src"
+  # 고른 폴더가 가져올 자리 자신이거나 그 안팎이면 아래의 지우기가 원본을 지워요: 진짜 경로로 비교해서 거절해요
+  local rs rg
+  rs="$(cd "$src" && pwd -P)"; rg="$(mkdir -p "$GAME_ROOT" && cd "$GAME_ROOT" && pwd -P)" || rg="$GAME_ROOT"
+  case "$rs/" in "$rg/"*) die "이 폴더는 이미 런처의 게임 자리예요. 다른 곳에 있는 게임 폴더를 골라 주세요: %s" "$src" ;; esac
+  case "$rg/" in "$rs/"*) die "이 폴더는 이미 런처의 게임 자리예요. 다른 곳에 있는 게임 폴더를 골라 주세요: %s" "$src" ;; esac
   say "게임 파일 가져오기"
   rm -rf "$GAME_ROOT"; mkdir -p "$(dirname "$GAME_ROOT")"
   # 같은 APFS 디스크면 복제(공간 거의 안 씀), 아니면 복사
-  cp -cR "$src" "$GAME_ROOT" 2>/dev/null || ditto "$src" "$GAME_ROOT"
+  if ! { cp -cR "$src" "$GAME_ROOT" 2>/dev/null || ditto "$src" "$GAME_ROOT"; }; then
+    rm -rf "$GAME_ROOT"
+    die "게임 폴더를 가져오지 못했어요. 남은 공간과 원본 폴더를 확인해 주세요: %s" "$src"
+  fi
   echo "가져왔어요: C:\\Games\\SilverPalace"
   EXES_WHY=link-game find_exes
 }
@@ -1188,7 +1230,8 @@ find_exes() {
     echo "직접 정한 실행 파일을 그대로 둬요."; return 0
   fi
   exes_note "${EXES_WHY:-find}" "$game" "$launcher"
-  { echo "game=$game"; echo "launcher=$launcher"; } > "$APP_HOME/exes.conf"
+  { echo "game=$game"; echo "launcher=$launcher"; } | write_file "$APP_HOME/exes.conf" \
+    || warn "데이터 폴더에 쓰지 못했어요 (저장 공간이 가득 찼을 수 있어요): %s" "$APP_HOME"
   echo "게임: ${game:-못 찾음}"; echo "실행기: ${launcher:-못 찾음}"
 }
 # 실행 파일 찾기 기록 (문제 보고에 실려요): "<때> <까닭> 전 game=… launcher=… -> 후 game=… launcher=…", 50줄까지.
@@ -1222,7 +1265,7 @@ exes_refresh() {
   echo "$now" > "$EXES_RESCAN"
   EXES_WHY=rescan find_exes >/dev/null 2>&1 || true
 }
-exe_of() { [ -f "$APP_HOME/exes.conf" ] || find_exes >/dev/null; awk -F= -v k="$1" '$1==k {sub(/^[^=]*=/, ""); print}' "$APP_HOME/exes.conf"; }
+exe_of() { [ -s "$APP_HOME/exes.conf" ] || find_exes >/dev/null 2>&1 || true; awk -F= -v k="$1" '$1==k {sub(/^[^=]*=/, ""); print}' "$APP_HOME/exes.conf"; }
 
 # 게임 폴더 검사: 사전 다운로드가 열리면 가장 먼저 돌려 볼 명령이에요.
 cmd_probe() { # [폴더]
@@ -1342,7 +1385,7 @@ cmd_play_official() {
   t0="$(now_ms)"
   mkdir -p "$LOG_DIR"; log="$LOG_DIR/play-$(date +%Y%m%d-%H%M%S).log"
   # 켜는 동안에는 숨김 지기가 미리 켜 둔 실행기를 멈추거나 끄지 않아요
-  echo $$ > "$PLAY_STARTING"; trap 'rm -f "$PLAY_STARTING"' EXIT
+  echo $$ > "$PLAY_STARTING"; trap '_rc=$?; rm -f "$PLAY_STARTING"; silver_report $_rc' EXIT
   mkdir -p "$PLAY_DIR"; rm -f "$GAMEWIN_FLAG"   # 이번 판에서 게임 창을 봤다는 표시 (메모리 지킴이가 봐요)
   say "게임을 켜는 중"
   # 바꾼 설정을 아직 모르는 실행기(MetalFX 같은 환경 값)는 껐다가 새로 켜요 (게임을 받는 중이면 그대로 두고 다음에 해요).
@@ -1867,7 +1910,7 @@ cmd_dl_govern() {
   echo $$ > "$DL_GOV_PID"
   gov_cont() { local p; [ $stopped = 1 ] || return 0; for p in $pids; do kill -CONT "$p" 2>/dev/null || true; done; stopped=0; }
   gov_stop() { local p; for p in $pids; do kill -STOP "$p" 2>/dev/null || true; done; stopped=1; }
-  trap 'gov_cont; rm -f "$DL_GOV_PID" "$DL_HELD" "$DL_NOW"' EXIT
+  trap '_rc=$?; gov_cont; rm -f "$DL_GOV_PID" "$DL_HELD" "$DL_NOW"; silver_report $_rc' EXIT
   dl="$(game_dir)/Downloading"
   while launcher_up && dl_govern_wanted; do
     now="$(date +%s)"
@@ -2184,7 +2227,7 @@ cmd_status() {
   echo "runtime_held=$(runtime_held && echo 1 || echo 0)"
   echo "runtime_updated_at=$(cat "$RUNTIME_UPDATED" 2>/dev/null || echo 0)"
   echo "prefix=$(prefix_ok && [ ! -f "$PREFIX_PENDING" ] && echo 있음 || echo 없음)"   # drive_c만 있고 시스템 파일이 없으면 없음: 준비 시작이 다시 만들어요 (이슈 #17)
-  if [ -f "$APP_HOME/exes.conf" ]; then grep -E '^(game|launcher)=' "$APP_HOME/exes.conf"; else echo "game="; echo "launcher="; fi
+  if [ -s "$APP_HOME/exes.conf" ] && grep -E '^(game|launcher)=' "$APP_HOME/exes.conf"; then :; else echo "game="; echo "launcher="; fi
   echo "installer=$(installer_find)"
   echo "game_running=$(game_up && echo 1 || echo 0)"
   echo "launcher_running=$(launcher_up && echo 1 || echo 0)"
@@ -2491,7 +2534,7 @@ config_backup() { # [auto|battery|manual]  게임 설정 파일을 backups/<때>
 cmd_config_backup() { config_backup "${1:-manual}"; }
 cmd_config_backups() { # 백업 목록: 새것부터 "backup=<id>" (이름이 날짜로 시작하는 것만: prefix-broken-*은 게임 설정 백업이 아니에요)
   local d
-  for d in "$BACKUP_DIR"/[0-9]*/; do [ -d "$d" ] && echo "backup=$(basename "$d")"; done | sort -r
+  for d in "$BACKUP_DIR"/[0-9]*/; do [ -d "$d" ] || continue; echo "backup=$(basename "$d")"; done | sort -r
   return 0
 }
 cmd_config_restore() { # <백업 id>
@@ -2501,12 +2544,17 @@ cmd_config_restore() { # <백업 id>
   game_up && die "게임을 끈 뒤에 되돌려 주세요."
   dst="$(saved_dir)"
   # 되돌릴 백업을 먼저 옮겨 두고, 지금 상태를 떠 둬요 (그 자동 백업이 오래된 자동 백업을 지워도 되돌릴 것은 남아요)
-  tmp="$(mktemp -d "${TMPDIR:-/tmp}/silver-restore.XXXXXX")"
-  cp -Rp "$src/." "$tmp/"
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/silver-restore.XXXXXX")" || die "설정을 되돌리지 못했어요 (저장 공간이 모자랄 수 있어요)."
+  cp -Rp "$src/." "$tmp/" 2>/dev/null || { rm -rf "$tmp"; die "설정을 되돌리지 못했어요 (저장 공간이 모자랄 수 있어요)."; }
   ( config_backup auto ) >/dev/null 2>&1 || true
+  # 파일마다 옆에 다 쓴 뒤 바꿔 넣어요: 중간에 실패해도 반쪽 설정 파일이 남지 않아요
   for f in $CONFIG_FILES; do
     [ -f "$tmp/$f" ] || continue
-    mkdir -p "$dst/$(dirname "$f")"; cp -p "$tmp/$f" "$dst/$f"; n=$((n + 1))
+    if mkdir -p "$dst/$(dirname "$f")" && cp -p "$tmp/$f" "$dst/$f.restore.$$" 2>/dev/null && mv -f "$dst/$f.restore.$$" "$dst/$f"; then
+      n=$((n + 1))
+    else
+      rm -f "$dst/$f.restore.$$"; rm -rf "$tmp"; die "설정을 되돌리지 못했어요 (저장 공간이 모자랄 수 있어요)."
+    fi
   done
   rm -rf "$tmp"
   [ "$n" -gt 0 ] || die "그런 백업이 없어요: %s" "$id"
@@ -4206,7 +4254,7 @@ SHADER_BK_KEEP=2
 # 묶음 안에 적어 두는 정보 (맨 위 silver-shaders.txt): 칩, macOS, 게임, Wine 판. 다른 칩의 캐시를 넣으면 알려요.
 mac_chip() { sysctl -n machdep.cpu.brand_string 2>/dev/null | sed 's/^Apple //' || echo unknown; }
 shader_tag() { local g c; g="$(game_version)"; c="$(mac_chip | tr -cd 'A-Za-z0-9')"; echo "v${g:-unknown}_${c:-mac}" | tr -c 'A-Za-z0-9._\n-' '_'; }
-shader_cache_root() { getconf DARWIN_USER_CACHE_DIR 2>/dev/null | sed 's:/*$::'; }
+shader_cache_root() { { getconf DARWIN_USER_CACHE_DIR 2>/dev/null || true; } | sed 's:/*$::'; }
 shader_rels_present() { local c r; c="$(shader_cache_root)"; for r in $SHADER_RELS; do [ -d "$c/$r" ] && echo "$r"; done; return 0; }
 # 가져올 묶음 검사: 위 세 폴더 아래의 보통 파일과 폴더만 (절대 경로, .., 링크, 장치 파일이 있으면 거절해요)
 shader_archive_ok() { # <tar.gz>
@@ -4369,7 +4417,7 @@ cmd_shader_warm() { # [--skip]  --skip: 이번 업데이트는 데우지 않고 
   game_up && die "게임이 켜져 있어요."
   launcher_downloading && die "공식 실행기가 받는 중이에요. 다 받은 뒤에 해 주세요."
   [ -f "$(exe_of game)" ] || die "게임이 아직 없어요."
-  mkdir -p "$PLAY_DIR"; echo $$ > "$WARM_RUN"; trap 'rm -f "$WARM_RUN"' EXIT
+  mkdir -p "$PLAY_DIR"; echo $$ > "$WARM_RUN"; trap '_rc=$?; rm -f "$WARM_RUN"; silver_report $_rc' EXIT
   say "셰이더 미리 데우기: 게임을 타이틀까지만 켜요"
   ( cmd_play ) || r=$?
   [ $r = 0 ] || die "게임이 켜지지 않아서 셰이더를 데우지 못했어요."
@@ -4844,8 +4892,8 @@ beta_home_seed() {
     sleep 1; waited=$((waited + 1))
   done
   echo $$ > "$lock/pid"
-  trap 'rm -rf "$lock" "$tmp"' EXIT
-  if [ -f "$mark" ] || [ -d "$APP_HOME/prefix" ]; then rm -rf "$lock"; trap - EXIT; return 0; fi
+  trap '_rc=$?; rm -rf "$lock" "$tmp"; silver_report $_rc' EXIT
+  if [ -f "$mark" ] || [ -d "$APP_HOME/prefix" ]; then rm -rf "$lock"; trap 'silver_report $?' EXIT; return 0; fi
   local a; a="$(re_escape "$src/wine")"   # wine_running과 같은 꼴 (lib/wine/../../bin, arm64 wine.app 아래)
   if pgrep -f "$a/(wine\.app/Contents/SharedSupport/wine/)?(lib/wine/\.\./\.\./)?bin/wineserver" >/dev/null 2>&1; then die "정식 앱(Silver Palace Launcher)의 게임이나 공식 실행기를 먼저 꺼 주세요. 그 폴더를 베타용으로 복제해요."; fi
   rm -rf "$tmp"
@@ -4874,7 +4922,7 @@ beta_home_seed() {
     if perl -e 'rename($ARGV[0], $ARGV[1]) or exit 1' "$tmp" "$APP_HOME" 2>/dev/null; then break; fi
     [ $i = 5 ] && die "정식 앱 데이터 폴더를 복제하지 못했어요 (APFS 디스크가 아니거나 자리가 모자라요)."
   done
-  rm -rf "$aside" "$lock"; trap - EXIT
+  rm -rf "$aside" "$lock"; trap 'silver_report $?' EXIT
 }
 
 main() {

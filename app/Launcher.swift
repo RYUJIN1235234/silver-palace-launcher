@@ -315,6 +315,13 @@ final class Runner: ObservableObject {
                     if !quiet {
                         self.busy = false; self.progress = nil
                         if code != 0 { self.log += String(localized: "(끝: 오류 \(String(code)))") + "\n" }
+                        // 오류 줄 없이 실패하면(스크립트가 시작조차 못 했거나 갑자기 끊김) 그래도 무엇이 잘못됐는지 알려요.
+                        // 3은 공간 부족(따로 알려요), 128 이상은 멈추기(신호)라서 빼요.
+                        if code != 0 && code != 3 && code < 128 && self.lastError == nil {
+                            self.lastError = FileManager.default.fileExists(atPath: self.script)
+                                ? String(localized: "예상하지 못한 문제로 멈췄어요 (코드 \(String(code))). 다시 해 보거나 ‘자동으로 고치기’를 눌러 주세요.")
+                                : String(localized: "런처 파일 일부가 없어요. 런처를 다시 설치해 주세요.")
+                        }
                         self.refresh()
                     }
                     then?(buf.text, code == 0)
@@ -323,7 +330,7 @@ final class Runner: ObservableObject {
         }
         do { try p.run() } catch {
             log += String(localized: "실행 실패: \(error.localizedDescription)") + "\n"
-            if !quiet { busy = false }
+            if !quiet { busy = false; lastError = String(localized: "실행 실패: \(error.localizedDescription)") }
             then?("", false)
         }
     }
@@ -1750,7 +1757,7 @@ enum ErrorFix {
         else if k.contains("끈 뒤에") { self = .stop }                                        // l10n: ignore
         else if k.contains("‘실행기 보기’") { self = .showLauncher }                      // l10n: ignore
         else if k.contains("‘기록’") { self = .log }                                     // l10n: ignore
-        else if k.hasPrefix("공간이 모자라요") { self = .moveDisk }                        // l10n: ignore
+        else if k.hasPrefix("공간이 모자라요") || k.hasPrefix("저장 공간이 가득") { self = .moveDisk }                        // l10n: ignore
         else if k.hasPrefix("GPTK") || k.hasPrefix("D3DMetal이 없어요") { self = .graphics } // l10n: ignore
         else if k.contains("인터넷") || k.contains("받지 못했어요") { self = .retry }         // l10n: ignore
         else { return nil }
@@ -3132,7 +3139,7 @@ struct SettingsPanel: View {
                         Text(verbatim: r.gptkOK ? String(localized: "버전 \(r.status["d3dmetal"] ?? "")") : String(localized: "없음"))
                             .foregroundStyle(.secondary)
                         if r.d3dmetalDL && (!r.gptkOK || r.d3dmetalOld) {
-                            Button("D3DMetal 받기…") { d3dVer = r.d3dmetalDLVersions[0]; showD3DMetalLicense = true }.disabled(r.busy)
+                            Button("D3DMetal 받기…") { guard let v = r.d3dmetalDLVersions.first else { return }; d3dVer = v; showD3DMetalLicense = true }.disabled(r.busy)
                         }
                         Menu("바꾸기…") {
                             if r.d3dmetalDLVersions.count > 1 && r.gptkOK {
