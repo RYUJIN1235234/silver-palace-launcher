@@ -583,6 +583,12 @@ prefix_bring_back() { # 비켜 둔 환경의 drive_c에서 새 환경에 없는 
     [ -e "$d" ] && continue
     mkdir -p "$(dirname "$d")" && mv "$e" "$d" || true
   done
+  # 사용자 폴더는 새 환경에도 늘 있어서 위에서 안 옮겨져요. 로그인과 저장 파일(AppData)은 새 환경에 없는 것만 채워 넣어요
+  for e in "$old"/users/*/AppData; do
+    [ -d "$e" ] || continue
+    d="$DRIVE_C/${e#"$old"/}"; mkdir -p "$d"
+    cp -cRpn "$e/." "$d/" 2>/dev/null || cp -Rpn "$e/." "$d/" 2>/dev/null || true
+  done
 }
 cmd_init_prefix() {
   need_wine; mkdir -p "$LOG_DIR"
@@ -2260,9 +2266,9 @@ config_backup() { # [auto|battery|manual]  게임 설정 파일을 backups/<때>
   echo "backup=$id"
 }
 cmd_config_backup() { config_backup "${1:-manual}"; }
-cmd_config_backups() { # 백업 목록: 새것부터 "backup=<id>"
+cmd_config_backups() { # 백업 목록: 새것부터 "backup=<id>" (이름이 날짜로 시작하는 것만: prefix-broken-*은 게임 설정 백업이 아니에요)
   local d
-  for d in "$BACKUP_DIR"/*/; do [ -d "$d" ] && echo "backup=$(basename "$d")"; done | sort -r
+  for d in "$BACKUP_DIR"/[0-9]*/; do [ -d "$d" ] && echo "backup=$(basename "$d")"; done | sort -r
   return 0
 }
 cmd_config_restore() { # <백업 id>
