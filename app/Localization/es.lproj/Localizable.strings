@@ -981,3 +981,12 @@
 "처음 한 번 게임 실행 도구를 준비해요 (약 295MB)" = "Prepara una vez la herramienta para ejecutar el juego (unos 295 MB)";
 "한 번 누르면 끝까지 설치해요: 실행 도구 → 공식 실행기 → 게임" = "Una pulsación lo instala todo: herramienta → lanzador oficial → juego";
 "게임 창이 맨 앞에 있는데 30초 넘게 아무 반응이 없으면 멈춘 것으로 봐요. 자동 종료를 켜면 1분 더 기다린 뒤에 꺼요. 문제 보고는 개인 정보를 가린 영어 보고서로 GitHub 이슈를 열어요. 자동으로 고치기는 먼저 점검하고, 빠진 것은 설치하고, 꺼지지 않은 프로그램을 끄고, 설정과 그래픽 파일을 다시 맞춰요 (게임 파일은 건드리지 않아요)." = "El juego se considera congelado cuando su ventana está al frente y no responde durante más de 30 segundos. Con el cierre automático activado, el lanzador espera un minuto más y luego cierra el juego. «Informar de un problema» abre un issue en GitHub con un informe en inglés que oculta tus datos personales. Arreglar automáticamente revisa primero, instala lo que falte, cierra los programas que siguen abiertos y vuelve a preparar los ajustes y los archivos gráficos (no toca los archivos del juego).";
+"예상하지 못한 문제로 멈췄어요 (코드 %@). 다시 해 보거나 ‘자동으로 고치기’를 눌러 주세요." = "Se detuvo por un problema inesperado (código %@). Vuelve a intentarlo o pulsa Arreglar automáticamente.";
+"저장 공간이 가득 차서 멈췄어요. 공간을 비운 뒤 다시 해 주세요 (남은 공간 %@ MB)." = "Se detuvo porque el disco está lleno. Libera espacio y vuelve a intentarlo (quedan %@ MB).";
+"런처 파일 일부가 없어요. 런처를 다시 설치해 주세요." = "Faltan archivos del launcher. Vuelve a instalar el launcher.";
+"데이터 폴더에 쓰지 못했어요 (저장 공간이 가득 찼을 수 있어요): %@" = "No se pudo escribir en la carpeta de datos (puede que el disco esté lleno): %@";
+"이 폴더는 이미 런처의 게임 자리예요. 다른 곳에 있는 게임 폴더를 골라 주세요: %@" = "Esta carpeta ya es la ubicación del juego del launcher. Elige una carpeta del juego de otro lugar: %@";
+"게임 폴더를 가져오지 못했어요. 남은 공간과 원본 폴더를 확인해 주세요: %@" = "No se pudo traer la carpeta del juego. Revisa el espacio libre y la carpeta original: %@";
+"설정을 되돌리지 못했어요 (저장 공간이 모자랄 수 있어요)." = "No se pudieron restaurar los ajustes (puede que falte espacio en el disco).";
+"저전력 모드가 켜져 있어요. 게임이 느리거나 끊길 수 있어요. 시스템 설정 > 배터리에서 끌 수 있어요." = "El modo de bajo consumo está activado. El juego puede ir lento o a tirones. Puedes desactivarlo en Ajustes del Sistema > Batería.";
+"맥이 이 폴더를 읽지 못하게 막았어요. 시스템 설정 > 개인정보 보호 및 보안 > 파일 및 폴더에서 Silver Palace Launcher를 허용해 주세요: %@" = "macOS bloqueó la lectura de esta carpeta. Permite Silver Palace Launcher en Ajustes del Sistema > Privacidad y seguridad > Archivos y carpetas: %@";

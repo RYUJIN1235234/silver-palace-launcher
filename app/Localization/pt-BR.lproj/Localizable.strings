@@ -981,3 +981,12 @@
 "처음 한 번 게임 실행 도구를 준비해요 (약 295MB)" = "Prepara uma vez a ferramenta de execução do jogo (cerca de 295 MB)";
 "한 번 누르면 끝까지 설치해요: 실행 도구 → 공식 실행기 → 게임" = "Um clique instala tudo: ferramenta → launcher oficial → jogo";
 "게임 창이 맨 앞에 있는데 30초 넘게 아무 반응이 없으면 멈춘 것으로 봐요. 자동 종료를 켜면 1분 더 기다린 뒤에 꺼요. 문제 보고는 개인 정보를 가린 영어 보고서로 GitHub 이슈를 열어요. 자동으로 고치기는 먼저 점검하고, 빠진 것은 설치하고, 꺼지지 않은 프로그램을 끄고, 설정과 그래픽 파일을 다시 맞춰요 (게임 파일은 건드리지 않아요)." = "O jogo é considerado travado quando a janela dele está na frente e ele não responde por mais de 30 segundos. Com o fechamento automático ativado, o launcher espera mais um minuto e fecha o jogo. ‘Relatar um problema’ abre uma issue no GitHub com um relatório em inglês que oculta seus dados pessoais. Corrigir automaticamente verifica primeiro, instala o que falta, fecha programas que ficaram abertos e prepara de novo os ajustes e os arquivos gráficos (os arquivos do jogo não são alterados).";
+"예상하지 못한 문제로 멈췄어요 (코드 %@). 다시 해 보거나 ‘자동으로 고치기’를 눌러 주세요." = "Parou por um problema inesperado (código %@). Tente de novo ou toque em Corrigir automaticamente.";
+"저장 공간이 가득 차서 멈췄어요. 공간을 비운 뒤 다시 해 주세요 (남은 공간 %@ MB)." = "Parou porque o disco está cheio. Libere espaço e tente de novo (%@ MB livres).";
+"런처 파일 일부가 없어요. 런처를 다시 설치해 주세요." = "Faltam arquivos do launcher. Instale o launcher de novo.";
+"데이터 폴더에 쓰지 못했어요 (저장 공간이 가득 찼을 수 있어요): %@" = "Não foi possível gravar na pasta de dados (o disco pode estar cheio): %@";
+"이 폴더는 이미 런처의 게임 자리예요. 다른 곳에 있는 게임 폴더를 골라 주세요: %@" = "Esta pasta já é o local do jogo do launcher. Escolha uma pasta do jogo de outro lugar: %@";
+"게임 폴더를 가져오지 못했어요. 남은 공간과 원본 폴더를 확인해 주세요: %@" = "Não foi possível trazer a pasta do jogo. Verifique o espaço livre e a pasta original: %@";
+"설정을 되돌리지 못했어요 (저장 공간이 모자랄 수 있어요)." = "Não foi possível restaurar os ajustes (o disco pode estar sem espaço).";
+"저전력 모드가 켜져 있어요. 게임이 느리거나 끊길 수 있어요. 시스템 설정 > 배터리에서 끌 수 있어요." = "O Modo de Pouca Energia está ativado. O jogo pode ficar lento ou travar. Você pode desativá-lo em Ajustes do Sistema > Bateria.";
+"맥이 이 폴더를 읽지 못하게 막았어요. 시스템 설정 > 개인정보 보호 및 보안 > 파일 및 폴더에서 Silver Palace Launcher를 허용해 주세요: %@" = "O macOS bloqueou a leitura desta pasta. Permita o Silver Palace Launcher em Ajustes do Sistema > Privacidade e Segurança > Arquivos e Pastas: %@";

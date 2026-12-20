@@ -981,3 +981,12 @@
 "처음 한 번 게임 실행 도구를 준비해요 (약 295MB)" = "Prépare une fois l'outil de lancement du jeu (environ 295 Mo)";
 "한 번 누르면 끝까지 설치해요: 실행 도구 → 공식 실행기 → 게임" = "Un seul clic installe tout : outil → lanceur officiel → jeu";
 "게임 창이 맨 앞에 있는데 30초 넘게 아무 반응이 없으면 멈춘 것으로 봐요. 자동 종료를 켜면 1분 더 기다린 뒤에 꺼요. 문제 보고는 개인 정보를 가린 영어 보고서로 GitHub 이슈를 열어요. 자동으로 고치기는 먼저 점검하고, 빠진 것은 설치하고, 꺼지지 않은 프로그램을 끄고, 설정과 그래픽 파일을 다시 맞춰요 (게임 파일은 건드리지 않아요)." = "Le jeu est considéré comme figé quand sa fenêtre est au premier plan et qu'il ne répond plus depuis plus de 30 secondes. Avec la fermeture automatique, le lanceur attend encore une minute puis ferme le jeu. « Signaler un problème » ouvre un ticket GitHub avec un rapport en anglais dont les informations personnelles sont masquées. Réparer automatiquement vérifie d'abord, installe ce qui manque, ferme les programmes restés ouverts et remet en place les réglages et les fichiers graphiques (les fichiers du jeu ne sont pas touchés).";
+"예상하지 못한 문제로 멈췄어요 (코드 %@). 다시 해 보거나 ‘자동으로 고치기’를 눌러 주세요." = "Un problème inattendu a tout arrêté (code %@). Réessayez ou appuyez sur Réparer automatiquement.";
+"저장 공간이 가득 차서 멈췄어요. 공간을 비운 뒤 다시 해 주세요 (남은 공간 %@ MB)." = "Arrêté car le disque est plein. Libérez de l’espace puis réessayez (%@ Mo restants).";
+"런처 파일 일부가 없어요. 런처를 다시 설치해 주세요." = "Des fichiers du lanceur manquent. Réinstallez le lanceur.";
+"데이터 폴더에 쓰지 못했어요 (저장 공간이 가득 찼을 수 있어요): %@" = "Impossible d’écrire dans le dossier de données (le disque est peut‑être plein) : %@";
+"이 폴더는 이미 런처의 게임 자리예요. 다른 곳에 있는 게임 폴더를 골라 주세요: %@" = "Ce dossier est déjà l’emplacement du jeu du lanceur. Choisissez un dossier de jeu situé ailleurs : %@";
+"게임 폴더를 가져오지 못했어요. 남은 공간과 원본 폴더를 확인해 주세요: %@" = "Impossible d’importer le dossier du jeu. Vérifiez l’espace libre et le dossier d’origine : %@";
+"설정을 되돌리지 못했어요 (저장 공간이 모자랄 수 있어요)." = "Impossible de restaurer les réglages (le disque manque peut‑être d’espace).";
+"저전력 모드가 켜져 있어요. 게임이 느리거나 끊길 수 있어요. 시스템 설정 > 배터리에서 끌 수 있어요." = "Le mode économie d’énergie est activé. Le jeu peut ralentir ou saccader. Vous pouvez le désactiver dans Réglages Système > Batterie.";
+"맥이 이 폴더를 읽지 못하게 막았어요. 시스템 설정 > 개인정보 보호 및 보안 > 파일 및 폴더에서 Silver Palace Launcher를 허용해 주세요: %@" = "macOS a bloqué la lecture de ce dossier. Autorisez Silver Palace Launcher dans Réglages Système > Confidentialité et sécurité > Fichiers et dossiers : %@";

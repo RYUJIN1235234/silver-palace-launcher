@@ -63,6 +63,10 @@
 #       display_auto(0/1, 기본 1. 게임을 켤 때 주 화면이 바뀌었으면 게임 해상도를 그 화면에 맞추고, 화면마다 마지막 해상도를 기억해요)
 #       wine_log(0/1/2, 진단 기록: 게임을 켤 때 Wine과 DXMT가 하는 일을 실행기 로그에 적어요. 2는 1과 같아요. 느려져요)
 set -euo pipefail
+# 다른 Wine(CrossOver, Whisky, Homebrew wine)이 남긴 환경 값이 이 런처의 Wine에 섞이지 않게 지워요. 쓰는 값은 wine_env가
+# 직접 넣어요 (사용자가 고급 탭에 넣은 값도 거기서 들어가요). WINEDEBUG, WINEDLLOVERRIDES는 이 스크립트가 일부러 넘기는 값이라 둬요.
+unset WINEPREFIX WINESERVER WINELOADER WINEDLLPATH WINEARCH WINEFSYNC CX_ROOT CX_BOTTLE \
+      DYLD_LIBRARY_PATH DYLD_FRAMEWORK_PATH DYLD_INSERT_LIBRARIES DYLD_FALLBACK_LIBRARY_PATH DYLD_FALLBACK_FRAMEWORK_PATH 2>/dev/null || true
 
 # 베타 앱(Beta Silver Palace Launcher.app, build-app.sh CHANNEL=beta)은 이 스크립트 옆에 channel 파일(beta)이 있어요.
 # 정식 앱과 섞이지 않게 데이터 폴더도 따로 쓰고(처음 켤 때 정식 앱 폴더를 APFS로 복제해요, beta_home_seed), 베타 파일(앱 업데이트와
@@ -162,10 +166,11 @@ silver_report() { # <끝 코드>
   [ -z "$SILVER_FAIL" ] || printf 'failed_at=%s\n' "$SILVER_FAIL" >&2
   local free; free="$(free_bytes "$APP_HOME" 2>/dev/null || true)"
   if [[ "$free" =~ ^[0-9]+$ ]] && [ "$free" -lt 104857600 ]; then   # 100MB 아래면 거의 늘 자리 탓이에요
-    printf '오류: %s\n' "$(fmt "저장 공간이 가득 차서 멈췄어요. 공간을 비운 뒤 다시 해 주세요 (남은 공간 %s MB)." "$((free / 1048576))")" >&2
-    return 0
+    ( die "저장 공간이 가득 차서 멈췄어요. 공간을 비운 뒤 다시 해 주세요 (남은 공간 %s MB)." "$((free / 1048576))" ) || true
+  else
+    ( die "예상하지 못한 문제로 멈췄어요 (코드 %s). 다시 해 보거나 ‘자동으로 고치기’를 눌러 주세요." "$rc" ) || true
   fi
-  printf '오류: %s\n' "$(fmt "예상하지 못한 문제로 멈췄어요 (코드 %s). 다시 해 보거나 ‘자동으로 고치기’를 눌러 주세요." "$rc")" >&2
+  rm -f "$SILVER_DIED" 2>/dev/null || true   # 위의 die는 글만 찍어요 (하위 셸이라 끝 코드는 그대로예요)
 }
 trap 'SILVER_FAIL="${LINENO}: ${BASH_COMMAND:0:160}"' ERR
 trap 'silver_report $?' EXIT
@@ -692,7 +697,17 @@ ace_builtin() { [ "$(runtime_kv ace)" = builtin ]; }
 # Windows 환경을 쓸 수 있나요: drive_c는 Wine이 wineboot보다 먼저 만들어서, wineboot이 중간에 실패해도 남아요. 그러면 예전에는
 # 준비가 끝난 걸로 보고 2단계(공식 실행기 설치)로 넘어갔는데, 설치 프로그램이 "could not load kernel32.dll"로 켜지지도 않았어요 (이슈 #17).
 # 파일은 있는데 Wine이 못 읽었던 환경은 .silver-broken으로 표시해 둬요 (설치할 때 알게 돼요). 다시 만들면 표시도 같이 치워져요.
-prefix_ok() { [ -s "$DRIVE_C/windows/system32/kernel32.dll" ] && [ ! -e "$PREFIX/.silver-broken" ]; }
+prefix_ok() { [ -s "$DRIVE_C/windows/system32/kernel32.dll" ] && [ ! -e "$PREFIX/.silver-broken" ] && reg_files_ok; }
+# 레지스트리 파일(system.reg, user.reg)이 있는데 비었거나 머리가 깨졌으면(디스크가 가득 찬 채 꺼지는 등) 환경이 망가진 거예요.
+# 아직 없는 파일은 Wine이 만들어서 괜찮아요. 망가졌으면 준비 단추가 환경을 다시 만들어요 (이슈 #17과 같은 길)
+reg_files_ok() {
+  local f
+  for f in "$PREFIX/system.reg" "$PREFIX/user.reg"; do
+    [ -e "$f" ] || continue
+    head -c 64 "$f" 2>/dev/null | grep -q '^WINE REGISTRY Version' || return 1
+  done
+  return 0
+}
 # 덜 만들어진 환경은 통째로 비켜 두고 새로 만들어요. windows 폴더만 치우면 Wine이 아직 환경이 있다고 보고 다시 만들지 않아서
 # 계속 kernel32.dll을 못 읽어요 (맥 2026-12-20 시험). 새 환경이 생기면 예전 drive_c에서 새 환경에 없는 것(Program Files 안의
 # 설치된 프로그램, users 안의 저장 파일 같은)만 되돌려 둬요 (prefix_bring_back). 레지스트리는 안 옮겨서 로그인은 다시 해야 할 수 있어요.
@@ -1204,6 +1219,8 @@ cmd_link_game() { # <게임 폴더>
   rs="$(cd "$src" && pwd -P)"; rg="$(mkdir -p "$GAME_ROOT" && cd "$GAME_ROOT" && pwd -P)" || rg="$GAME_ROOT"
   case "$rs/" in "$rg/"*) die "이 폴더는 이미 런처의 게임 자리예요. 다른 곳에 있는 게임 폴더를 골라 주세요: %s" "$src" ;; esac
   case "$rg/" in "$rs/"*) die "이 폴더는 이미 런처의 게임 자리예요. 다른 곳에 있는 게임 폴더를 골라 주세요: %s" "$src" ;; esac
+  # 외장 디스크, 다운로드, 문서 폴더는 macOS가 앱마다 허락을 받아요: 못 읽으면 지우기 전에 멈추고 어디서 허락하는지 알려요
+  ls "$src" >/dev/null 2>&1 || die "맥이 이 폴더를 읽지 못하게 막았어요. 시스템 설정 > 개인정보 보호 및 보안 > 파일 및 폴더에서 Silver Palace Launcher를 허용해 주세요: %s" "$src"
   say "게임 파일 가져오기"
   rm -rf "$GAME_ROOT"; mkdir -p "$(dirname "$GAME_ROOT")"
   # 같은 APFS 디스크면 복제(공간 거의 안 씀), 아니면 복사
@@ -1326,6 +1343,8 @@ cmd_probe() { # [폴더]
 
 cmd_play() { # [--official|--launcher|--direct]
   need_prefix
+  if low_power_on; then warn "저전력 모드가 켜져 있어요. 게임이 느리거나 끊길 수 있어요. 시스템 설정 > 배터리에서 끌 수 있어요."; fi
+  ( crash_prune ) >/dev/null 2>&1 || true
   if macos_old; then warn "macOS 26.2에서는 게임 창이 뜨지 않고 메모리만 늘어난다는 보고가 있어요. 26.6과 27에서는 게임이 켜졌어요. 게임이 안 켜지면 macOS를 업데이트해 주세요."; fi
   if ! game_up; then   # 그래픽이나 언어를 못 바꿔도 게임은 켜요
     ( start_preset_apply ) || true
@@ -1827,7 +1846,7 @@ wine_idle() {
 }
 # 실행기가 떠 있는 동안 창을 숨겨 두고, 받기가 끝나면(또는 받을 게 없으면) 실행기를 꺼요.
 cmd_launcher_keeper() {
-  local start seen=0 done_n=0 i
+  local start seen=0 done_n=0 i st
   start="$(date +%s)"; echo $$ > "$KEEPER_PID"
   for i in $(seq 20); do launcher_up && break; sleep 1; done   # 막 켠 실행기가 프로세스 목록에 뜰 때까지
   # 실행기가 스스로 다시 켜지는 짧은 틈(자체 업데이트 같은)은 5초 더 기다려 봐요
@@ -1851,7 +1870,10 @@ cmd_launcher_keeper() {
     # 게임 중에는 실행기를 그대로 두니 15초에 한 번만 봐요. spwin은 부를 때마다 Wine 프로세스를 하나 띄워요
     # (맥 2026-12-12: 3초마다 부르면 게임을 켜는 2분 동안 35번)
     if game_up; then sleep 15; continue; fi
-    case "$(dl_state)" in
+    st="$(dl_state)"
+    # 받거나 푸는 동안은 쉬어도 맥이 잠들지 않게 해요 (잠들면 받기가 끊겨요). 끝나면 풀어요
+    case "$st" in downloading|installing) keep_awake_on -i ;; *) keep_awake_off ;; esac
+    case "$st" in
       downloading|installing|stalled|scheduled) seen=1; done_n=0 ;;
       done)
         done_n=$((done_n + 1))
@@ -3029,6 +3051,25 @@ hang_mark() { # <pid> <cpu> <게임 로그>
 ue_crash_globs() { # UE 크래시 폴더들 (정리의 crashes 항목도 써요)
   ls -d "$(game_dir)"/SilverPalace/Saved/Crashes/* "$DRIVE_C"/users/*/AppData/Local/SilverPalace/Saved/Crashes/* 2>/dev/null || true
 }
+# 저전력 모드(배터리 설정)면 GPU와 CPU가 느려져요: 게임을 켤 때 알리고 보고서에 적어요
+low_power_on() { pmset -g 2>/dev/null | awk '$1 == "lowpowermode" && $2 == 1 { f = 1 } END { exit !f }'; }
+# 잠자기 막기 (caffeinate): 이 스크립트가 끝나면 함께 끝나요. -i 쉬는 동안 잠자기, -d 화면 꺼짐까지. 덮개를 닫으면 맥은 그래도 자요
+AWAKE_PID=""
+keep_awake_on() { # <caffeinate 옵션>
+  [ -n "$AWAKE_PID" ] && kill -0 "$AWAKE_PID" 2>/dev/null && return 0
+  command -v caffeinate >/dev/null 2>&1 || return 0
+  caffeinate "$1" -w $$ >/dev/null 2>&1 & AWAKE_PID=$!
+}
+keep_awake_off() { [ -z "$AWAKE_PID" ] || kill "$AWAKE_PID" 2>/dev/null || true; AWAKE_PID=""; }
+# 게임이 꺼질 때마다 쌓이는 크래시 폴더와 덤프는 새것 10개씩만 남겨요 (GPU 오류 보고는 판이 끝날 때 이미 읽었어요)
+crash_prune() {
+  local list
+  list="$(ue_crash_globs)"
+  [ -z "$list" ] || printf '%s\n' "$list" | while IFS= read -r d; do [ -d "$d" ] && printf '%s\t%s\n' "$(stat -f %m "$d" 2>/dev/null || stat -c %Y "$d" 2>/dev/null || echo 0)" "$d"; done \
+    | sort -rn | tail -n +11 | cut -f2- | while IFS= read -r d; do [ -n "$d" ] && rm -rf "$d"; done
+  ls -t "$DRIVE_C"/users/*/AppData/Local/CrashDumps/*.dmp 2>/dev/null | tail -n +11 | while IFS= read -r d; do rm -f "$d"; done
+  return 0
+}
 metalfx_active() { [ "$(setting metalfx)" = 1 ] && [ "$(engine_current)" = d3dmetal ]; }
 # arm64 Wine에서 DLSS를 MetalFX로 돌리는 compatdb 규칙 (안 쓰면 빈 줄). DXMT의 nvngx.dll은 DX11만 돼서, DX11을 직접 골랐을 때만 켜요 (자동은 DX12).
 # 이 확장이 켜진 프로그램은 그래픽 카드를 NVIDIA로 알아서, 게임 실행 파일에만 걸어요
@@ -3652,6 +3693,7 @@ cmd_play_watch() {
   rec=full   # 기록 수준 설정은 0.4.3에서 뺐어요 (늘 전체)
   perf_begin
   sensors_start
+  keep_awake_on -d   # 컨트롤러로만 놀 때 화면 보호기나 화면 꺼짐이 끼어들지 않게 (게임이 꺼지면 이 감시꾼과 함께 끝나요)
   if [ "$(setting game_mode_force)" = 1 ]; then game_mode_force_begin; fi
   while game_up; do
     sleep 3
@@ -3953,6 +3995,7 @@ cmd_report() { # [--app <런처 앱>] [--incident <종류>]  logs/report-*.txt�
     echo "- Launcher: v${ver:-?}$([ "$CHANNEL" = beta ] && echo " (beta)")"
     echo "- macOS: $(sw_vers -productVersion 2>/dev/null || echo '?') ($(sw_vers -buildVersion 2>/dev/null || echo '?'))"
     echo "- Mac: $(sysctl -n hw.model 2>/dev/null || echo '?'), $(sysctl -n machdep.cpu.brand_string 2>/dev/null || echo '?'), $(( $(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1073741824 )) GB"
+    echo "- Low Power Mode: $(low_power_on && echo on || echo off)"
     echo "- GPU: $(ioreg -rc AGXAccelerator -d 1 2>/dev/null | awk -F'= ' '/"gpu-core-count"/ { print $2 " cores"; f = 1; exit } END { if (!f) print "?" }')"
     echo "- Rosetta: $(/usr/bin/pgrep -q oahd 2>/dev/null && echo running || echo 'not running')"
     echo "- Wine runtime: $(runtime_active | grep . || echo none) ($([ -x "$WINE_DIR/bin/wine" ] && w --version 2>/dev/null || echo 'not installed'))"

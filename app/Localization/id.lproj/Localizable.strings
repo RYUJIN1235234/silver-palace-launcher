@@ -981,3 +981,12 @@
 "처음 한 번 게임 실행 도구를 준비해요 (약 295MB)" = "Menyiapkan alat menjalankan game sekali (sekitar 295 MB)";
 "한 번 누르면 끝까지 설치해요: 실행 도구 → 공식 실행기 → 게임" = "Sekali tekan instal semua: alat → launcher resmi → game";
 "게임 창이 맨 앞에 있는데 30초 넘게 아무 반응이 없으면 멈춘 것으로 봐요. 자동 종료를 켜면 1분 더 기다린 뒤에 꺼요. 문제 보고는 개인 정보를 가린 영어 보고서로 GitHub 이슈를 열어요. 자동으로 고치기는 먼저 점검하고, 빠진 것은 설치하고, 꺼지지 않은 프로그램을 끄고, 설정과 그래픽 파일을 다시 맞춰요 (게임 파일은 건드리지 않아요)." = "Game dianggap macet jika jendelanya ada di depan tetapi tidak merespons lebih dari 30 detik. Jika tutup otomatis aktif, launcher menunggu 1 menit lagi lalu menutup game. ‘Laporkan masalah’ membuka issue GitHub berisi laporan berbahasa Inggris yang informasi pribadinya sudah disembunyikan. Perbaiki otomatis memeriksa dulu, menginstal yang kurang, menutup program yang masih berjalan, lalu menyiapkan ulang pengaturan dan file grafis (file game tidak disentuh).";
+"예상하지 못한 문제로 멈췄어요 (코드 %@). 다시 해 보거나 ‘자동으로 고치기’를 눌러 주세요." = "Berhenti karena masalah tak terduga (kode %@). Coba lagi, atau tekan Perbaiki otomatis.";
+"저장 공간이 가득 차서 멈췄어요. 공간을 비운 뒤 다시 해 주세요 (남은 공간 %@ MB)." = "Berhenti karena penyimpanan penuh. Kosongkan ruang lalu coba lagi (sisa %@ MB).";
+"런처 파일 일부가 없어요. 런처를 다시 설치해 주세요." = "Beberapa file launcher hilang. Silakan pasang ulang launcher.";
+"데이터 폴더에 쓰지 못했어요 (저장 공간이 가득 찼을 수 있어요): %@" = "Tidak bisa menulis ke folder data (penyimpanan mungkin penuh): %@";
+"이 폴더는 이미 런처의 게임 자리예요. 다른 곳에 있는 게임 폴더를 골라 주세요: %@" = "Folder ini sudah menjadi lokasi game launcher. Pilih folder game dari tempat lain: %@";
+"게임 폴더를 가져오지 못했어요. 남은 공간과 원본 폴더를 확인해 주세요: %@" = "Tidak bisa mengambil folder game. Periksa ruang kosong dan folder aslinya: %@";
+"설정을 되돌리지 못했어요 (저장 공간이 모자랄 수 있어요)." = "Tidak bisa memulihkan pengaturan (ruang penyimpanan mungkin kurang).";
+"저전력 모드가 켜져 있어요. 게임이 느리거나 끊길 수 있어요. 시스템 설정 > 배터리에서 끌 수 있어요." = "Mode Daya Rendah aktif. Game bisa lambat atau patah-patah. Anda bisa mematikannya di Pengaturan Sistem > Baterai.";
+"맥이 이 폴더를 읽지 못하게 막았어요. 시스템 설정 > 개인정보 보호 및 보안 > 파일 및 폴더에서 Silver Palace Launcher를 허용해 주세요: %@" = "macOS memblokir pembacaan folder ini. Izinkan Silver Palace Launcher di Pengaturan Sistem > Privasi & Keamanan > File dan Folder: %@";
