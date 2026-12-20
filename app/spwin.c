@@ -354,7 +354,6 @@ static LONGLONG dir_bytes(const wchar_t *dir)
     return n;
 }
 
-/* 알림 창마다: 처음 본 때가 게임 시작을 누른 뒤였는지, 몇 번 눌렀는지, 마지막으로 누른 때 */
 /* 사양 알림 같은 진행을 막지 않는 창 (SPWIN_NOTE_SIZE, 누를 자리 note_x, note_y) */
 static LONG note_w, note_h; static double note_x, note_y; static ULONGLONG note_at;
 static BOOL is_note(HWND w)
@@ -384,6 +383,7 @@ static int press_notes(void)
     return n;
 }
 
+/* 알림 창마다: 처음 본 때가 게임 시작을 누른 뒤였는지, 몇 번 눌렀는지, 마지막으로 누른 때 */
 #define MAX_NOTES 32
 static struct { HWND w; BOOL after_click; int presses; ULONGLONG at; } notes[MAX_NOTES];
 static int nnotes;

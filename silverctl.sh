@@ -1695,8 +1695,9 @@ cmd_launcher_keeper() {
     fi
     # 게임시작이 실행기를 쓰는 동안에는 spwin /start가 창을 숨기고, 끄거나 멈추지도 않아요
     if play_starting; then sleep 3; continue; fi
-    # 기기 사양 알림을 닫고 (실행기를 보는 중에도), 보는 중이 아니면 창을 숨겨요. Wine 프로세스 하나로 둘 다 해요
-    if [ -f "$SHOW_FLAG" ]; then device_note >/dev/null 2>&1 || true; else device_note hide >/dev/null 2>&1 || true; fi
+    # 숨긴 실행기에 뜬 기기 사양 알림을 닫고 창을 숨겨요 (Wine 프로세스 하나로 둘 다). 사용자가 실행기를 보는 중이면 아무것도
+    # 누르지 않아요: 같은 크기의 다른 안내 창일 수도 있고, 보는 사람이 직접 닫으면 돼요
+    [ -f "$SHOW_FLAG" ] || device_note hide >/dev/null 2>&1 || true
     # 게임 중에는 실행기를 그대로 두니 15초에 한 번만 봐요. spwin은 부를 때마다 Wine 프로세스를 하나 띄워요
     # (맥 2026-12-12: 3초마다 부르면 게임을 켜는 2분 동안 35번)
     if game_up; then sleep 15; continue; fi
