@@ -419,9 +419,13 @@ final class Runner: ObservableObject {
         if gameRunning, s["gpu_stall"] == "1", let after = Int(s["gpu_stall_after"] ?? ""), after >= 0, after <= Self.gpuRestartWithin,
            Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: "gpuAutoRestartAt") > 600 {
             UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "gpuAutoRestartAt")
-            let text = String(localized: "게임 화면이 그래픽 멈춤(GPU 응답 없음)으로 멈춰서, 게임을 껐다가 다시 켜요.")
+            var text = String(localized: "게임 화면이 그래픽 멈춤(GPU 응답 없음)으로 멈춰서, 게임을 껐다가 다시 켜요.")
             logLine(text)
-            showNotice(text)
+            let fixes = gpuStallFixes()
+            if !fixes.isEmpty { text += " " + String(localized: "또 멈추면 아래 설정을 꺼 보세요. 다음 게임시작부터 적용돼요.") }
+            showNotice(text, actions: fixes)
+            // 끈 뒤 감시꾼이 남기는 GPU 멈춤 기록(gpu_crash)으로 같은 알림을 또 띄우지 않게 해요
+            UserDefaults.standard.set(Date().timeIntervalSince1970 + 120, forKey: "gpuCrashSeen")
             warmBlocked = true
             run(["stop"]) { _, _ in self.play() }
         }
@@ -1068,6 +1072,20 @@ final class Runner: ObservableObject {
                 })
     }
     /// 설정 하나를 끄고, 되면 알려요 (GPU 멈춤 알림의 단추)
+    /// 그래픽 멈춤 뒤에 권하는 설정 끄기 단추: 지금 켜져 있는 것만, 멈춤과 엮인 순서대로 (Metal 4, MetalFX, FSR→MetalFX)
+    func gpuStallFixes() -> [(title: String, run: () -> Void)] {
+        var a: [(title: String, run: () -> Void)] = []
+        if settings["metal4"] == "1" {
+            a.append((title: String(localized: "Metal 4 끄기"), run: { self.turnOff("metal4", String(localized: "Metal 4를 껐어요. 다음 게임시작부터 Metal 3 방식으로 그려요.")) }))
+        }
+        if settings["metalfx"] != "0" {
+            a.append((title: String(localized: "MetalFX 끄기"), run: { self.turnOff("metalfx", String(localized: "MetalFX를 껐어요. 다음에 게임을 켜면 게임 설정에서 안티에일리어싱을 TSR이나 FSR로 골라 주세요.")) }))
+        }
+        if settings["fsr_metalfx"] == "1" {
+            a.append((title: String(localized: "FSR→MetalFX 끄기"), run: { self.turnOff("fsr_metalfx", String(localized: "FSR→MetalFX를 껐어요. 다음 게임시작부터 적용돼요.")) }))
+        }
+        return a
+    }
     func turnOff(_ k: String, _ done: String) {
         settings[k] = "0"
         run(["set", k, "0"], quiet: true) { _, ok in
@@ -1698,6 +1716,8 @@ struct ContentView: View {
                     Text("게임 화면이 그래픽 멈춤(GPU 응답 없음)으로 멈췄어요. 소리는 나도 기다려서는 풀리지 않아요. 강제 종료한 뒤 다시 켜 주세요.")
                         .font(.system(size: 12, weight: .medium))
                     Button("강제 종료") { r.stopWine() }
+                    // 또 멈추지 않게 권하는 설정 (다음 게임시작부터 적용)
+                    ForEach(Array(r.gpuStallFixes().enumerated()), id: \.offset) { _, f in Button(f.title) { f.run() } }
                     Button("문제 보고…") { r.makeReport() }
                 }
             } else if r.hung {
