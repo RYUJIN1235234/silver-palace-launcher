@@ -1103,6 +1103,9 @@ final class Runner: ObservableObject {
         if settings["metalfx"] != "0" {
             a.append((title: String(localized: "MetalFX 끄기"), run: { self.turnOff("metalfx", String(localized: "MetalFX를 껐어요. 다음에 게임을 켜면 게임 설정에서 안티에일리어싱을 TSR이나 FSR로 골라 주세요.")) }))
         }
+        if settings["raytracing"] == "1" {   // 12/20 16:35 멈춤: 레이 트레이싱 판에서 D3DMetal이 "Unknown geometry type"으로 멈췄어요
+            a.append((title: String(localized: "레이 트레이싱 끄기"), run: { self.turnOff("raytracing", String(localized: "레이 트레이싱을 껐어요. 다음 게임시작부터 적용돼요.")) }))
+        }
         if settings["fsr_metalfx"] == "1" {
             a.append((title: String(localized: "FSR→MetalFX 끄기"), run: { self.turnOff("fsr_metalfx", String(localized: "FSR→MetalFX를 껐어요. 다음 게임시작부터 적용돼요.")) }))
         }
