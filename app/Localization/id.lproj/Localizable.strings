@@ -601,7 +601,6 @@
 "이벤트" = "Event";
 "소식" = "Berita";
 "게임 창이 맨 앞에 있던 때만 재요. 타이틀과 로그인 화면(창이 뜨고 처음 몇 분)은 빼요. 기록 수준은 설정 > 고급에서 바꿔요." = "Diukur hanya saat jendela game ada di depan. Layar judul dan login (beberapa menit pertama setelah jendela terbuka) tidak dihitung. Ubah tingkat perekaman di Pengaturan > Lanjutan.";
-"record는 full 또는 light" = "record harus full atau light";
 "공식 공지와 패치 노트를 다시 열어요" = "Tampilkan lagi pengumuman resmi dan catatan patch";
 "닫기 (위쪽 ‘공지’로 다시 열어요)" = "Tutup (buka lagi dengan ‘Pengumuman’ di atas)";
 "설명 접기" = "Sembunyikan penjelasan";

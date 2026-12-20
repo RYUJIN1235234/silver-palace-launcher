@@ -601,7 +601,6 @@
 "이벤트" = "Event";
 "소식" = "News";
 "게임 창이 맨 앞에 있던 때만 재요. 타이틀과 로그인 화면(창이 뜨고 처음 몇 분)은 빼요. 기록 수준은 설정 > 고급에서 바꿔요." = "Measured only while the game window is in front. The title and login screens (the first few minutes after the window opens) don't count. Change the recording level in Settings > Advanced.";
-"record는 full 또는 light" = "record must be full or light";
 "공식 공지와 패치 노트를 다시 열어요" = "Show the official notices and patch notes again";
 "닫기 (위쪽 ‘공지’로 다시 열어요)" = "Close (open again with ‘Notices’ at the top)";
 "설명 접기" = "Hide details";
