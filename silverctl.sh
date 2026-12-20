@@ -2688,15 +2688,20 @@ gpu_live_start() { # <게임 pid>
 }
 # 버리는 줄이 GPU_STALL_SECS초 넘게 이어지면 화면이 멈춘 걸로 봐요 (한 번 시간을 넘기고 곧 풀리는 판도 있어서 바로 알리지 않아요).
 # 앱이 띠로 알리고, 판이 끝나면 gpu_crash_scan이 GPU 멈춤 기록을 남겨요.
+# 멈추면 macOS가 버린 작업마다 한 줄씩 1초에 1000줄 넘게 찍어요 (맥 12/20: 10초에 11,747줄, 2.9MB). 멈춤 표시를 남기거나
+# 파일이 GPU_LIVE_MAX바이트를 넘으면 받기를 그만둬요 (기록과 보고서에는 그때까지 받은 줄이면 충분해요).
 GPU_STALL_SECS=10
+GPU_LIVE_MAX=8000000
 gpu_live_check() { # <지금> ; 상태는 전역 gls_first, gls_n
   local n
   [ -f "$GPU_LIVE" ] || return 0
+  [ -f "$GPU_LIVE_PID" ] || return 0   # 이번 판은 이미 그만 받았어요
+  [ "$(stat -f%z "$GPU_LIVE" 2>/dev/null || echo 0)" -le $GPU_LIVE_MAX ] || gpu_live_stop
   n="$(LC_ALL=C grep -ac 'SubmissionsIgnored' "$GPU_LIVE" 2>/dev/null || true)"; [[ "$n" =~ ^[0-9]+$ ]] || n=0
   [ "$n" -gt 0 ] || return 0
   if [ -z "$gls_first" ]; then gls_first=$1; gls_n=$n; return 0; fi
   if [ ! -f "$GPUSTALL_FLAG" ] && [ $(( $1 - gls_first )) -ge $GPU_STALL_SECS ] && [ "$n" -gt "$gls_n" ]; then
-    echo "$1" > "$GPUSTALL_FLAG"
+    echo "$1" > "$GPUSTALL_FLAG"; gpu_live_stop
   fi
   return 0
 }
