@@ -755,3 +755,4 @@
 "셰이더 캐시를 지울까요?" = "Limpar o cache de shaders?";
 "셰이더 캐시를 지웠어요." = "Cache de shaders limpo.";
 "지금 캐시를 모두 지워요. 백업은 그대로 둬요. 다음 몇 판은 캐시를 다시 만드느라 끊길 수 있어요." = "Apaga todo o cache atual. Os backups ficam. As próximas partidas podem engasgar enquanto o cache é recriado.";
+"DX11은 게임 안 장면 품질을 낮음으로 둘 맥에만 추천해요. 더 높이면 나뭇잎과 꽃에 검은 점이 생겨요." = "O DX11 só é recomendado para Macs que vão usar a qualidade de cena do jogo em Baixa. Acima de Baixa, aparecem pontos pretos nas folhas e flores.";

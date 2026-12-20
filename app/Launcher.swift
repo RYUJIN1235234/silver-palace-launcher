@@ -2455,6 +2455,10 @@ struct SettingsPanel: View {
                 } else if r.settings["dx"] == "11" {
                     Text("DX11은 게임 안 로그인 창이 까맣게 나올 수 있어요.").font(.caption).foregroundStyle(Ink.waiting)
                 }
+                // 게임의 DX11 경로 문제 (윈도우도 같아요): 장면 품질이 낮음보다 높으면 흔들리는 잎과 꽃에 검은 점무늬가 깜빡여요
+                if !isD3DMetal || r.settings["dx"] == "11" {
+                    Text("DX11은 게임 안 장면 품질을 낮음으로 둘 맥에만 추천해요. 더 높이면 나뭇잎과 꽃에 검은 점이 생겨요.").font(.caption).foregroundStyle(Ink.waiting)
+                }
                 if isD3DMetal || r.arm64Wine { Toggle("MetalFX 업스케일러 (DLSS)", isOn: r.toggle("metalfx")) }   // arm64 Wine은 DXMT로 MetalFX를 써요
                 // D3DMetal: 판과 바꾸기 메뉴 한 줄. 아직 없으면 받기 단추를 바로 보여요
                 LabeledContent("D3DMetal") {
