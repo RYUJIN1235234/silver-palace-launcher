@@ -2883,7 +2883,8 @@ gpu_live_check() { # <지금> ; 상태는 전역 gls_first, gls_n
   [ -f "$GPU_LIVE_PID" ] || return 0   # 이번 판은 이미 그만 받았어요
   # D3DMetal이 fault를 남기면 그 판은 그림이 바로 멈췄어요 (12/20 16:35): 기다리지 않고 멈춤으로 봐요
   if LC_ALL=C grep -aq '\[D3DMetal[]:]' "$GPU_LIVE" 2>/dev/null; then
-    [ -f "$GPUSTALL_FLAG" ] || echo "$1" > "$GPUSTALL_FLAG"
+    # MetalFX/Metal 4 멈춤 수에는 넣지 않아요 (레이 트레이싱 쪽 안내가 따로 떠요). 그 순간의 로그만 떠 둬요
+    if [ ! -f "$GPUSTALL_FLAG" ]; then echo "$1" > "$GPUSTALL_FLAG"; incident_capture gpu-fault & inc_done=1; fi
     gpu_live_stop; return 0
   fi
   n="$(LC_ALL=C grep -ac 'SubmissionsIgnored' "$GPU_LIVE" 2>/dev/null || true)"; [[ "$n" =~ ^[0-9]+$ ]] || n=0
