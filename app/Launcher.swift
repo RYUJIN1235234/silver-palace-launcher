@@ -1071,7 +1071,6 @@ final class Runner: ObservableObject {
                     }
                 })
     }
-    /// 설정 하나를 끄고, 되면 알려요 (GPU 멈춤 알림의 단추)
     /// 그래픽 멈춤 뒤에 권하는 설정 끄기 단추: 지금 켜져 있는 것만, 멈춤과 엮인 순서대로 (Metal 4, MetalFX, FSR→MetalFX)
     func gpuStallFixes() -> [(title: String, run: () -> Void)] {
         var a: [(title: String, run: () -> Void)] = []
@@ -1086,6 +1085,7 @@ final class Runner: ObservableObject {
         }
         return a
     }
+    /// 설정 하나를 끄고, 되면 알려요 (GPU 멈춤 알림의 단추)
     func turnOff(_ k: String, _ done: String) {
         settings[k] = "0"
         run(["set", k, "0"], quiet: true) { _, ok in
