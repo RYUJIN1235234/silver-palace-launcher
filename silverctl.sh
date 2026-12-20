@@ -423,8 +423,9 @@ vram_cap_mb() {
 w() { wine_env "$WINE_DIR/bin/wine" "$@"; }
 wserver() { wine_env "$WINE_DIR/bin/wineserver" "$@"; }
 reg_add() { WINEDLLOVERRIDES="mscoree,mshtml=${WINEDLLOVERRIDES:+;$WINEDLLOVERRIDES}" w reg add "$@" /f >/dev/null 2>&1 || die "레지스트리 설정 실패: %s" "$*"; }
-need_wine()   { [ -x "$WINE_DIR/bin/wine" ] || die "Wine이 없어요. 먼저 ./silverctl.sh setup"; }
-need_prefix() { need_wine; [ -d "$DRIVE_C" ] || die "Windows 환경이 없어요. 먼저 ./silverctl.sh setup"; }
+# 앱에서는 첫 화면의 큰 단추(설치 시작/준비 시작)가 setup을 돌려요. 그래서 명령 이름 대신 그 단추를 알려요.
+need_wine()   { [ -x "$WINE_DIR/bin/wine" ] || die "게임 실행 도구가 아직 준비되지 않았어요. 첫 화면의 큰 단추를 눌러 준비해 주세요."; }
+need_prefix() { need_wine; [ -d "$DRIVE_C" ] || die "게임 실행 도구가 아직 준비되지 않았어요. 첫 화면의 큰 단추를 눌러 준비해 주세요."; }
 
 # 이슈 #6: 같은 맥이 macOS 26.2에서는 창 없이 메모리만 늘고, 27로 올리니 켜졌어요. 이슈 #7의 맥(26.6.2)은 게임 창까지 떴어요.
 # 확인된 맥이 한 대라 막지는 않고 알리기만 해요. 런처 자체는 macOS 14부터 돌아요.
@@ -446,8 +447,18 @@ check_mac() {
   [ "$(uname -m)" = arm64 ] || die "Apple Silicon 맥(M1 이상)에서만 돼요."
   [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ] || die "macOS 14 Sonoma 이상이 필요해요."
   if ! rosetta_ok; then
-    die "Rosetta 2가 없어요. 터미널에서: softwareupdate --install-rosetta --agree-to-license"
+    die "Rosetta가 설치되어 있지 않아요. ‘Rosetta 설치’를 누르면 설치해요 (맥 암호를 물어요)."
   fi
+}
+# Rosetta 2: 인텔용 프로그램(Wine)을 돌리는 macOS 구성 요소. 터미널 대신 macOS 암호 창 하나로 설치해요.
+cmd_install_rosetta() {
+  rosetta_ok && { echo "rosetta=ok"; return 0; }
+  say "Rosetta 설치하기"
+  progress - "macOS가 암호를 물으면 맥 로그인 암호를 넣어 주세요."
+  osascript -e 'do shell script "/usr/sbin/softwareupdate --install-rosetta --agree-to-license" with administrator privileges' >/dev/null 2>&1 \
+    || die "Rosetta를 설치하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요."
+  rosetta_ok || die "Rosetta를 설치하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요."
+  echo "rosetta=ok"
 }
 
 cmd_install_runtime() { # [--from <tar.xz>]   Wine을 실버 와인 최신판으로 바꿔요 (--from: 직접 빌드한 꾸러미)
@@ -995,8 +1006,7 @@ cmd_install_launcher() { # [설치 프로그램 .exe]
   # 설치 위치는 처음 값(C:\Program Files\SilverPalaceLauncherGlobal)을 그대로 둬요. C: 안은 데이터 폴더를 외장 디스크로
   # 옮겼어도 그 디스크에 써져요. Z:\Volumes\… (외장 디스크를 직접 고른 경로)는 실버 와인 sp11까지는 설치 창이 남은 공간을
   # 못 읽어 -1B로 보여서 막혀요 (silver_volume_root, runtime/build-wine.sh).
-  echo "설치 창이 뜨면 안내대로 진행해요. 설치 위치는 C:\\Program Files\\SilverPalaceLauncherGlobal 그대로 두세요 (Z:\\Volumes\\… 경로를 고르면 남은 공간이 -1B로 나와요)."
-  echo "설치가 끝나고 창을 닫으면 런처가 실행 파일을 찾아요."
+  progress - "설치 창이 뜨면 ‘설치’를 눌러 주세요. 설치 위치는 바꾸지 말고 그대로 두세요."
   apply_settings
   # 설치 프로그램은 마지막에 공식 실행기를 켜요. 예전에는 모든 Wine 프로세스가 끝나기를(wineserver -w) 기다려서, 공식 실행기를
   # 닫아도(트레이로 숨어요) ‘설치 프로그램 실행’에서 계속 멈춰 있었어요 (12/16 폴란드 보고). 이제 설치 프로그램이 끝나거나,
@@ -2324,7 +2334,23 @@ cmd_setup() {
   [ -d "$ENGINE_DIR/d3dmetal" ] || { warn "D3DMetal이 없어서 DXMT(DX11 전용)로 둬요. UE5 DX12 게임에는 GPTK가 필요해요."; cmd_set engine dxmt >/dev/null; }
   engine_apply "$(setting engine)"
   echo "엔진: $(engine_current)"
-  echo "준비 끝. 다음: install <설치파일.exe> 또는 link-game <폴더> → probe → play"
+  [ "${SILVER_UI:-0}" = 1 ] || echo "준비 끝. 다음: install <설치파일.exe> 또는 link-game <폴더> → probe → play"
+}
+# 처음 설치를 단추 한 번으로 (앱의 ‘설치 시작’): 공간 확인 → 게임 실행 도구 준비(setup) → 공식 실행기 설치 → 게임 받기.
+# 끝난 단계는 건너뛰어요. 단계마다 install_step=<n>/3 줄을 찍어서 앱 카드가 지금 몇 번째인지 보여 줘요.
+# 결과 줄은 get-game과 같아요 (space_short, launcher_missing, first_download). --force: 공간이 모자라도 받아요.
+cmd_install_all() {
+  local a force=0
+  for a in "$@"; do [ "$a" = --force ] && force=1; done
+  [ $force = 1 ] || space_check
+  if ! { [ -x "$WINE_DIR/bin/wine" ] && prefix_ok && [ ! -f "$PREFIX_PENDING" ]; }; then
+    echo "install_step=1/3"
+    cmd_setup
+  fi
+  if [ -n "$(exe_of game)" ] && [ -f "$(exe_of game)" ]; then echo "game_ready=1"; return 0; fi
+  local l; l="$(exe_of launcher)"
+  if [ -z "$l" ] || [ ! -f "$l" ]; then echo "install_step=2/3"; else echo "install_step=3/3"; fi
+  cmd_get_game --force   # 공간은 위에서 봤어요
 }
 
 # ---------- 게임 그래픽 설정: 프리셋, 전원에 따른 자동 전환, 백업과 되돌리기 ----------
@@ -4865,7 +4891,7 @@ main() {
   runtime_migrate
   settings_migrate
   case "$c" in
-    setup) cmd_setup ;; install-runtime) cmd_install_runtime "$@" ;; init-prefix) cmd_init_prefix ;;
+    setup) cmd_setup ;; install-all) cmd_install_all "$@" ;; install-rosetta) cmd_install_rosetta ;; install-runtime) cmd_install_runtime "$@" ;; init-prefix) cmd_init_prefix ;;
     gptk-import) cmd_gptk_import "$@" ;; d3dmetal-license) cmd_d3dmetal_license "$@" ;; get-d3dmetal) cmd_get_d3dmetal "$@" ;; engine) cmd_engine "$@" ;;
     install|install-launcher) cmd_install_launcher "$@" ;; get-game) cmd_get_game "$@" ;; get-installer) cmd_get_installer ;; set-exe) cmd_set_exe "$@" ;;
     open-c) cmd_open_c ;; open-game) cmd_open_game ;;

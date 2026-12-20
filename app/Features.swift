@@ -1067,22 +1067,33 @@ struct DiagItem: Identifiable {
     var color: Color {
         switch state { case "ok": Ink.ready; case "warn": Ink.waiting; default: Ink.danger }
     }
+    /// 쉬운 이름. 기술 이름(Wine, D3DMetal 같은)은 마우스를 올리면 보여요 (techName)
     var title: String {
         switch id {
         case "disk": String(localized: "데이터 폴더 디스크")
-        case "runtime": String(localized: "Wine 런타임")
-        case "prefix": String(localized: "Windows 환경")
-        case "rosetta": "Rosetta 2"
+        case "runtime": String(localized: "게임 실행 도구")
+        case "prefix": String(localized: "게임용 Windows 폴더")
+        case "rosetta": String(localized: "인텔 앱 지원 (Rosetta)")
         case "macos": "macOS"
         case "memory": String(localized: "메모리")
-        case "graphics": String(localized: "그래픽 엔진")
+        case "graphics": String(localized: "그래픽 변환")
         case "game": String(localized: "게임 파일")
         case "launcher": String(localized: "공식 실행기")
         case "download": String(localized: "게임 받기")
         case "space": String(localized: "남은 공간")
-        case "leftovers": String(localized: "남은 Wine 프로세스")
+        case "leftovers": String(localized: "꺼지지 않은 프로그램")
         case "network": String(localized: "인터넷 연결")
         default: id
+        }
+    }
+    var techName: String {
+        switch id {
+        case "runtime": "Wine"
+        case "prefix": "Wine prefix (C:)"
+        case "rosetta": "Rosetta 2"
+        case "graphics": "D3DMetal / DXMT"
+        case "leftovers": "wineserver"
+        default: ""
         }
     }
     var detail: String {
@@ -1091,17 +1102,18 @@ struct DiagItem: Identifiable {
         case "disk": return ok ? String(localized: "연결되어 있어요") : String(localized: "데이터 폴더가 있는 디스크가 연결되어 있지 않아요. 디스크를 연결해 주세요.")
         case "runtime":
             if ok { return value.isEmpty ? String(localized: "설치되어 있어요") : value }
-            return state == "warn" ? String(localized: "새 실버 와인이 있어요. 바꾸기를 누르면 받아서 바꿔요.") : String(localized: "설치되어 있지 않아요.")
-        case "prefix": return ok ? String(localized: "준비되어 있어요") : String(localized: "아직 만들어지지 않았어요.")
-        case "rosetta": return ok ? String(localized: "설치되어 있어요") : String(localized: "설치되어 있지 않아요. 터미널에서 softwareupdate --install-rosetta 를 실행해 주세요.")
+            return state == "warn" ? String(localized: "새 판이 있어요. 바꾸기를 누르면 받아서 바꿔요.")
+                                   : String(localized: "아직 없어요. 준비하기를 누르면 받아요 (약 295MB).")
+        case "prefix": return ok ? String(localized: "준비되어 있어요") : String(localized: "아직 없거나 덜 만들어졌어요. 준비하기를 누르면 다시 만들어요.")
+        case "rosetta": return ok ? String(localized: "설치되어 있어요") : String(localized: "없어요. 설치하기를 누르면 macOS가 맥 암호를 한 번 물어요.")
         case "macos": return ok ? value : MacNotice.text
         case "memory": return ok ? Fmt.memory((Int64(value) ?? 0) * 1_048_576) : MacNotice.ramText
-        case "graphics": return ok ? value : String(localized: "D3DMetal이 없어서 DXMT(DX11)로만 켜요. 설정 > 그래픽에서 가져올 수 있어요.")
+        case "graphics": return ok ? value : String(localized: "기본 모드(DX11)로 켜요. 설정 > 그래픽에서 Apple 그래픽 파일을 가져오면 더 잘 돌아요.")
         case "game":
-            if !ok { return String(localized: "게임 파일을 찾지 못했어요.") }
+            if !ok { return String(localized: "아직 설치되어 있지 않아요. 첫 화면의 큰 단추로 설치해요.") }
             return value.isEmpty ? String(localized: "있어요") : String(localized: "버전 \(value)")
         case "launcher":
-            if state == "fail" { return String(localized: "공식 실행기를 찾지 못했어요.") }
+            if state == "fail" { return String(localized: "아직 설치되어 있지 않아요. 게임을 설치할 때 같이 깔려요.") }
             switch value {
             case "game": return String(localized: "게임을 켜 둔 상태예요")
             case "shown": return String(localized: "창이 열려 있어요")
@@ -1124,22 +1136,28 @@ struct DiagItem: Identifiable {
             case "warn": return String(localized: "\(free) 남았어요. 패치를 받기에 빠듯할 수 있어요.")
             default: return String(localized: "\(free) 남았어요")
             }
-        case "leftovers": return ok ? String(localized: "없어요") : String(localized: "게임과 실행기가 꺼져 있는데 Wine이 남아 있어요. 런처 고치기로 정리할 수 있어요.")
-        case "network": return ok ? String(localized: "연결되어 있어요") : String(localized: "GitHub에 닿지 않아요. 인터넷 연결을 확인해 주세요.")
+        case "leftovers": return ok ? String(localized: "없어요") : String(localized: "게임을 껐는데 뒤에서 아직 돌고 있어요. 정리하기를 누르면 끝내요.")
+        case "network": return ok ? String(localized: "연결되어 있어요") : String(localized: "인터넷에 닿지 않아요. Wi-Fi나 인터넷 연결을 확인해 주세요.")
         default: return value
         }
     }
 }
 
-/// Settings > Advanced: one button that checks everything and shows what is wrong, with a fix button where there is one
+/// Settings > Advanced: ‘자동으로 고치기’ (check, fix everything fixable in order, check again) on top, then each
+/// result line with its own fix button for people who want to fix one thing.
 struct DiagnosisSection: View {
     @ObservedObject var r: Runner
     @State private var recheck = false   // 고치기 단추를 눌렀으면 그 일이 끝난 뒤 다시 점검해요
 
     var body: some View {
         Section {
-            Button(r.diagnosing ? LocalizedStringKey("점검하는 중…") : LocalizedStringKey("한 번에 점검")) { r.diagnose() }
-                .disabled(r.diagnosing)
+            HStack {
+                Button(r.fixing ? LocalizedStringKey("고치는 중…") : LocalizedStringKey("자동으로 고치기")) { r.autoFix() }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(r.busy || r.fixing || r.gameRunning)
+                Button(r.diagnosing ? LocalizedStringKey("점검하는 중…") : LocalizedStringKey("점검만 하기")) { r.diagnose() }
+                    .disabled(r.diagnosing || r.fixing)
+            }
             ForEach(r.diagnosis) { d in
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: d.icon).foregroundStyle(d.color)
@@ -1148,14 +1166,15 @@ struct DiagnosisSection: View {
                         Text(verbatim: d.detail).font(.caption).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    .help(d.techName)
                     Spacer()
                     fix(d)
                 }
             }
         } header: {
-            Text("점검")
+            Text("점검과 고치기")
         } footer: {
-            Text("Wine, Windows 환경, 게임 파일, 남은 공간, 공식 실행기, 인터넷 연결을 확인만 해요. 아무것도 바꾸지 않아요.")
+            Text("뭐가 문제인지 몰라도 ‘자동으로 고치기’만 누르면 돼요. 점검한 뒤 빠진 것을 설치하고, 꺼지지 않은 프로그램을 끄고, 설정을 다시 맞춰요. 게임 파일과 게임 설정은 건드리지 않아요.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .onChange(of: r.busy) { _, busy in
@@ -1165,10 +1184,11 @@ struct DiagnosisSection: View {
 
     @ViewBuilder func fix(_ d: DiagItem) -> some View {
         switch (d.id, d.state) {
-        case ("runtime", "warn"): Button("바꾸기") { recheck = true; r.updateRuntime() }.disabled(r.maintenanceBlocked)
-        case ("runtime", "fail"), ("prefix", "fail"): Button("Wine 준비하기") { recheck = true; r.run(["setup"]) }.disabled(r.busy)
-        case ("leftovers", "warn"): Button("런처 고치기") { recheck = true; r.repair() }.disabled(r.busy || r.gameRunning)
-        case ("download", "warn"): Button("이어 받기") { recheck = true; r.resumeDownload() }.disabled(r.busy || r.gameRunning)
+        case ("runtime", "warn"): Button("바꾸기") { recheck = true; r.updateRuntime() }.disabled(r.maintenanceBlocked || r.fixing)
+        case ("runtime", "fail"), ("prefix", "fail"): Button("준비하기") { recheck = true; r.run(["setup"]) }.disabled(r.busy || r.fixing)
+        case ("rosetta", "fail"): Button("설치하기") { recheck = true; r.installRosetta() }.disabled(r.busy || r.fixing)
+        case ("leftovers", "warn"): Button("정리하기") { recheck = true; r.repair() }.disabled(r.busy || r.fixing || r.gameRunning)
+        case ("download", "warn"): Button("이어 받기") { recheck = true; r.resumeDownload() }.disabled(r.busy || r.fixing || r.gameRunning)
         case ("macos", "warn"): Button("소프트웨어 업데이트 열기") { MacNotice.openSoftwareUpdate() }
         default: EmptyView()
         }

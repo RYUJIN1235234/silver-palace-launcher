@@ -46,6 +46,8 @@ final class Runner: ObservableObject {
     @Published var stage = ""              // 마지막 '==> ' 줄
     @Published var stageDetail = ""        // progress 줄의 설명
     @Published var progress: Double?       // 0...1, 모르면 nil
+    @Published var installStep: String?    // 단추 한 번 설치(install-all)의 지금 단계 "2/3", 아니면 nil
+    @Published var fixing = false          // 자동으로 고치기(autoFix)가 점검과 고치기를 이어서 하는 중
     @Published var lastError: String?
     var lastErrorKey: String?              // 오류 문장의 틀(번역 전 한국어): 해결 단추를 고르는 데 써요
     private var lastRun: (args: [String], then: ((String, Bool) -> Void)?)?   // 마지막으로 보이게 돌린 명령과 그 뒤처리
@@ -277,7 +279,7 @@ final class Runner: ObservableObject {
 
     func run(_ args: [String], quiet: Bool = false, then: ((String, Bool) -> Void)? = nil) {
         if !quiet {
-            busy = true; stage = ""; stageDetail = ""; progress = nil; lastError = nil; lastErrorKey = nil; lastRun = (args, then)
+            busy = true; stage = ""; stageDetail = ""; progress = nil; installStep = nil; lastError = nil; lastErrorKey = nil; lastRun = (args, then)
             log += "\n$ silverctl \(args.joined(separator: " "))\n"
         }
         let p = Process()
@@ -343,6 +345,7 @@ final class Runner: ObservableObject {
             }
             guard !quiet else { continue }
             if l.hasPrefix("game_kb=") { verifyTotal = (UInt64(l.dropFirst(8)) ?? 0) * 1024; continue }
+            if l.hasPrefix("install_step=") { installStep = String(l.dropFirst(13)); continue }
             var shown = L10n.message(l)
             if l.hasPrefix("==> ") {
                 stage = L10n.message(String(l.dropFirst(4))); stageDetail = ""; progress = nil
@@ -1411,6 +1414,83 @@ final class Runner: ObservableObject {
             self.poll()
         }
     }
+    /// 단추 한 번 설치: 게임 실행 도구 준비 → 공식 실행기 설치 → 게임 받기를 이어서 해요 (silverctl install-all).
+    /// 끝난 단계는 건너뛰고, 결과는 getGame과 같이 다뤄요 (공간 부족 알림, 실행 파일을 못 찾으면 notFound, 첫 받기 안내).
+    func installAll(notFound: @escaping () -> Void) {
+        runDownload(["install-all"]) { out, ok in
+            self.refresh { if ok && out.contains("launcher_missing=1") && !self.hasGame { notFound() } }
+            self.firstDownloadNotice(out, ok)
+            self.poll()
+        }
+    }
+    func installRosetta(then: ((Bool) -> Void)? = nil) {
+        run(["install-rosetta"]) { _, ok in then?(ok) }
+    }
+
+    /// 자동으로 고치기: 점검(diagnose)하고, 고칠 수 있는 건 알맞은 순서로 이어서 고친 뒤 다시 점검해서 결과를 알려요.
+    /// 순서: Rosetta → (없으면) 게임 실행 도구 준비 또는 (오래됐으면) 새 실버 와인 → 런처 고치기(남은 프로그램 끄기, 설정과
+    /// 그래픽 파일 다시 맞추기) → 멈춘 받기 이어 받기. 하나라도 실패하면 거기서 멈추고, 그 오류의 해결 단추가 남아요.
+    /// 직접 해야 하는 것(디스크 연결, 인터넷, 공간, macOS 업데이트)은 마지막 알림에 적어요. 게임 파일은 건드리지 않아요.
+    func autoFix() {
+        guard !busy, !fixing else { return }
+        if gameRunning { showNotice(String(localized: "게임을 끈 뒤에 다시 눌러 주세요.")); return }
+        fixing = true
+        warmBlocked = true   // 고치는 동안 공식 실행기를 미리 켜지 않아요 (Wine 바꾸기와 고치기를 막아요)
+        diagnosing = true
+        run(["diagnose"], quiet: true) { out, _ in
+            let items = out.split(separator: "\n").compactMap { DiagItem(line: String($0)) }
+            self.diagnosis = items; self.diagnosing = false
+            func bad(_ id: String) -> DiagItem? { items.first { $0.id == id && $0.state != "ok" } }
+            if bad("disk") != nil {
+                self.fixing = false; self.warmBlocked = false
+                self.showNotice(String(localized: "데이터 폴더가 있는 디스크가 연결되어 있지 않아요. 디스크를 연결한 뒤 다시 눌러 주세요."))
+                return
+            }
+            var steps: [(@escaping (Bool) -> Void) -> Void] = []
+            if bad("rosetta") != nil { steps.append { done in self.installRosetta(then: done) } }
+            let needSetup = bad("runtime")?.state == "fail" || bad("prefix") != nil
+            if needSetup {
+                steps.append { done in self.run(["setup"]) { _, ok in done(ok) } }
+            } else {
+                // 받는 중에는 고치기가 받기를 끊어서 건너뛰어요 (silverctl repair도 막아요). 고치기가 공식 실행기를 꺼 두어서
+                // 그다음 새 실버 와인으로 바꾸기가 막히지 않아요
+                if !["downloading", "installing"].contains(self.dlState) {
+                    steps.append { done in self.run(["repair"]) { _, ok in done(ok) } }
+                }
+                if bad("runtime")?.state == "warn" && !self.runtimeCustom {
+                    steps.append { done in self.updateRuntime(then: done) }
+                }
+            }
+            if bad("download") != nil { steps.append { done in self.run(["download-resume"]) { _, ok in self.poll(); done(ok) } } }
+            var manual: [String] = []
+            if bad("network") != nil { manual.append(String(localized: "인터넷 연결을 확인해 주세요.")) }
+            if bad("space")?.state == "fail" { manual.append(String(localized: "저장 공간을 비우거나 설정 > 고급 > 데이터 폴더에서 외장 디스크로 옮겨 주세요.")) }
+            if bad("macos") != nil { manual.append(String(localized: "macOS를 최신으로 업데이트하면 더 잘 돌아요.")) }
+            let noGame = bad("game") != nil && bad("launcher") != nil
+            let finish = {
+                self.diagnose()
+                self.fixing = false; self.warmBlocked = false
+                self.warmTried = .distantPast   // 고치느라 꺼 둔 공식 실행기를 바로 다시 미리 켜요
+                var text = steps.isEmpty ? String(localized: "점검해 보니 고칠 게 없어요.") : String(localized: "다 고쳤어요. 하던 걸 다시 해 보세요.")
+                if !manual.isEmpty { text += " " + String(localized: "직접 해 주세요:") + " " + manual.joined(separator: " ") }
+                if noGame {
+                    self.showNotice(text + " " + String(localized: "게임은 아직 설치되어 있지 않아요."),
+                                    action: String(localized: "설치 시작")) { self.installAll { } }
+                } else {
+                    self.showNotice(text + " " + String(localized: "그래도 안 되면 ‘문제 보고…’로 알려 주세요."))
+                }
+            }
+            self.autoFixStep(steps, 0, finish: finish)
+        }
+    }
+    /// 자동으로 고치기의 단계를 차례로 돌려요. 하나가 실패하면 멈춰요 (그 오류 줄과 해결 단추가 남아요)
+    private func autoFixStep(_ steps: [(@escaping (Bool) -> Void) -> Void], _ i: Int, finish: @escaping () -> Void) {
+        guard i < steps.count else { return finish() }
+        let step = steps[i]
+        step { ok in
+            if ok { self.autoFixStep(steps, i + 1, finish: finish) } else { self.fixing = false; self.warmBlocked = false }
+        }
+    }
     /// 게임을 처음 받는 데 더 필요한 공간과 게임이 놓일 볼륨의 남은 공간 (바이트, silverctl status). 게임이 깔려 있거나
     /// 공식 실행기가 떠 있으면 필요한 공간은 0이고, 남은 공간은 재지 않아요 (nil).
     var diskNeed: Int64 { Int64(status["disk_need"] ?? "") ?? 0 }
@@ -1662,9 +1742,11 @@ struct Ornament: View {
 
 /// silverctl 오류 틀(번역 전 한국어 문장)의 한 조각으로 고르는 해결 방법
 enum ErrorFix {
-    case stop, showLauncher, log, moveDisk, graphics, retry, repair
+    case stop, showLauncher, log, moveDisk, graphics, retry, repair, setup, rosetta
     init?(key k: String) {
-        if k.contains("kernel32") || k.hasPrefix("Windows 환경을 만들지") { self = .repair }   // l10n: ignore (이슈 #17)
+        if k.hasPrefix("게임 실행 도구가 아직") { self = .setup }                       // l10n: ignore
+        else if k.hasPrefix("Rosetta가 설치되어") { self = .rosetta }                  // l10n: ignore
+        else if k.contains("kernel32") || k.hasPrefix("Windows 환경을 만들지") { self = .repair }   // l10n: ignore (이슈 #17)
         else if k.contains("끈 뒤에") { self = .stop }                                        // l10n: ignore
         else if k.contains("‘실행기 보기’") { self = .showLauncher }                      // l10n: ignore
         else if k.contains("‘기록’") { self = .log }                                     // l10n: ignore
@@ -1960,7 +2042,7 @@ struct ContentView: View {
     var primary: Primary {
         if !r.loaded { return .loading }
         if r.homeMissing { return .missing }
-        if r.busy { return .busy }
+        if r.busy || r.fixing { return .busy }
         if !r.wineReady { return .setup }
         if !r.hasGame { return .install }
         if r.gameRunning { return .running }
@@ -2268,10 +2350,13 @@ struct ContentView: View {
     var errorFix: (title: LocalizedStringKey, run: () -> Void)? {
         guard let fix = r.lastErrorKey.flatMap({ ErrorFix(key: $0) }) else {
             // 따로 고칠 길을 모르는 게임시작 오류는 고치기를 권해요
-            if r.lastCommand != "play" { return nil }
-            return ("고치기", { r.repair() })
+            // 따로 고칠 길을 모르는 오류는 점검하고 고칠 수 있는 걸 다 고치는 자동으로 고치기를 권해요
+            if r.lastCommand == "diagnose" { return nil }
+            return ("자동으로 고치기", { r.autoFix() })
         }
         switch fix {
+        case .setup: return r.hasGame ? ("준비 시작", { r.run(["setup"]) }) : ("설치 시작", { r.installAll { askExe = true } })
+        case .rosetta: return ("Rosetta 설치", { r.installRosetta() })
         case .stop: return ("종료", { r.stopWine() })
         case .showLauncher: return ("실행기 보기", { r.launcherWindow(true) })
         case .log: return ("기록", { showLog = true })
@@ -2280,7 +2365,7 @@ struct ContentView: View {
         case .retry:
             if r.lastCommand == nil { return nil }
             return ("다시 시도", { r.retryLast() })
-        case .repair: return ("고치기", { r.repair() })
+        case .repair: return ("자동으로 고치기", { r.autoFix() })
         }
     }
 
@@ -2348,6 +2433,9 @@ struct ContentView: View {
     }
     @ViewBuilder var otherLinks: some View {
         Button("종료") { r.stopWine() }.disabled(r.busy || !r.running)
+        // 무엇이 문제인지 몰라도 누르면 돼요: 점검하고 고칠 수 있는 걸 차례로 고친 뒤 결과를 알려요
+        Button("문제 해결") { r.autoFix() }.disabled(r.busy || r.fixing || r.gameRunning)
+            .help("점검하고, 고칠 수 있는 건 알아서 고쳐요. 게임 파일은 건드리지 않아요.")
         // 게임 폴더는 설정 > 게임으로 옮기고, 커뮤니티(디스코드)를 이 자리에 꺼내 놓아요
         if Community.discordURL != nil {
             Button("커뮤니티") { Community.openDiscord() }
@@ -2365,9 +2453,13 @@ struct ContentView: View {
                 Text(verbatim: downloadDetail)
                     .font(.system(size: 11)).foregroundStyle(.white.opacity(0.65)).lineLimit(2)
                 Spacer(minLength: 0)
-            } else if r.busy {
+            } else if r.busy || r.fixing {
                 HStack {
-                    Text(verbatim: r.stage.isEmpty ? String(localized: "작업 중") : r.stage).font(.system(size: 13, weight: .bold)).lineLimit(1)
+                    // 단추 한 번 설치는 몇 번째 단계인지, 자동으로 고치기는 점검 중인지 앞에 붙여요
+                    if let st = r.installStep {
+                        Text(verbatim: String(localized: "설치 \(st)")).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.6)).fixedSize()
+                    }
+                    Text(verbatim: !r.busy ? String(localized: "점검하는 중…") : r.stage.isEmpty ? String(localized: "작업 중") : r.stage).font(.system(size: 13, weight: .bold)).lineLimit(1)
                     Spacer(); showLogLink
                 }
                 Group {
@@ -2510,8 +2602,8 @@ struct ContentView: View {
             Text(verbatim: "\(current + 1)/3").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
         }
         .padding(.bottom, 1)
-        step(lamp(0), "준비 시작", done[0] ? String(localized: "준비됨") : String(localized: "실행 환경 받기 · 약 295MB"))
-        step(lamp(1), "공식 실행기", done[1] ? String(localized: "설치됨") : String(localized: "설치 창에서 약관에 동의해 주세요"))
+        step(lamp(0), "실행 도구", done[0] ? String(localized: "준비됨") : String(localized: "Windows 게임을 맥에서 켜는 도구 · 약 295MB"))
+        step(lamp(1), "공식 실행기", done[1] ? String(localized: "설치됨") : String(localized: "설치 창이 뜨면 ‘설치’만 눌러 주세요"))
         if r.diskNeed > 0, let free = r.diskFree {
             step(lamp(2), "게임 받기", String(localized: "남은 \(Fmt.bytes(free)) · 필요 \(Fmt.bytes(r.diskNeed))"))
         } else {
@@ -2532,7 +2624,9 @@ struct ContentView: View {
         case .loading: return String(localized: "확인하는 중…")
         case .missing: return String(localized: "데이터 폴더가 있는 디스크를 연결해 주세요: \(r.homeDisk)")
         case .busy: return r.stage.isEmpty ? String(localized: "작업 중이에요") : r.stage
-        case .setup: return String(localized: "처음 한 번 실행 환경을 준비해요 (약 295MB)")
+        case .setup: return r.hasGame
+            ? String(localized: "처음 한 번 게임 실행 도구를 준비해요 (약 295MB)")
+            : String(localized: "한 번 누르면 끝까지 설치해요: 실행 도구 → 공식 실행기 → 게임")
         case .install: return r.installer.isEmpty
             ? String(localized: "공식 사이트에서 설치 파일을 받아 공식 실행기를 설치하고, 이어서 게임(약 42GB)을 받아요")
             : String(localized: "받아 둔 실버 팰리스 설치 파일(.exe)") + ": " + short(r.installer)
@@ -2551,7 +2645,7 @@ struct ContentView: View {
         case .missing: String(localized: "디스크 없음")
         case .busy: r.verifyPercent.map { String(localized: "검증 중 \(String($0))%") }
             ?? r.progress.map { String(localized: "작업 중 \(Int($0 * 100))%") } ?? String(localized: "작업 중…")
-        case .setup: String(localized: "준비 시작")
+        case .setup: r.hasGame ? String(localized: "준비 시작") : String(localized: "설치 시작")
         case .install: r.installer.isEmpty ? String(localized: "다운로드") : String(localized: "게임 설치")
         case .download: String(localized: "게임 받기")
         case .downloading: r.dlState == "installing" ? String(localized: "설치 중…") : String(localized: "받는 중 \(r.dl["gb"] ?? "0")GB")
@@ -2563,7 +2657,7 @@ struct ContentView: View {
     var primaryEnabled: Bool { [.setup, .install, .download, .resume, .play].contains(primary) }
     func primaryAction() {
         switch primary {
-        case .setup: r.run(["setup"])
+        case .setup: if r.hasGame { r.run(["setup"]) } else { r.installAll { askExe = true } }
         case .install: r.getGame { askExe = true }
         case .download: r.gameUpdate()
         case .resume: if r.dlScheduled { r.downloadNow() } else { r.resumeDownload() }
@@ -3257,7 +3351,7 @@ struct SettingsPanel: View {
                 Toggle("멈춘 게임 자동 종료", isOn: r.toggle("auto_quit"))
                 Toggle("진단 기록 (게임이 느려져요)", isOn: r.toggle("wine_log"))
                 HStack {
-                    Button("런처 고치기") { r.repair() }.disabled(r.busy || r.gameRunning)
+                    Button("자동으로 고치기") { r.autoFix() }.disabled(r.busy || r.fixing || r.gameRunning)
                     Button("문제 보고…") { r.makeReport() }
                 }
             } header: {
@@ -3265,7 +3359,7 @@ struct SettingsPanel: View {
             } footer: {
                 FoldNote(lines: ["저사양 호환은 컷신에서 멈추거나 그래픽이 깨질 때 먼저 해 볼 설정을 한 번에 켜요: Metal 4, MetalFX, 레이 트레이싱, FSR 프레임 생성 끄기, 그래픽 메모리 줄이기, 게임 그래픽 ‘조용히’, 준비돼 있으면 저사양 Wine. 끄면 켜기 전 설정으로 돌아가요.",
                                  "진단 기록을 켜면 다음 게임시작부터 Wine과 그래픽 엔진이 하는 일을 로그에 적어요. 게임이 켜지지 않을 때만 켜고, 문제 보고를 보낸 뒤에는 꺼 주세요.",
-                                 "게임 창이 맨 앞에 있는데 30초 넘게 아무 반응이 없으면 멈춘 것으로 봐요. 자동 종료를 켜면 1분 더 기다린 뒤에 꺼요. 문제 보고는 개인 정보를 가린 영어 보고서로 GitHub 이슈를 열어요. 런처 고치기는 남은 Wine 프로세스를 끄고 Wine, Windows 환경 설정, 그래픽 파일을 다시 맞춰요 (게임 파일은 건드리지 않아요)."])
+                                 "게임 창이 맨 앞에 있는데 30초 넘게 아무 반응이 없으면 멈춘 것으로 봐요. 자동 종료를 켜면 1분 더 기다린 뒤에 꺼요. 문제 보고는 개인 정보를 가린 영어 보고서로 GitHub 이슈를 열어요. 자동으로 고치기는 먼저 점검하고, 빠진 것은 설치하고, 꺼지지 않은 프로그램을 끄고, 설정과 그래픽 파일을 다시 맞춰요 (게임 파일은 건드리지 않아요)."])
             }
             DiagnosisSection(r: r)
             Section {
