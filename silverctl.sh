@@ -37,6 +37,9 @@
 #   ./silverctl.sh config-backup [이름] | config-backups | config-restore <id>   게임 설정 파일 백업과 되돌리기
 #   ./silverctl.sh repair                고치기: 남은 Wine 프로세스를 끄고, Wine·Windows 환경 설정·그래픽 파일을 다시 맞춰요
 #                                        (게임 파일은 건드리지 않아요)
+#   ./silverctl.sh game-check            게임 파일 겉보기 검사 (읽기만 해요. 고치기는 공식 실행기의 복구로)
+#   ./silverctl.sh mac-check [--apply]   맥 사양 진단과 추천 설정 (--apply면 한 번에 넣어요)
+#   ./silverctl.sh power-switch          전원이 바뀐 순간 배터리 프리셋을 바로 맞춰요 (앱이 불러요)
 #   ./silverctl.sh memory | gfx-probe    메모리 지킴이가 보는 값 | 게임 없이 그래픽 엔진이 게임에 알려 주는 값 점검 (읽기만 해요)
 #   ./silverctl.sh stop | status | logs | settings | set <이름> <값> | wine-terminal | winecfg | open-c | open-game
 #
@@ -55,6 +58,9 @@
 #       raytracing(0/1, 기본 0. 켜면 D3DMetal이 DX12 레이 트레이싱(DXR)을 켜고 게임에 이 맥을 NVIDIA RTX 5090으로 알려요.
 #                  게임이 레이 트레이싱 항목을 높은 NVIDIA 카드에서만 보여 줘서예요. ACE가 어떻게 보는지 몰라요)
 #       vram_cap(0/1, 기본 0. 켜면 메모리 16GB 이하 맥에서 D3DMetal이 게임에 알려 주는 그래픽 메모리를 맥 메모리의 절반으로 줄여요)
+#       bg_fps(auto/0/15/20/30/45/60, 기본 30. 게임 창이 안 보일 때(가려짐, 최소화, 다른 데스크톱, 화면 잠금) 1초에 그리는 프레임 상한.
+#              실버 와인의 WINE_SILVER_HIDDEN_FPS로 넘겨요. auto는 Wine 기본값(기본 60, 저사양 30), 0은 끔)
+#       display_auto(0/1, 기본 1. 게임을 켤 때 주 화면이 바뀌었으면 게임 해상도를 그 화면에 맞추고, 화면마다 마지막 해상도를 기억해요)
 #       wine_log(0/1/2, 진단 기록: 게임을 켤 때 Wine과 DXMT가 하는 일을 실행기 로그에 적어요. 2는 1과 같아요. 느려져요)
 set -euo pipefail
 
@@ -175,7 +181,7 @@ download() { # <주소> <파일> <이름> [보낼 머리줄 파일 (베타 코�
 setting_default() {
   case "$1" in
     engine) echo d3dmetal ;; dx) echo auto ;; dxmt_fps|fsr_fps) echo off ;; refresh_hz) echo 0 ;; runtime_flavor) echo standard ;; pad_icons) echo game ;; metal_hud|retina|game_mode_force|auto_quit|power_preset|wine_log|web_gpu|vram_cap|raytracing|fsr_metalfx|accounts|pad_sdl) echo 0 ;;
-    left_cmd_ctrl|game_hangul|tpshell|launcher_bg|launcher_close|launcher_warm|mem_guard) echo 1 ;; record) echo full ;; metalfx) echo "$METALFX_DEFAULT" ;; metal4) echo 0 ;; log_keep_days|log_max_gb|dl_limit) echo 0 ;; shader_warm) echo ask ;; *) echo "" ;;
+    left_cmd_ctrl|game_hangul|tpshell|launcher_bg|launcher_close|launcher_warm|mem_guard) echo 1 ;; record) echo full ;; metalfx) echo "$METALFX_DEFAULT" ;; metal4) echo 0 ;; log_keep_days|log_max_gb|dl_limit) echo 0 ;; shader_warm) echo ask ;; bg_fps) echo 30 ;; display_auto) echo 1 ;; *) echo "" ;;
   esac
 }
 setting() { # <이름>
@@ -188,8 +194,9 @@ cmd_set() { # <이름> <값>
   case "$k" in
     engine) case "$v" in d3dmetal|dxmt) ;; *) die "engine은 d3dmetal 또는 dxmt" ;; esac ;;
     dx) case "$v" in auto|11|12) ;; *) die "dx는 auto, 11, 12" ;; esac ;;
-    metal_hud|retina|left_cmd_ctrl|metalfx|game_hangul|game_mode_force|auto_quit|tpshell|launcher_bg|launcher_close|launcher_warm|power_preset|mem_guard|web_gpu|metal4|vram_cap|raytracing|fsr_metalfx|accounts|pad_sdl)
+    metal_hud|retina|left_cmd_ctrl|metalfx|game_hangul|game_mode_force|auto_quit|tpshell|launcher_bg|launcher_close|launcher_warm|power_preset|mem_guard|web_gpu|metal4|vram_cap|raytracing|fsr_metalfx|accounts|pad_sdl|display_auto)
       case "$v" in 0|1) ;; *) die "%s는 0 또는 1" "$k" ;; esac ;;
+    bg_fps) case "$v" in auto|0|15|20|30|45|60) ;; *) die "bg_fps는 auto, 0, 15, 20, 30, 45, 60" ;; esac ;;
     extra_args) ;;
     env_vars) env_vars_check "$v" ;;
     dxmt_fps) case "$v" in off|auto|30|40|60|90|120) ;; *) die "dxmt_fps는 off, auto, 30, 40, 60, 90, 120" ;; esac ;;
@@ -246,7 +253,7 @@ cmd_set() { # <이름> <값>
         ( preset_restore "$(cat "$POWER_MARK")" ) >/dev/null 2>&1 || true
         rm -f "$POWER_MARK"
       fi ;;
-    dx|metalfx|metal4|raytracing|vram_cap|fsr_metalfx|tpshell|metal_hud|record|engine|wine_log|retina|env_vars|proxy|dxmt_fps|fsr_fps|refresh_hz|pad_sdl)
+    dx|metalfx|metal4|raytracing|vram_cap|fsr_metalfx|tpshell|metal_hud|record|engine|wine_log|retina|env_vars|proxy|dxmt_fps|fsr_fps|refresh_hz|pad_sdl|bg_fps)
       # dx는 arm64 Wine에서만: 그때 MetalFX(nvext) 값이 dx를 따라가고, 게임은 그걸 공식 실행기한테서 물려받아요
       if [ "$k" = dx ] && ! runtime_arm64; then :; else
       rm -f "$LAUNCHER_STALE"
@@ -281,7 +288,7 @@ env_vars_list() { # 설정 env_vars를 한 줄에 하나씩 (확인을 거친 �
 }
 cmd_settings() {
   local k
-  for k in engine metalfx metal4 raytracing vram_cap fsr_metalfx dx metal_hud record retina left_cmd_ctrl extra_args env_vars game_hangul game_mode_force auto_quit tpshell launcher_bg launcher_close launcher_warm power_preset runtime_flavor game_lang log_keep_days log_max_gb mem_guard wine_log pad_icons web_gpu start_preset accounts proxy dxmt_fps fsr_fps refresh_hz pad_sdl shader_warm dl_limit dl_hours; do
+  for k in engine metalfx metal4 raytracing vram_cap fsr_metalfx dx metal_hud record retina left_cmd_ctrl extra_args env_vars game_hangul game_mode_force auto_quit tpshell launcher_bg launcher_close launcher_warm power_preset runtime_flavor game_lang log_keep_days log_max_gb mem_guard wine_log pad_icons web_gpu start_preset accounts proxy dxmt_fps fsr_fps refresh_hz pad_sdl shader_warm dl_limit dl_hours bg_fps display_auto; do
     echo "$k=$(setting "$k")"
   done
   # 설정이 아니라 알림: 게임 모드를 강제로 켜는 도구(Xcode의 gamepolicyctl)가 있는지
@@ -306,6 +313,11 @@ wine_env() {
   # macOS가 게임의 그래픽 작업을 막은 일이 네 번(12/15-12/19) 모두 Metal 4였고, 끈 뒤 100분 넘게 한 번도 없어서 기본은 꺼요
   # (D3DM_MTL4=0, Metal 3 방식). D3DMetal 3은 이 값을 몰라서 그대로예요.
   if [ "$(setting metal4)" = 0 ]; then extra+=(D3DM_MTL4=0); fi
+  # 뒤로 간 게임의 프레임 상한 (설정 bg_fps, 기본 30): 실버 와인 sp3부터 안 보이는 게임 창(가려짐, 최소화, 다른 데스크톱, 화면 잠금)은
+  # WINE_SILVER_HIDDEN_FPS만큼만 그려요. Wine 기본값은 60(저사양 판 30)이라, 런처가 30을 넘겨 일반 Wine에서도 덜 그리게 해요.
+  # arm64 Wine은 a6-beta3부터 같은 이름을 읽어요 (그 전 판은 모르는 값이라 그냥 둬요). auto면 아무것도 넘기지 않아요.
+  local bf; bf="$(setting bg_fps)"
+  case "$bf" in 0|15|20|30|45|60) extra+=("WINE_SILVER_HIDDEN_FPS=$bf") ;; esac
   # 레이 트레이싱 (설정 raytracing, D3DMetal만): 게임은 레이 트레이싱 항목을 높은 NVIDIA 카드에서만 보여 줘요 (진짜 RTX 5060에서도
   # 안 뜬다는 글이 있어요). 그래서 DXR을 켜고(D3DM_SUPPORT_DXR, Read Me 기본값은 M1/M2 0, M3부터 1) DXGI 어댑터를 RTX 5090으로
   # 알려요. D3DMetal은 회사/장치 번호를 strtoull(0진법)로 읽어서 0x를 붙이고, 이름은 D3DM_DEVICE_DESCRIPTION이에요. 끄면 아무것도
@@ -1265,6 +1277,7 @@ cmd_play() { # [--official|--launcher|--direct]
   if ! game_up; then   # 그래픽이나 언어를 못 바꿔도 게임은 켜요
     ( start_preset_apply ) || true
     power_preset || true
+    ( display_auto_apply ) || true
     ( dx_apply ) || true
     ( hdr_off_apply ) >/dev/null 2>&1 || true
     game_lang_apply || true
@@ -2197,6 +2210,9 @@ cmd_status() {
   echo "crash=${crt}"   # "<때>": 마지막으로 크래시 기록이 남은 판
   echo "game_mode_forced=$([ -f "$GM_FORCED" ] && echo 1 || echo 0)"
   echo "incident=$(incident_latest)"
+  local lv=""
+  if game_up && [ -f "$LIVE_FILE" ]; then lv="$(cat "$LIVE_FILE" 2>/dev/null || true)"; [[ "${lv%% *}" =~ ^[0-9]+$ ]] && [ $(( $(date +%s) - ${lv%% *} )) -le 30 ] || lv=""; fi
+  echo "live=${lv#* }"   # "<FPS|-> <게임 MB|-> <CPU °C|-> <GPU °C|->" (메뉴 막대, 게임 중일 때만)
   echo "shader_warm_due=$(shader_warm_due && echo 1 || echo 0)"
   echo "shader_warm_running=$(warm_running && echo 1 || echo 0)"   # "<때> <종류> <zip>": 멈춤이나 크래시 순간에 떠 둔 마지막 보고서
   cmd_playtime | grep -E '^(playtime_(total|today|week|sessions)|fps_(avg|low|games)|power_(cpu_w|gpu_w|games)|temp_(cpu|gpu)_c|sensor_games)='
@@ -2638,6 +2654,170 @@ power_preset() {
     rm -f "$POWER_MARK"
   fi
   return 0
+}
+# 화면 맞춤 (설정 display_auto, 기본 1): 게임은 주 화면(메뉴 막대가 있는 화면)에서 켜져요. 앱이 그 화면을 SILVER_DISPLAY(포인트@배율)와
+# SILVER_REFRESH(Hz)로 넘겨요. 게임시작 때 주 화면이 지난번과 다르면 (외장 모니터를 꽂거나 뺐을 때):
+#   - 떠나는 화면에서 쓰던 게임 해상도와 프레임 제한을 그 화면 몫으로 적어 두고
+#   - 이 화면에서 쓴 적이 있으면 그 값을, 처음이면 이 화면의 꽉 찬 해상도(Retina 모드면 두 배)를 GameUserSettings.ini에 넣어요.
+#     프레임 제한은 떠나는 화면의 Hz와 같았을 때만 (화면에 맞춰 두었던 것) 새 화면의 Hz로 바꿔요.
+# 같은 화면이면 아무것도 바꾸지 않고 지금 값만 그 화면 몫으로 적어요 (게임 안에서 고른 해상도가 그대로 남아요). 처음 한 번은 적기만 해요.
+DISPLAY_RES="$APP_HOME/display-res"     # 화면마다 한 줄: "<화면> <가로x세로> <프레임 제한> <Hz>"
+DISPLAY_LAST="$APP_HOME/.display-last"  # 지난 게임시작의 화면
+display_key() { local d="${SILVER_DISPLAY:-}"; [[ "$d" =~ ^[0-9]+x[0-9]+@[0-9]+$ ]] || return 1; echo "$d-$(retina_yn)"; }
+display_res_put() { # <화면> <가로x세로> <프레임 제한> <Hz>
+  mkdir -p "$APP_HOME"
+  { grep -v "^$1 " "$DISPLAY_RES" 2>/dev/null || true; echo "$1 $2 $3 $4"; } | tail -n 20 > "$DISPLAY_RES.tmp" && mv -f "$DISPLAY_RES.tmp" "$DISPLAY_RES"
+}
+display_auto_apply() {
+  local f k last w h p cur fps hz rec rw rh rfps lrec lhz tw th
+  [ "$(setting display_auto)" = 1 ] || return 0
+  f="$(gus_file)"; [ -f "$f" ] || return 0
+  k="$(display_key)" || return 0
+  hz="${SILVER_REFRESH:-0}"; [[ "$hz" =~ ^[0-9]+$ ]] || hz=0
+  w="$(ini_get "$f" /Script/Engine.GameUserSettings ResolutionSizeX)"; h="$(ini_get "$f" /Script/Engine.GameUserSettings ResolutionSizeY)"
+  fps="$(ini_get "$f" /Script/Engine.GameUserSettings FrameRateLimit)"; fps="${fps%%.*}"; [[ "$fps" =~ ^[0-9]+$ ]] || fps=0
+  [[ "$w" =~ ^[0-9]+$ ]] && [[ "$h" =~ ^[0-9]+$ ]] || return 0
+  cur="${w}x$h"
+  last="$(cat "$DISPLAY_LAST" 2>/dev/null || true)"
+  if [ -z "$last" ] || [ "$last" = "$k" ]; then
+    display_res_put "$k" "$cur" "$fps" "$hz"; echo "$k" > "$DISPLAY_LAST"; return 0
+  fi
+  lrec="$(awk -v k="$last" '$1 == k {print; exit}' "$DISPLAY_RES" 2>/dev/null || true)"
+  read -r _ _ _ lhz <<< "${lrec:-x x x 0}"
+  display_res_put "$last" "$cur" "$fps" "${lhz:-0}"
+  rec="$(awk -v k="$k" '$1 == k {print; exit}' "$DISPLAY_RES" 2>/dev/null || true)"
+  if [ -n "$rec" ]; then
+    read -r _ p rfps _ <<< "$rec"; rw="${p%x*}"; rh="${p#*x}"
+  else
+    p="${SILVER_DISPLAY%@*}"; tw="${p%x*}"; th="${p#*x}"
+    if [ "$(retina_yn)" = y ]; then tw=$((tw * 2)); th=$((th * 2)); fi
+    rw=$tw; rh=$th; rfps=$fps
+    if [[ "${lhz:-0}" =~ ^[0-9]+$ ]] && [ "${lhz:-0}" -gt 0 ] && [ "$fps" = "$lhz" ] && [ "$hz" -gt 0 ]; then rfps=$hz; fi
+  fi
+  [[ "$rw" =~ ^[0-9]+$ ]] && [[ "$rh" =~ ^[0-9]+$ ]] && [ "$rw" -ge 640 ] && [ "$rh" -ge 360 ] || { echo "$k" > "$DISPLAY_LAST"; return 0; }
+  if [ "${rw}x$rh" != "$cur" ] || [ "${rfps:-$fps}" != "$fps" ]; then
+    ( config_backup auto ) >/dev/null 2>&1 || true
+    local key
+    for key in ResolutionSizeX LastUserConfirmedResolutionSizeX DesiredScreenWidth LastUserConfirmedDesiredScreenWidth; do ini_set "$f" /Script/Engine.GameUserSettings "$key" "$rw"; done
+    for key in ResolutionSizeY LastUserConfirmedResolutionSizeY DesiredScreenHeight LastUserConfirmedDesiredScreenHeight; do ini_set "$f" /Script/Engine.GameUserSettings "$key" "$rh"; done
+    if [[ "${rfps:-}" =~ ^[0-9]+$ ]] && [ "$rfps" != "$fps" ]; then ini_set "$f" /Script/Engine.GameUserSettings FrameRateLimit "$rfps.000000"; fi
+    echo "$(fmt "화면이 바뀌어서 게임 해상도를 %s로 맞췄어요." "${rw}x$rh")"
+    echo "display_auto=${rw}x$rh ${rfps:-$fps}"
+  fi
+  display_res_put "$k" "${rw}x$rh" "${rfps:-$fps}" "$hz"
+  echo "$k" > "$DISPLAY_LAST"
+}
+# 게임 파일 검사 (읽기만 해요): 공식 실행기의 파일 목록(manifest)은 암호화되어 있어서 우리가 파일마다 맞는지 따지지 않아요.
+# 겉으로 보이는 문제만 찾아요: 게임 실행 파일, Paks 폴더, 크기가 0인 게임 데이터(.pak .utoc .ucas .sig), 받다 만 조각, 남은 자리.
+# 고치는 건 공식 실행기 몫이에요: 앱이 공식 실행기 창을 열고, 거기 있는 복구(파일 검사)로 깨진 파일만 다시 받게 안내해요.
+# 우리가 게임 파일을 지우거나 받지 않아요 (안티치트·약관). 찍는 줄: "gc=<항목>|<ok|warn|fail>|<값>", 마지막에 gc_result=ok|warn|fail
+cmd_game_check() {
+  local g dir paks n z zl dl parts free kb res=ok
+  need_prefix
+  gc_line() { echo "gc=$1|$2|$3"; case "$2" in fail) res=fail ;; warn) [ "$res" = fail ] || res=warn ;; esac; }
+  say "게임 파일 검사"
+  g="$(exe_of game)"
+  if [ -z "$g" ] || [ ! -s "$g" ]; then gc_line exe fail "${g:-none}"; echo "gc_result=fail"; return 0; fi
+  gc_line exe ok "$(basename "$g")"
+  dir="$(game_dir)"
+  progress 20 "게임 데이터 폴더를 찾는 중"
+  paks="$(find "$dir" -maxdepth 4 -type d -name Paks 2>/dev/null | head -n 1)"
+  if [ -z "$paks" ]; then gc_line paks fail none; echo "gc_result=$res"; return 0; fi
+  n="$(find "$paks" -type f \( -name '*.pak' -o -name '*.utoc' -o -name '*.ucas' \) 2>/dev/null | wc -l | tr -d ' ')"
+  if [ "${n:-0}" -gt 0 ]; then gc_line paks ok "$n"; else gc_line paks fail 0; fi
+  progress 50 "크기가 0인 파일을 찾는 중"
+  zl="$(find "$paks" -type f -size 0 \( -name '*.pak' -o -name '*.utoc' -o -name '*.ucas' -o -name '*.sig' \) 2>/dev/null | head -n 50)"
+  z="$(printf '%s' "$zl" | grep -c . || true)"
+  if [ "${z:-0}" -gt 0 ]; then gc_line empty fail "$z $(printf '%s\n' "$zl" | head -n 3 | xargs -I{} basename "{}" | tr '\n' ' ')"; else gc_line empty ok 0; fi
+  progress 75 "받다 만 파일을 찾는 중"
+  dl="$dir/Downloading"; parts="$(find "$dl" -type f 2>/dev/null | wc -l | tr -d ' ')"
+  if [ "${parts:-0}" -gt 0 ]; then
+    if launcher_downloading; then gc_line partial ok "$parts"; else gc_line partial warn "$parts"; fi
+  else gc_line partial ok 0; fi
+  kb="$(df -Pk "$dir" 2>/dev/null | awk 'NR == 2 {print $4}')"; free="$(( ${kb:-0} / 1048576 ))"
+  if [ "$free" -lt 10 ]; then gc_line space warn "$free"; else gc_line space ok "$free"; fi
+  gc_line version ok "$(game_version 2>/dev/null || echo ?)"
+  progress 100 "다 봤어요"
+  echo "gc_result=$res"
+}
+# 맥 사양 진단 (처음 켜는 사람용, 설정 > 그래픽에서도): 칩, 메모리, GPU 코어, 팬 없는 에어인지, 배터리, 화면을 읽고 어울리는 설정을
+# 골라 줘요. 읽기만 하다가 --apply면 그 값을 한 번에 넣어요. 계정 정지 위험이 있는 실험 설정(tpshell, 레이 트레이싱, 프레임 생성,
+# MetalFX)은 고르지 않아요. 찍는 줄: spec_*=, tier=low|mid|high, rec_<설정>=<값> (preset은 게임 그래픽 프리셋)
+AIR_MODELS=" MacBookAir10,1 Mac14,2 Mac14,15 Mac15,12 Mac15,13 Mac16,12 Mac16,13 "   # M1-M4 에어 (모두 팬이 없어요)
+mac_air() { # 이 맥이 Apple Silicon 맥북 에어인가요. 모르는 모델 번호는 system_profiler의 모델 이름으로 한 번 보고 적어 둬요
+  local m c="$APP_HOME/.mac-air" v=""
+  m="$(sysctl -n hw.model 2>/dev/null || true)"
+  [ "$(uname -m)" = arm64 ] && [ -n "$m" ] || return 1
+  case "$m" in MacBookAir*) return 0 ;; MacBookPro*|Macmini*|iMac*|MacPro*) return 1 ;; esac
+  case "$AIR_MODELS" in *" $m "*) return 0 ;; esac
+  [ -f "$c" ] && v="$(awk -v m="$m" '$1 == m { print $2; exit }' "$c" 2>/dev/null)"
+  if [ -z "$v" ]; then
+    case "$(system_profiler SPHardwareDataType 2>/dev/null | awk -F': ' '/Model Name/ { print $2; exit }')" in
+      *"MacBook Air"*) v=1 ;; ?*) v=0 ;; *) return 1 ;;   # 못 읽으면 적지 않고 다음에 다시 봐요
+    esac
+    mkdir -p "$APP_HOME"; echo "$m $v" > "$c" 2>/dev/null || true
+  fi
+  [ "$v" = 1 ]
+}
+has_battery() { pmset -g batt 2>/dev/null | grep -q InternalBattery; }
+cmd_mac_check() { # [--apply]
+  local apply=0 chip mem gc pc air=0 bat=0 tier preset retina vcap flavor bgf k v kv kb
+  [ "${1:-}" = --apply ] && apply=1
+  chip="$(sysctl -n machdep.cpu.brand_string 2>/dev/null || echo "?")"
+  mem=$(( $(mac_memory_mb) / 1024 ))
+  gc="$(ioreg -rc AGXAccelerator -d 1 2>/dev/null | awk -F'= ' '/"gpu-core-count"/ {gsub(/[^0-9]/, "", $2); print $2; exit}')"
+  [[ "$gc" =~ ^[0-9]+$ ]] || gc=0
+  pc="$(sysctl -n hw.perflevel0.physicalcpu 2>/dev/null || echo 0)"
+  if mac_air; then air=1; fi
+  if has_battery; then bat=1; fi
+  kb="$(df -Pk "$APP_HOME" 2>/dev/null | awk 'NR == 2 {print $4}')"
+  # 등급: GPU 코어가 10개 이하(M1-M5 기본 칩)이거나 메모리가 8GB면 low, 30개 이상(Max)이고 메모리 32GB 이상이면 high
+  if [ "$mem" -le 8 ] || { [ "$gc" -gt 0 ] && [ "$gc" -le 10 ]; }; then tier=low
+  elif [ "$gc" -ge 30 ] && [ "$mem" -ge 32 ]; then tier=high
+  else tier=mid; fi
+  case "$tier" in low) preset=quiet ;; mid) preset=balanced ;; high) preset=performance ;; esac
+  [ $air = 0 ] || preset=quiet   # 팬이 없어서 오래 하면 열 때문에 느려져요
+  retina=0; [ "$tier" = high ] && [ $air = 0 ] && retina=1
+  vcap=0; [ "$mem" -le 16 ] && vcap=1
+  flavor=standard; [ "$mem" -le 8 ] && lite_ready && flavor=lite
+  bgf=30; { [ "$tier" = low ] || [ $air = 1 ]; } && bgf=20
+  echo "spec_chip=$chip"; echo "spec_mem_gb=$mem"; echo "spec_gpu_cores=$gc"; echo "spec_pcores=$pc"
+  echo "spec_macos=$(macos_version)"; echo "spec_air=$air"; echo "spec_battery=$bat"
+  echo "spec_display=${SILVER_DISPLAY:-}"; echo "spec_refresh=${SILVER_REFRESH:-}"; echo "spec_free_gb=$(( ${kb:-0} / 1048576 ))"
+  echo "tier=$tier"
+  echo "rec_preset=$preset"; echo "rec_retina=$retina"; echo "rec_vram_cap=$vcap"; echo "rec_runtime_flavor=$flavor"
+  echo "rec_power_preset=$bat"; echo "rec_bg_fps=$bgf"; echo "rec_metal4=0"; echo "rec_display_auto=1"; echo "rec_mem_guard=1"
+  [ $apply = 1 ] || return 0
+  for kv in "retina=$retina" "vram_cap=$vcap" "power_preset=$bat" "bg_fps=$bgf" "metal4=0" "display_auto=1" "mem_guard=1"; do
+    k="${kv%%=*}"; v="${kv#*=}"
+    [ "$(setting "$k")" = "$v" ] || cmd_set "$k" "$v" >/dev/null 2>&1 || true
+  done
+  # Wine 종류: 이미 깔린 Wine은 앱이 바꿔 끼워요 (내려받기가 있어서). 아직이면 설정만 바꿔서 처음 준비할 때 그 판을 받아요
+  if [ "$flavor" != "$(setting runtime_flavor)" ] && ! runtime_custom; then
+    if [ -x "$WINE_DIR/bin/wine" ]; then echo "runtime_suggest=$flavor"; else cmd_set runtime_flavor "$flavor" >/dev/null 2>&1 || true; fi
+  fi
+  # 게임 그래픽: 게임 설정 파일이 있고 게임이 꺼져 있으면 바로, 아직 없으면 처음 게임시작 때 (start_preset)
+  if game_up; then echo "preset=skipped"
+  elif [ -f "$(gus_file)" ]; then
+    if ( config_backup auto >/dev/null 2>&1; preset_write "$preset" ) >/dev/null 2>&1; then rm -f "$POWER_MARK"; echo "preset=$preset"; else echo "preset=skipped"; fi
+  else cmd_set start_preset "$preset" >/dev/null 2>&1 || true; echo "preset=start"; fi
+  mkdir -p "$APP_HOME"; date +%s > "$APP_HOME/.mac-checked"
+  echo "mac_check=applied"
+}
+# 전원이 바뀐 순간 (앱이 macOS 전원 알림을 받으면 불러요): 게임이 꺼져 있으면 게임시작을 기다리지 않고 바로 ‘조용히’로 바꾸거나
+# 되돌려요. 게임 중이면 게임 설정 파일을 건드리지 않고 (게임이 끌 때 다시 써요) power_switch=game만 찍어요.
+# 찍는 값: power_switch=battery (조용히로 바꿈) | ac (되돌림) | game | none (할 일 없음, 꺼 둔 설정, 게임 설정 파일 없음)
+cmd_power_switch() {
+  local out
+  if [ "$(setting power_preset)" != 1 ] || [ ! -f "$(gus_file)" ]; then echo "power_switch=none"; return 0; fi
+  if game_up; then echo "power_switch=game"; echo "on_battery=$(on_battery && echo 1 || echo 0)"; return 0; fi
+  out="$(power_preset)"
+  [ -z "$out" ] || echo "$out"
+  if [ -n "$out" ]; then
+    if on_battery; then echo "power_switch=battery"; else echo "power_switch=ac"; fi
+  else
+    echo "power_switch=none"
+  fi
 }
 
 # ---------- 플레이 기록 · 멈춤 감지 · 게임 모드 ----------
@@ -3351,8 +3531,27 @@ sensors_since() { # <epoch>  그 뒤 줄들의 "<CPU W 평균> <GPU W 평균> <C
     END { printf "%s %s %s %s\n", nc ? sprintf("%.1f", c / nc) : "-", ng ? sprintf("%.1f", g / ng) : "-", ct ? sprintf("%.0f", ct) : "-", gt ? sprintf("%.0f", gt) : "-" }' \
     "$SENSOR_SERIES" 2>/dev/null || echo "- - - -"
 }
+# 메뉴 막대용 지금 값 (live_sample, 감시꾼이 10초마다): "<epoch> <FPS|-> <게임 메모리 MB|-> <CPU °C|-> <GPU °C|->"
+# FPS는 그 10초 동안의 Metal HUD 기록 평균이에요. 판이 끝나면 지워요. status의 live= 줄로 앱에 가요 (30초 넘게 묵으면 안 내보내요).
+LIVE_FILE="$PLAY_DIR/live"
+LIVE_EVERY=10
+live_sample() { # <게임 pid>  lhl loff lfr(감시꾼의 변수)를 이어 써요
+  local t sz hud fa mb ct="-" gt="-" last
+  t="$(hud_log_now)"; if [ "$t" != "$lhl" ]; then lhl="$t"; loff=0; fi
+  fa="-"
+  if [ -n "$lhl" ]; then
+    sz="$(file_size "$lhl")"; [ "$sz" -ge "$loff" ] || loff=0
+    hud="$(hud_fps "$lhl" $(( loff > 8192 ? loff - 8192 : 0 )) "$lfr")"; loff=$sz
+    read -r fa _ _ t <<< "$hud"; if [[ "$t" =~ ^-?[0-9]+$ ]]; then lfr=$t; fi
+  fi
+  read -r mb _ _ _ <<< "$(wine_mem_sample "$1")"
+  [[ "${mb:-}" =~ ^[0-9]+$ ]] && [ "$mb" -gt 0 ] || mb="-"
+  last="$(tail -n 1 "$SENSOR_SERIES" 2>/dev/null || true)"
+  if [ -n "$last" ]; then read -r t _ _ ct gt <<< "$last"; [[ "${t:-}" =~ ^[0-9]+$ ]] && [ $(( $(date +%s) - t )) -le 30 ] || { ct="-"; gt="-"; }; fi
+  echo "$(date +%s) ${fa:--} $mb ${ct:--} ${gt:--}" > "$LIVE_FILE.tmp" 2>/dev/null && mv -f "$LIVE_FILE.tmp" "$LIVE_FILE" || true
+}
 cmd_play_watch() {
-  local sp="" pw
+  local sp="" pw lt=0 lhl="" loff=0 lfr=-1
   local i now start="" seen="" hb=0 pid cpu lg t quiet low=0 hung=0 hung_at=0 fp bg=0 want armed mc=0 wc=0 wp="" w0 mfx mtl4
   local inc_done=0 warm=0 k
   local pt=0 pcs="" wt="" hl="" hoff=0 hfr=-1 ph cs mb hud sz fa fl gm rec glp=""
@@ -3395,6 +3594,11 @@ cmd_play_watch() {
     # 게임 프로세스가 바뀌면(공식 실행기가 다시 띄운 경우) 그 pid로 다시 받아요
     if [ "$pid" != "$glp" ]; then gpu_live_start "$pid"; glp="$pid"; gls_first=""; gls_n=0; fi
     gpu_live_check "$now"
+    if [ $((now - lt)) -ge $LIVE_EVERY ]; then
+      lt=$now
+      if [ -z "$lhl" ]; then lhl="$(hud_log_now)"; [ -z "$lhl" ] || loff="$(file_size "$lhl")"; fi   # 처음에는 기준만 잡아요
+      live_sample "$pid"
+    fi
     # 메모리 지킴이: 이번 판에서 게임 창을 볼 때까지만 재요 (mem_guard_check). 게임시작이 기다리다 놓친 창(5분 넘게
     # 걸린 첫 실행, 공식 실행기 창에서 직접 켠 게임)은 30초마다 뒤에서 찾아봐요. 찾으면 표시를 남기고 지킴이는 물러나요.
     if [ "$armed" != 0 ] && [ -f "$GAMEWIN_FLAG" ]; then armed=0; fi
@@ -3455,6 +3659,7 @@ cmd_play_watch() {
     fi
   done
   if [ -n "$sp" ]; then kill "$sp" 2>/dev/null || true; fi
+  rm -f "$LIVE_FILE"
   if [ $warm = 1 ]; then rm -f "$PLAY_OPEN"; else
     echo "$start $(date +%s)" > "$PLAY_OPEN"; play_session_close
     fps_history_add
@@ -4668,6 +4873,7 @@ main() {
     self-rollback) cmd_self_rollback "$@" ;; runtime-rollback) cmd_runtime_rollback "$@" ;; link-game) cmd_link_game "$@" ;; find-exes) need_prefix; EXES_WHY=find-exes find_exes ;;
     preset) cmd_preset "$@" ;; low-spec) cmd_low_spec "$@" ;; config-backup) cmd_config_backup "$@" ;; config-backups) cmd_config_backups ;; config-restore) cmd_config_restore "$@" ;;
     shader-cache) cmd_shader_cache "$@" ;; shader-warm) cmd_shader_warm "$@" ;; profile) cmd_profile "$@" ;; account) cmd_account "$@" ;; beta-code) cmd_beta_code "$@" ;;
+    power-switch) cmd_power_switch ;; game-check) cmd_game_check ;; mac-check) cmd_mac_check "$@" ;;
     probe) cmd_probe "$@" ;; play) cmd_play "$@" ;; stop) cmd_stop ;; repair) cmd_repair ;; status) cmd_status ;; logs) cmd_logs ;;
     download-status) cmd_download_status ;; download-resume) cmd_download_resume ;; game-update) cmd_game_update "$@" ;; launcher-keeper) cmd_launcher_keeper ;; dl-govern) cmd_dl_govern ;; dl-now) cmd_dl_now ;;
     launcher-window) cmd_launcher_window "$@" ;; launcher-quit) cmd_launcher_quit "$@" ;;
