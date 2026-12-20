@@ -7,7 +7,9 @@ url="$(cat "$STATE/url" 2>/dev/null)" || die "run beta/setup.sh first"
 ask() { local v; read -r -p "$1: " v; [[ "$v" =~ $2 ]] || die "that doesn't look right"; printf '%s' "$v"; }
 if [ "${1:-}" = command ]; then   # only register /betacode again (secrets already set)
   app="$(ask "Application ID" '^[0-9]{15,22}$')"
-  read -r -s -p "bot token (hidden): " tok; echo; [ -n "$tok" ] || die "no token"
+  read -r -s -p "bot token (hidden, a new one from Reset Token is fine): " tok; echo; [ -n "$tok" ] || die "no token"
+  sed "s/REPLACE_WITH_KV_ID/$(kv_id)/" "$HERE/wrangler.toml" > "$HERE/wrangler.local.toml"
+  printf '%s' "$tok" | wr secret put DISCORD_TOKEN -c wrangler.local.toml >/dev/null 2>&1 || die "could not save the token on the server"
 else
   echo "developer portal > your app > General Information:"
   app="$(ask "  Application ID" '^[0-9]{15,22}$')"
