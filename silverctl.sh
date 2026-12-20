@@ -3530,7 +3530,7 @@ report_zip_add() { # <파일> [이름]  끝 $n줄을 가려서 $d/report/logs/�
   [ -n "$1" ] && [ -f "$1" ] || return 0
   local name="${2:-$(basename "$1")}"
   [ ! -e "$d/report/logs/$name" ] || return 0
-  LC_ALL=C tr -d '\000\r' < "$1" 2>/dev/null | tail -n "$n" | LC_ALL=C cut -c1-2000 | LC_ALL=C redact > "$d/report/logs/$name" 2>/dev/null || true
+  tail -c 40000000 "$1" 2>/dev/null | LC_ALL=C tr -d '\000\r' | tail -n "$n" | LC_ALL=C redact | LC_ALL=C cut -c1-2000 > "$d/report/logs/$name" 2>/dev/null || true
 }
 report_zip() { # <보고서> <멈춤> <GPU 멈춤> <메모리 지킴이> <그래픽 점검> <실행기 로그> <진단 로그> <게임 로그> <DXMT 로그>  zip 경로를 찍어요
   local f="$1" d z n="$REPORT_ZIP_LINES" p crash
