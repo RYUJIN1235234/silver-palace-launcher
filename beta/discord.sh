@@ -13,25 +13,27 @@ if [ "${1:-}" = update ]; then   # new worker version: redeploy (cron) and tell 
   exit 0
 fi
 if [ "${1:-}" = announce ]; then   # post new beta versions in a channel: beta/discord.sh announce
-  echo "discord (developer mode on) > right click the channel > Copy Channel ID. empty = stop posting."
-  read -r -p "  Channel ID: " ch; [ -z "$ch" ] || [[ "$ch" =~ ^[0-9]{15,22}$ ]] || die "that doesn't look right"
+  echo "discord (developer mode on) > right click the channel > Copy Channel ID. empty = keep the current one, off = stop posting."
+  read -r -p "  Channel ID: " ch; [ -z "$ch" ] && { echo "nothing changed."; exit 0; }
+  [ "$ch" = off ] || [[ "$ch" =~ ^[0-9]{15,22}$ ]] || die "that doesn't look right"
   read -r -p "  mention the beta tester role in each post? [y/N]: " p; [[ "$p" =~ ^[yY] ]] && p=1 || p=0
   sed "s/REPLACE_WITH_KV_ID/$(kv_id)/" "$HERE/wrangler.toml" > "$HERE/wrangler.local.toml"
-  printf '%s' "${ch:-none}" | wr secret put DISCORD_ANNOUNCE_CHANNEL -c wrangler.local.toml >/dev/null 2>&1 || die "could not set the channel"
+  printf '%s' "${ch/#off/none}" | wr secret put DISCORD_ANNOUNCE_CHANNEL -c wrangler.local.toml >/dev/null 2>&1 || die "could not set the channel"
   printf '%s' "$p" | wr secret put DISCORD_ANNOUNCE_PING -c wrangler.local.toml >/dev/null 2>&1 || die "could not set the ping"
   wr deploy -c wrangler.local.toml >/dev/null 2>&1 || die "deploy failed"
-  [ -z "$ch" ] && { echo "posting off."; exit 0; }
+  [ "$ch" = off ] && { echo "posting off."; exit 0; }
   echo "done. within 5 min the bot posts the current beta version there (once per version)."
   echo "the bot needs View Channel + Send Messages there$( [ $p = 1 ] && echo ', and Mention Everyone for the role ping')."
   exit 0
 fi
 if [ "${1:-}" = rules ]; then   # keep the community rules (beta/rules.json) posted in a channel: beta/discord.sh rules
-  echo "discord (developer mode on) > right click the rules channel > Copy Channel ID. empty = stop."
-  read -r -p "  Channel ID: " ch; [ -z "$ch" ] || [[ "$ch" =~ ^[0-9]{15,22}$ ]] || die "that doesn't look right"
+  echo "discord (developer mode on) > right click the rules channel > Copy Channel ID. empty = keep the current one, off = stop."
+  read -r -p "  Channel ID: " ch; [ -z "$ch" ] && { echo "nothing changed."; exit 0; }
+  [ "$ch" = off ] || [[ "$ch" =~ ^[0-9]{15,22}$ ]] || die "that doesn't look right"
   sed "s/REPLACE_WITH_KV_ID/$(kv_id)/" "$HERE/wrangler.toml" > "$HERE/wrangler.local.toml"
-  printf '%s' "${ch:-none}" | wr secret put DISCORD_RULES_CHANNEL -c wrangler.local.toml >/dev/null 2>&1 || die "could not set the channel"
+  printf '%s' "${ch/#off/none}" | wr secret put DISCORD_RULES_CHANNEL -c wrangler.local.toml >/dev/null 2>&1 || die "could not set the channel"
   wr deploy -c wrangler.local.toml >/dev/null 2>&1 || die "deploy failed"
-  [ -z "$ch" ] && { echo "rules post off (the post itself stays, delete it by hand)."; exit 0; }
+  [ "$ch" = off ] && { echo "rules post off (the post itself stays, delete it by hand)."; exit 0; }
   echo "done. within 5 min the bot posts the rules there. edit beta/rules/*.md, run beta/rules/build.py and"
   echo "beta/discord.sh update to change them (the same post gets edited)."
   echo "the bot needs View Channel, Send Messages and Embed Links there."
