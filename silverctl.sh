@@ -57,7 +57,13 @@
 #       wine_log(0/1/2, 진단 기록: 게임을 켤 때 Wine과 DXMT가 하는 일을 실행기 로그에 적어요. 2는 1과 같아요. 느려져요)
 set -euo pipefail
 
-APP_HOME="${SILVER_HOME:-$HOME/Library/Application Support/Silver Palace Launcher}"
+# 베타 앱(Beta Silver Palace Launcher.app, build-app.sh CHANNEL=beta)은 이 스크립트 옆에 channel 파일(beta)이 있어요.
+# 정식 앱과 섞이지 않게 데이터 폴더도 따로 쓰고(처음 켤 때 정식 앱 폴더를 APFS로 복제해요, beta_home_seed), 스스로 업데이트하지 않아요.
+CHANNEL="$(cat "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/channel" 2>/dev/null | tr -cd 'a-z' || true)"
+[ "$CHANNEL" = beta ] || CHANNEL=stable
+STABLE_HOME_NAME="Silver Palace Launcher"
+if [ "$CHANNEL" = beta ]; then APP_HOME_NAME="Beta Silver Palace Launcher"; else APP_HOME_NAME="$STABLE_HOME_NAME"; fi
+APP_HOME="${SILVER_HOME:-$HOME/Library/Application Support/$APP_HOME_NAME}"
 WINE_DIR="$APP_HOME/wine"
 PREFIX="$APP_HOME/prefix"
 DRIVE_C="$PREFIX/drive_c"
@@ -3603,7 +3609,7 @@ cmd_uninstall() { # --keep-game | --all
   wine_idle || die "게임과 공식 실행기를 끈 뒤에 지워 주세요."
   real="$(home_real)"
   # 엉뚱한 폴더를 지우지 않도록 이름을 한 번 더 봐요
-  [ "$(basename "$real")" = "Silver Palace Launcher" ] || die "데이터 폴더 이름이 예상과 달라서 지우지 않았어요: %s" "$real"
+  [ "$(basename "$real")" = "$APP_HOME_NAME" ] || die "데이터 폴더 이름이 예상과 달라서 지우지 않았어요: %s" "$real"
   if [ -f "$WATCH_PID" ]; then kill "$(cat "$WATCH_PID")" 2>/dev/null || true; fi
   if [ -f "$KEEPER_PID" ]; then kill "$(cat "$KEEPER_PID")" 2>/dev/null || true; fi
   game_mode_force_end
@@ -3701,10 +3707,10 @@ cmd_move_home() { # <옮길 곳(폴더)> | --internal
   else
     [ -d "$dest" ] || die "폴더가 없어요: %s" "$dest"
     dest="$(cd "$dest" && pwd -P)"
-    target="$dest/Silver Palace Launcher"; parent="$dest"; tmp="$target.moving"
+    target="$dest/$APP_HOME_NAME"; parent="$dest"; tmp="$target.moving"
     [ "$target" != "$real" ] || { echo "이미 그곳에 있어요."; echo "moved=$target"; return 0; }
     case "$dest/" in "$real"/*) die "데이터 폴더 안으로는 옮길 수 없어요." ;; esac
-    [ ! -e "$target" ] || die "그곳에 이미 '%s' 폴더가 있어요. 치우거나 다른 곳을 골라 주세요." "Silver Palace Launcher"
+    [ ! -e "$target" ] || die "그곳에 이미 '%s' 폴더가 있어요. 치우거나 다른 곳을 골라 주세요." "$APP_HOME_NAME"
   fi
   fs="$(fs_type "$parent")"
   case "$fs" in apfs|hfs) ;; *) die "이 디스크(%s)로는 옮길 수 없어요. APFS나 Mac OS 확장으로 포맷한 디스크를 골라 주세요." "${fs:-?}" ;; esac
@@ -3744,7 +3750,7 @@ cmd_move_home() { # <옮길 곳(폴더)> | --internal
 # --wait-pid가 있으면 런처가 꺼질 때까지 기다렸다가 바꾸고 다시 열어요. 결과는 update-result로 읽어요.
 UPDATE_REPO="SELCORE/silver-palace-launcher"
 UPDATE_ASSET="SilverPalaceLauncher.zip"
-LAUNCHER_ID="io.github.selcore.silverpalace-launcher"
+LAUNCHER_ID="io.github.selcore.silverpalace-launcher"; [ "$CHANNEL" = beta ] && LAUNCHER_ID="$LAUNCHER_ID.beta"
 UPDATE_DIR="$HOME/Library/Caches/$LAUNCHER_ID/update"
 PREV_DIR="$HOME/Library/Caches/$LAUNCHER_ID/previous"   # 업데이트 전 런처 (되돌리기용, 하나만)
 
@@ -3781,6 +3787,7 @@ cmd_check_update() { # [--app <앱>]
   [ "${1:-}" = --app ] && app="${2:-}"
   cur=""; [ -n "$app" ] && cur="$(plist_get "$app" CFBundleShortVersionString)"
   echo "current=${cur:-?}"
+  if [ "$CHANNEL" = beta ]; then echo "update=none"; return 0; fi   # 베타 앱은 정식판으로 저절로 바뀌지 않아요
   info="$(latest_release)" || { echo "update=unknown"; return 0; }
   read -r ver sha url <<< "$info"
   if version_newer "$ver" "${cur:-0}"; then echo "update=$ver"; else echo "update=none"; fi
@@ -3842,6 +3849,7 @@ update_args() { # self-update/self-rollback의 --app, --wait-pid를 읽고 확�
 cmd_self_update() { # --app <앱> [--wait-pid <pid>]
   local cur info ver sha url got new zip
   update_args "$@"
+  [ "$CHANNEL" != beta ] || die "베타 앱은 스스로 업데이트하지 않아요. 새 베타 파일로 바꿔 주세요."
   cur="$(plist_get "$UA_APP" CFBundleShortVersionString)"
 
   say "새 런처 찾기"
@@ -3917,8 +3925,26 @@ runtime_select() {
   return 0
 }
 
+# 베타 앱의 데이터 폴더가 아직 없으면 정식 앱의 데이터 폴더를 APFS로 복제해요 (같은 디스크에서는 자리를 거의 안 써요, 정식 앱 폴더는
+# 읽기만 해요). 정식 폴더가 외장 디스크로 옮겨져 있거나(링크) 다른 디스크면 복제가 통째 복사가 돼서 하지 않고 빈 폴더로 시작해요.
+# 정식 앱의 Wine이 돌고 있으면(레지스트리를 쓰는 중) 기다리게 하고 복제하지 않아요. 복제한 뒤 정식 앱의 감시 기록은 비워요.
+beta_home_seed() {
+  [ "$CHANNEL" = beta ] && [ -z "${SILVER_HOME:-}" ] || return 0
+  [ -e "$APP_HOME" ] && return 0
+  local src="$HOME/Library/Application Support/$STABLE_HOME_NAME" tmp="$APP_HOME.seeding"
+  [ -d "$src" ] && [ ! -L "$src" ] || return 0
+  [ -d "$src/prefix" ] || return 0
+  if pgrep -f "$src/wine/bin/wineserver" >/dev/null 2>&1; then die "정식 앱(Silver Palace Launcher)의 게임이나 공식 실행기를 먼저 꺼 주세요. 그 폴더를 베타용으로 복제해요."; fi
+  rm -rf "$tmp"
+  cp -cRp "$src" "$tmp" 2>/dev/null || { rm -rf "$tmp"; die "정식 앱 데이터 폴더를 복제하지 못했어요 (APFS 디스크가 아니거나 자리가 모자라요)."; }
+  rm -f "$tmp"/playtime/open "$tmp"/playtime/watch.pid "$tmp"/.launcher-keeper.pid 2>/dev/null || true
+  mv "$tmp" "$APP_HOME"
+  echo "$(date +%s) $src" > "$APP_HOME/.beta-seeded-from"
+}
+
 main() {
   local c="${1:-status}"; shift || true
+  beta_home_seed
   runtime_select
   # 데이터 폴더를 외장 디스크로 옮겨 두고 그 디스크를 뺐으면, 고칠 수 있는 명령 말고는 멈춰요
   if home_missing; then

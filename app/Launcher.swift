@@ -1294,8 +1294,7 @@ final class OfficialArt: ObservableObject {
     @Published var lang = "en_US"
 
     var home: URL {
-        ProcessInfo.processInfo.environment["SILVER_HOME"].map { URL(fileURLWithPath: $0) }
-            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Silver Palace Launcher")
+        AppChannel.home
     }
     var cache: URL { home.appendingPathComponent("cache/art/official") }
 
@@ -1376,9 +1375,7 @@ final class SiteArt: ObservableObject {
     @Published var generation = 0      // 파일을 바꿨을 때 플레이어를 새로 만들게 해요
 
     var dir: URL {
-        let base = ProcessInfo.processInfo.environment["SILVER_HOME"].map { URL(fileURLWithPath: $0) }
-            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Silver Palace Launcher")
-        return base.appendingPathComponent("cache/art/site")
+        AppChannel.home.appendingPathComponent("cache/art/site")
     }
 
     func load() async {
@@ -2886,14 +2883,36 @@ struct SettingsPanel: View {
     }
 }
 
+/// 정식 앱과 베타 앱(Beta Silver Palace Launcher, 번들 ID 끝이 .beta, build-app.sh CHANNEL=beta). 베타 앱은 데이터 폴더를 따로 써요
+/// (silverctl.sh가 처음 켤 때 정식 앱 폴더를 복제해요). 이름은 모든 언어에서 영어예요 (사용자 결정).
+enum AppChannel {
+    static let stableID = "io.github.selcore.silverpalace-launcher"
+    static let isBeta = Bundle.main.bundleIdentifier?.hasSuffix(".beta") ?? false
+    static let name = isBeta ? "Beta Silver Palace Launcher" : "Silver Palace Launcher"
+    static var home: URL {
+        ProcessInfo.processInfo.environment["SILVER_HOME"].map { URL(fileURLWithPath: $0) }
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/\(name)")
+    }
+    /// 베타 앱을 처음 켜면 정식 앱에서 고른 언어 등을 가져와요. 복제한 데이터 폴더가 이미 설정을 마쳤으니 처음 설정 화면을 다시 띄우지 않아요.
+    static func adoptStableDefaults() {
+        guard isBeta, UserDefaults.standard.string(forKey: AppLanguage.chosenKey) == nil,
+              let stable = UserDefaults(suiteName: stableID) else { return }
+        for key in [AppLanguage.chosenKey, "menuBarIcon"] {
+            if let v = stable.object(forKey: key) { UserDefaults.standard.set(v, forKey: key) }
+        }
+    }
+}
+
 @main
 struct SilverPalaceLauncherApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @ObservedObject var r = Runner.shared
     @AppStorage("menuBarIcon") var menuBarIcon = true
 
+    init() { AppChannel.adoptStableDefaults() }
+
     var body: some Scene {
-        Window(Text(verbatim: "Silver Palace Launcher"), id: "main") {   // 앱 이름은 모든 언어에서 영어 (사용자 결정)
+        Window(Text(verbatim: AppChannel.name), id: "main") {   // 앱 이름은 모든 언어에서 영어 (사용자 결정)
             ContentView(r: r).firstRunLanguage().firstRunSetup(r)
         }
         .windowResizability(.contentSize)
