@@ -890,3 +890,5 @@
 "최근 5판에서 게임이 맨 앞에 있던 때의 칩 전력 평균이에요 (CPU + GPU)." = "Average chip power over the last 5 sessions, while the game was in front (CPU + GPU).";
 "최고 온도" = "Peak temp";
 "최근 5판에서 판마다 가장 뜨거웠던 CPU 온도의 평균이에요. 옆은 GPU예요. 너무 뜨거우면 맥이 스스로 속도를 낮춰요." = "Average of each session's hottest CPU temperature over the last 5 sessions; the GPU is next to it. When it gets too hot, the Mac slows itself down.";
+"프레임 생성도 켜기 (추천, 실험)" = "Also turn on frame generation (recommended, experimental)";
+"이 맥은 CPU 전력을 읽을 수 없어서 GPU 전력만 보여요." = "This Mac doesn't report CPU power, so only GPU power is shown.";

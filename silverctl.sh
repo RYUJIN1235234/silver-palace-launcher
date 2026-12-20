@@ -3511,9 +3511,10 @@ cmd_playtime() { # 모두, 오늘, 최근 7일, 판 수, 마지막 판 (초)
     END { if (g) printf "fps_avg=%.0f\nfps_low=%.0f\nfps_games=%d\n", s / m, l / g, g; else print "fps_games=0" }' || true
   # 최근 5판의 전력과 온도 (0.4.4부터 적어요): 잰 분만큼 무게를 둔 CPU/GPU 평균 전력, 판마다 가장 높았던 온도의 평균
   tail -n 5 "$FPS_HISTORY" 2>/dev/null | LC_ALL=C awk '$4 ~ /^[0-9]+$/ && $4 > 0 && NF >= 8 {
-      if ($5 != "-" && $6 != "-") { pm += $4; c += $5 * $4; g += $6 * $4; pg++ }
+      if ($5 != "-") { cm += $4; c += $5 * $4; pc++ } if ($6 != "-") { gm += $4; g += $6 * $4; pgg++ }
       if ($7 != "-") { ct += $7; nct++ } if ($8 != "-") { gt += $8; ngt++ } }
-    END { if (pg) printf "power_cpu_w=%.1f\npower_gpu_w=%.1f\npower_games=%d\n", c / pm, g / pm, pg
+    END { if (pc) printf "power_cpu_w=%.1f\n", c / cm; if (pgg) printf "power_gpu_w=%.1f\n", g / gm   # 맥에 따라 CPU 전력은 못 읽어요 (M5 Pro)
+          pg = pc > pgg ? pc : pgg; if (pg) printf "power_games=%d\n", pg
           if (nct) printf "temp_cpu_c=%.0f\n", ct / nct; if (ngt) printf "temp_gpu_c=%.0f\n", gt / ngt
           print "sensor_games=" (pg > nct ? (pg > ngt ? pg : ngt) : (nct > ngt ? nct : ngt)) }' || true
 }

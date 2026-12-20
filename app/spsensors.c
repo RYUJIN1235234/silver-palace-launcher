@@ -97,8 +97,10 @@ static void power(CFDictionaryRef a, CFDictionaryRef b, double secs, double *cpu
         else if (!strcmp(name, "GPU Energy")) { g += j; got_g = 1; }
     }
     CFRelease(d);
-    if (got_c) *cpu = c / secs;
-    if (got_g) *gpu = g / secs;
+    /* an M5 Pro on macOS 27 reports every CPU energy channel as 0 even under load (GPU Energy works): a total of 0 means
+     * "can't read", not 0 W */
+    if (got_c && c > 0) *cpu = c / secs;
+    if (got_g && g > 0) *gpu = g / secs;
 }
 
 /* ---- SMC (AppleSMC user client; reading needs no admin rights) */

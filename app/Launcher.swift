@@ -2243,6 +2243,9 @@ struct ContentView: View {
                     if let c = r.powerCPU, let g = r.powerGPU {
                         stat("평균 전력", String(format: "%.0f W", c + g), note: String(format: "CPU %.0f · GPU %.0f", c, g))
                             .help("최근 5판에서 게임이 맨 앞에 있던 때의 칩 전력 평균이에요 (CPU + GPU).")
+                    } else if let g = r.powerGPU {   // CPU 전력을 못 읽는 맥 (M5 Pro는 CPU 값이 늘 0으로 와요)
+                        stat("평균 전력", String(format: "%.0f W", g), note: "GPU")
+                            .help("이 맥은 CPU 전력을 읽을 수 없어서 GPU 전력만 보여요.")
                     } else { stat("평균 전력", "—") }
                     if r.tempCPU != nil || r.tempGPU != nil {
                         stat("최고 온도", (r.tempCPU ?? r.tempGPU).map { "\($0)°C" } ?? "—",
