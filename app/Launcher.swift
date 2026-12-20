@@ -183,6 +183,7 @@ final class Runner: ObservableObject {
     }
     /// GitHub 릴리스의 변경 사항 (업데이트 창)
     func loadReleaseNotes() async {
+        if AppChannel.isBeta { await loadBetaNotes(); return }
         guard let url = URL(string: "https://api.github.com/repos/SELCORE/silver-palace-launcher/releases/latest") else { return }
         var req = URLRequest(url: url, timeoutInterval: 20)
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
@@ -195,6 +196,20 @@ final class Runner: ObservableObject {
         releaseNotes = body.isEmpty ? String(localized: "변경 사항이 적혀 있지 않아요.") : body
         releaseURL = j["html_url"] as? String
         releaseVersion = (j["tag_name"] as? String).map { $0.hasPrefix("v") ? String($0.dropFirst()) : $0 }
+    }
+    /// 베타 앱: 베타 서버 목록(silverctl beta-code가 cache/beta-manifest.json에 받아 둬요)의 app.version과 app.notes
+    func loadBetaNotes() async {
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in run(["beta-code"], quiet: true) { _, _ in c.resume() } }
+        let f = AppChannel.home.appendingPathComponent("cache/beta-manifest.json")
+        guard let d = try? Data(contentsOf: f), let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+              let app = j["app"] as? [String: Any] else {
+            releaseNotes = String(localized: "변경 사항을 불러오지 못했어요.")
+            return
+        }
+        let body = (app["notes"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        releaseNotes = body.isEmpty ? String(localized: "변경 사항이 적혀 있지 않아요.") : body
+        releaseURL = nil
+        releaseVersion = app["version"] as? String
     }
 
     let script: String = {
