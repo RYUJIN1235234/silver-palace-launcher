@@ -144,6 +144,7 @@ silver_spawn dlls/ntdll/unix|ntdll: a new process's loader starts with posix_spa
 # This script's edits of the DXMT source, run by the base's dxmt step after its own patches:
 # "function|line for SOURCES.txt".
 SILVER_DXMT_EDITS="
+silver_dxmt_patches|DXMT: fixes from Endfield_FineWine for this DXMT version (runtime/patches/dxmt-<version>, see its README.md; none for v0.80)
 silver_dxmt_timestamp|DXMT d3d11: a TIMESTAMP query's value is ready once an event issued after it is signalled (the game reads it once, right then)
 silver_dxmt_getdata|DXMT d3d11: a thread spinning on one not-ready query waits for the GPU's next signal on DXMT's shared event (at most 1 ms a time) instead of polling on (WINE_SILVER_DXMT_POLL_WAIT_MS=0 turns it off)
 silver_dxmt_vram|DXMT dxgi: on unified memory one value from the RAM size is the adapter's video memory and the local budget; the non-local budget is 0
@@ -1540,6 +1541,25 @@ PY
 # endEncoding, so in normal use nothing changes (the pool still frees the encoder), and an encoder
 # that was still open when its thread is ended is left alone instead of freed (the process is going
 # away anyway).
+# Fixes other people made for DXMT, as patch files in runtime/patches/dxmt-$DXMT_VER (one folder per DXMT
+# version they apply to, in name order, before this script's own DXMT edits). No folder: nothing to do.
+silver_dxmt_patches() { # <DXMT source directory>
+  local dir f n=0
+  dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/patches/dxmt-${DXMT_VER:-v0.80}"
+  [ -d "$dir" ] || { echo "no DXMT patches for ${DXMT_VER:-v0.80}"; return 0; }
+  for f in "$dir"/*.patch; do
+    [ -f "$f" ] || continue
+    if grep -qxF "$(basename "$f")" "$1/.silver-dxmt-patches" 2>/dev/null; then   # a later patch can touch the same lines,
+      echo "already $(basename "$f")"                                            # so a reverse dry run can't tell
+    else
+      patch -d "$1" -p1 -s -f -N --no-backup-if-mismatch < "$f" || die "DXMT patch $(basename "$f") does not apply to $1"
+      basename "$f" >> "$1/.silver-dxmt-patches"
+      n=$((n + 1))
+    fi
+  done
+  echo "applied $n DXMT patches from $(basename "$dir")"
+}
+
 silver_dxmt_encoder_hold() { # <DXMT source directory>
   python3 -I - "$1" <<'PY'
 import sys
