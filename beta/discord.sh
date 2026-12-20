@@ -28,10 +28,11 @@ else
   wr deploy -c wrangler.local.toml >/dev/null || die "deploy failed"
 fi
 body='{"name":"betacode","name_localizations":{"ko":"베타코드"},"description":"Get your Beta Silver Palace Launcher code","description_localizations":{"ko":"Beta 실버 팰리스 런처 코드 받기"},"contexts":[0]}'
+hdr="$(mktemp)"; chmod 600 "$hdr"; printf 'Authorization: Bot %s\n' "$tok" > "$hdr"   # not on the command line (ps)
 # global command: works in every server the bot is in (the worker only answers in the beta server anyway)
 code="$(curl -sS -o /tmp/silver-beta-cmd.$$ -w '%{http_code}' -X POST "https://discord.com/api/v10/applications/$app/commands" \
-  -H "Authorization: Bot $tok" -H "Content-Type: application/json" --data "$body")"
-unset tok
+  -H "@$hdr" -H "Content-Type: application/json" --data "$body")"
+rm -f "$hdr"; unset tok
 [ "$code" = 200 ] || [ "$code" = 201 ] || { cat /tmp/silver-beta-cmd.$$; rm -f /tmp/silver-beta-cmd.$$; die "discord refused the command ($code). is the bot invited (oauth2 url with bot + applications.commands)? then: beta/discord.sh command"; }
 rm -f /tmp/silver-beta-cmd.$$
 echo
