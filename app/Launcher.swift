@@ -2255,7 +2255,6 @@ struct SettingsPanel: View {
     @State var askClearShaders = false
     @State var showD3DMetalLicense = false
     @State var askRaytracing = false
-    @State var askLauncherGpu = false
     @State var accountName = ""
     @State var askAccounts = false
     @State var d3dVer = "4"
@@ -2812,17 +2811,6 @@ struct SettingsPanel: View {
                         Text("게임은 레이 트레이싱 항목을 높은 NVIDIA 카드에서만 보여 줘요. 켜면 D3DMetal이 레이 트레이싱을 켜고 게임에 이 맥을 NVIDIA RTX 5090으로 알려요. 게임 보호 프로그램(ACE)이 이를 어떻게 보는지 몰라서 계정 제재 위험이 있을 수 있어요. 많이 무거워질 수도 있어요.")
                     }
                 Text("켜면 게임 그래픽 설정에 레이 트레이싱 항목이 생길 수 있어요. 이 맥을 NVIDIA RTX 5090으로 알리고, 제재 위험이 있을 수 있어요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요.")
-                    .font(.caption).foregroundStyle(Ink.waiting).fixedSize(horizontal: false, vertical: true)
-                Toggle("공식 실행기에만 RTX 5070으로 보이기", isOn: Binding(get: { r.settings["launcher_gpu"] == "1" },
-                                                         set: { on in if on { askLauncherGpu = true } else { r.toggle("launcher_gpu").wrappedValue = false } }))
-                    .disabled((r.settings["engine"] ?? "d3dmetal") != "d3dmetal")
-                    .alert("공식 실행기에만 RTX 5070으로 보이게 할까요?", isPresented: $askLauncherGpu) {
-                        Button("켜기") { r.toggle("launcher_gpu").wrappedValue = true }
-                        Button("취소", role: .cancel) {}
-                    } message: {
-                        Text("공식 실행기와 설치 프로그램이 ‘사양이 낮다’는 창을 띄우지 않게, 이 두 프로그램에만 이 맥의 그래픽 카드를 NVIDIA RTX 5070으로 알려요. 게임은 진짜 값을 그대로 봐요. 공식 실행기는 기기 정보를 모아서, 게임 보호 프로그램(ACE)이 이를 어떻게 보는지 몰라 계정 제재 위험이 있을 수 있어요.")
-                    }
-                Text("켜면 공식 실행기와 설치 프로그램의 ‘사양이 낮다’는 창이 안 뜰 수 있어요. 게임에는 넘어가지 않아요. 제재 위험이 있을 수 있어요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요.")
                     .font(.caption).foregroundStyle(Ink.waiting).fixedSize(horizontal: false, vertical: true)
                 if r.d3dmetalMajor >= 4 {   // MetalFX 프레임 생성은 D3DMetal 4부터
                     Toggle("FSR 프레임 생성을 MetalFX로 (실험)", isOn: r.toggle("fsr_metalfx"))
