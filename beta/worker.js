@@ -82,8 +82,8 @@ async function issue(env, uid, username) {
 
 function codeText(code, origin, lang) {
   const link = `${origin}/get/${code}`;
-  const ko = `베타 코드: \`${code}\`\n\n1. Beta 앱 받기: ${link}\n2. Beta Silver Palace Launcher > 설정 > 일반 > 베타 코드에 붙여 넣기\n\n남에게 보여 주지 마세요. 서버에서 /betacode를 치면 새 코드로 바뀌고 이 코드는 꺼져요.`;
-  const en = `Beta code: \`${code}\`\n\n1. Get the beta app: ${link}\n2. Paste the code in Beta Silver Palace Launcher > Settings > General > Beta code\n\nKeep it to yourself. Running /betacode in the server gives you a new code and turns this one off.`;
+  const ko = `베타 코드: \`${code}\`\n\n1. Beta 앱 받기: ${link}\n2. 압축을 풀고 응용 프로그램 폴더에 넣기. 처음 열 때 맥이 막으면 시스템 설정 > 개인정보 보호 및 보안 > 그래도 열기\n3. 처음 켜기 전에 게임과 정식 런처를 끄기 (지금 데이터 폴더를 복제해요)\n4. Beta Silver Palace Launcher > 설정 > 일반 > 베타 코드에 붙여 넣기\n\n남에게 보여 주지 마세요. 서버에서 /betacode를 치면 새 코드로 바뀌고 이 코드는 꺼져요.`;
+  const en = `Beta code: \`${code}\`\n\n1. Get the beta app: ${link}\n2. Unzip it into Applications. If macOS blocks the first launch: System Settings > Privacy & Security > Open Anyway\n3. Quit the game and the normal launcher before the first start (it copies your current data folder)\n4. Paste the code in Beta Silver Palace Launcher > Settings > General > Beta code\n\nKeep it to yourself. Running /betacode in the server gives you a new code and turns this one off.`;
   return lang === "ko" ? ko : lang === "en" ? en : `${ko}\n\n---\n\n${en}`;
 }
 
