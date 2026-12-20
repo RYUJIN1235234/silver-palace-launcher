@@ -759,3 +759,4 @@
 "컨트롤러 호환은 패드를 SDL로만 읽어요. 패드가 안 잡히거나 버튼이 엉뚱하게 눌릴 때 켜 보세요. 다음 게임시작부터 적용돼요." = "Die Controller-Kompatibilität liest Pads nur über SDL. Probier sie, wenn dein Controller nicht erkannt wird oder Tasten seltsam reagieren. Gilt ab dem nächsten Spielstart.";
 "dxmt_fps는 off, auto, 30, 40, 60, 90, 120" = "dxmt_fps muss off, auto, 30, 40, 60, 90 oder 120 sein";
 "DX11 프레임 제한" = "DX11-Framelimit";
+"게임 화면이 그래픽 멈춤(GPU 응답 없음)으로 멈췄어요. 소리는 나도 기다려서는 풀리지 않아요. 강제 종료한 뒤 다시 켜 주세요." = "Das Spielbild ist eingefroren: Die Grafik reagiert nicht mehr (GPU hängt). Der Ton läuft vielleicht weiter, aber Warten hilft nicht. Beende das Spiel erzwungen und starte es neu.";

@@ -340,6 +340,8 @@ final class Runner: ObservableObject {
     var runtimeLatest: String { status["runtime_latest"] ?? "" }
     var gameRunning: Bool { status["game_running"] == "1" }
     var hung: Bool { gameRunning && status["game_hung"] == "1" }
+    /// macOS가 게임의 GPU 작업을 계속 버리고 있어요: 소리는 나도 화면은 더 바뀌지 않아요 (silverctl gpu_live_check)
+    var gpuStalled: Bool { gameRunning && status["gpu_stall"] == "1" }
     var homeMissing: Bool { status["home_missing"] == "1" }
     /// 빠진 디스크 이름 (없으면 데이터 폴더 경로)
     var homeDisk: String { status["home_disk"] ?? status["home_real"] ?? "" }
@@ -1650,7 +1652,7 @@ struct ContentView: View {
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(.white.opacity(0.14), in: Capsule())
                 HStack(spacing: 6) {
-                    Circle().fill(r.hung ? Ink.waiting : r.gameRunning ? Color.green : (r.launcherRunning ? Color.blue : (r.running ? Color.green : Color.gray)))
+                    Circle().fill(r.hung || r.gpuStalled ? Ink.waiting : r.gameRunning ? Color.green : (r.launcherRunning ? Color.blue : (r.running ? Color.green : Color.gray)))
                         .frame(width: 7, height: 7)
                     Text(verbatim: stateText).font(.system(size: 12, weight: .medium))
                 }
@@ -1684,7 +1686,15 @@ struct ContentView: View {
 
     /// 그림 왼쪽 아래에 쌓이는 띠들: 멈춤, 서버 오픈, 실시간 로그, 다시 시도, 런처 업데이트, 오류
     @ViewBuilder var heroBanners: some View {
-            if r.hung {
+            if r.gpuStalled {
+                banner {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Ink.waiting)
+                    Text("게임 화면이 그래픽 멈춤(GPU 응답 없음)으로 멈췄어요. 소리는 나도 기다려서는 풀리지 않아요. 강제 종료한 뒤 다시 켜 주세요.")
+                        .font(.system(size: 12, weight: .medium))
+                    Button("강제 종료") { r.stopWine() }
+                    Button("문제 보고…") { r.makeReport() }
+                }
+            } else if r.hung {
                 banner {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Ink.waiting)
                     Text(r.settings["auto_quit"] == "1"
