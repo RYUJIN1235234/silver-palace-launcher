@@ -9,7 +9,7 @@
 // discord (optional, beta/discord.sh sets it up): POST /discord is the bot's interactions endpoint.
 //   /betacode in the server -> if the member has the beta tester role, a new code for them (only they see it);
 //   their old code is dropped. KV: "uid:<discord id>" = hash of their current code, value of the hash has "uid".
-//   every hour (cron) members who left or lost the role get their code switched off.
+//   every 5 min (cron) members who got the role get a code by DM by themselves, members who left or lost it are switched off.
 //   GET /get/<code> downloads the newest beta app zip in a browser (link the bot hands out).
 //   secrets: DISCORD_PUBLIC_KEY, DISCORD_TOKEN, DISCORD_GUILD_ID, DISCORD_ROLE_ID
 
@@ -65,38 +65,80 @@ async function discord(request, env, origin) {
   const m = i.member;
   if (i.guild_id !== env.DISCORD_GUILD_ID || !m) return say(ko ? "서버 안에서 써 주세요." : "Use this inside the server.");
   if (!(m.roles || []).includes(env.DISCORD_ROLE_ID)) return say(ko ? "베타테스터 역할이 있어야 받을 수 있어요." : "You need the beta tester role for a code.");
-  const uid = m.user.id, code = newCode(), h = await sha256hex(code);
-  const old = await env.CODES.get("uid:" + uid);
-  await env.CODES.put(h, JSON.stringify({ name: "discord:" + (m.user.username || uid), uid, off: false }));
-  await env.CODES.put("uid:" + uid, h);
-  if (old && old !== h) await env.CODES.delete(old);
-  const link = `${origin}/get/${code}`;
-  return say(ko
-    ? `베타 코드: \`${code}\`\n\n1. Beta 앱 받기: ${link}\n2. Beta Silver Palace Launcher > 설정 > 일반 > 베타 코드에 붙여 넣기\n\n남에게 보여 주지 마세요. 다시 /betacode를 치면 새 코드로 바뀌고 이 코드는 꺼져요.`
-    : `Beta code: \`${code}\`\n\n1. Get the beta app: ${link}\n2. Paste the code in Beta Silver Palace Launcher > Settings > General > Beta code\n\nKeep it to yourself. Running /betacode again gives you a new code and turns this one off.`);
+  if (origin && (await env.CODES.get("cfg:origin")) !== origin) await env.CODES.put("cfg:origin", origin);
+  const code = await issue(env, m.user.id, m.user.username);
+  return say(codeText(code, origin, ko ? "ko" : "en"));
 }
 
-// every hour: switch off codes of members who left or no longer have the role
+// new code for a discord member; their old one is dropped
+async function issue(env, uid, username) {
+  const code = newCode(), h = await sha256hex(code);
+  const old = await env.CODES.get("uid:" + uid);
+  await env.CODES.put(h, JSON.stringify({ name: "discord:" + (username || uid), uid, off: false }));
+  await env.CODES.put("uid:" + uid, h);
+  if (old && old !== h) await env.CODES.delete(old);
+  return code;
+}
+
+function codeText(code, origin, lang) {
+  const link = `${origin}/get/${code}`;
+  const ko = `베타 코드: \`${code}\`\n\n1. Beta 앱 받기: ${link}\n2. Beta Silver Palace Launcher > 설정 > 일반 > 베타 코드에 붙여 넣기\n\n남에게 보여 주지 마세요. 서버에서 /betacode를 치면 새 코드로 바뀌고 이 코드는 꺼져요.`;
+  const en = `Beta code: \`${code}\`\n\n1. Get the beta app: ${link}\n2. Paste the code in Beta Silver Palace Launcher > Settings > General > Beta code\n\nKeep it to yourself. Running /betacode in the server gives you a new code and turns this one off.`;
+  return lang === "ko" ? ko : lang === "en" ? en : `${ko}\n\n---\n\n${en}`;
+}
+
+const api = (env, path, init = {}) => fetch("https://discord.com/api/v10" + path,
+  { ...init, headers: { Authorization: `Bot ${env.DISCORD_TOKEN}`, "Content-Type": "application/json", ...(init.headers || {}) } });
+
+async function dm(env, uid, text) {
+  const c = await api(env, "/users/@me/channels", { method: "POST", body: JSON.stringify({ recipient_id: uid }) });
+  if (!c.ok) return false;
+  const r = await api(env, `/channels/${(await c.json()).id}/messages`, { method: "POST", body: JSON.stringify({ content: text }) });
+  return r.ok;
+}
+
+// every few minutes (cron): members with the beta role get a code by DM without asking; members who left or lost
+// the role get their code switched off. needs "Server Members Intent" on in the developer portal (bot tab).
 async function sweep(env) {
   if (!env.DISCORD_TOKEN || !env.DISCORD_GUILD_ID || !env.DISCORD_ROLE_ID) return;
+  const origin = env.PUBLIC_URL || (await env.CODES.get("cfg:origin"));
+  const has = new Map();   // uid -> username, members with the role
+  let after = "0";
+  for (;;) {
+    const r = await api(env, `/guilds/${env.DISCORD_GUILD_ID}/members?limit=1000&after=${after}`);
+    if (!r.ok) return;   // no intent / rate limit / discord trouble: change nothing, try next run
+    const page = await r.json();
+    for (const m of page) if ((m.roles || []).includes(env.DISCORD_ROLE_ID) && !m.user?.bot) has.set(m.user.id, m.user.username);
+    if (page.length < 1000) break;
+    after = page[page.length - 1].user.id;
+  }
+  // codes of people without the role -> off
   let cursor;
   do {
-    const page = await env.CODES.list({ prefix: "uid:", cursor });
-    for (const k of page.keys) {
+    const list = await env.CODES.list({ prefix: "uid:", cursor });
+    for (const k of list.keys) {
       const uid = k.name.slice(4);
-      const r = await fetch(`https://discord.com/api/v10/guilds/${env.DISCORD_GUILD_ID}/members/${uid}`,
-        { headers: { Authorization: `Bot ${env.DISCORD_TOKEN}` } });
-      let keep;
-      if (r.status === 404) keep = false;
-      else if (r.ok) keep = ((await r.json()).roles || []).includes(env.DISCORD_ROLE_ID);
-      else continue;   // rate limit or discord trouble: try next hour
-      if (keep) continue;
-      const h = await env.CODES.get("uid:" + uid);
+      if (has.has(uid)) continue;
+      const h = await env.CODES.get(k.name);
       const v = h && (await env.CODES.get(h, "json"));
-      if (v && !v.off) await env.CODES.put(h, JSON.stringify({ ...v, off: true }));
+      if (v && !v.off) await env.CODES.put(h, JSON.stringify({ ...v, off: true, offBy: "role" }));
     }
-    cursor = page.list_complete ? undefined : page.cursor;
+    cursor = list.list_complete ? undefined : list.cursor;
   } while (cursor);
+  // people with the role and no working code -> new code by DM (once; if their DMs are closed, try again in a day)
+  if (!origin) return;
+  for (const [uid, name] of has) {
+    const h = await env.CODES.get("uid:" + uid);
+    const v = h && (await env.CODES.get(h, "json"));
+    if (v && !v.off) continue;
+    if (await env.CODES.get("nodm:" + uid)) continue;
+    const code = await issue(env, uid, name);
+    if (!(await dm(env, uid, codeText(code, origin, "both")))) {
+      const nh = await env.CODES.get("uid:" + uid);
+      if (nh) { await env.CODES.delete(nh); await env.CODES.delete("uid:" + uid); }
+      await env.CODES.put("nodm:" + uid, "1", { expirationTtl: 86400 });
+    }
+  }
 }
 
 // browser download of the newest beta app for the link the bot hands out

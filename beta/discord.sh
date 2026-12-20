@@ -5,6 +5,13 @@
 source "$(dirname "$0")/common.sh"
 url="$(cat "$STATE/url" 2>/dev/null)" || die "run beta/setup.sh first"
 ask() { local v; read -r -p "$1: " v; [[ "$v" =~ $2 ]] || die "that doesn't look right"; printf '%s' "$v"; }
+if [ "${1:-}" = update ]; then   # new worker version: redeploy (cron) and tell it its own address for the DM links
+  sed "s/REPLACE_WITH_KV_ID/$(kv_id)/" "$HERE/wrangler.toml" > "$HERE/wrangler.local.toml"
+  printf '%s' "$url" | wr secret put PUBLIC_URL -c wrangler.local.toml >/dev/null 2>&1 || die "could not set PUBLIC_URL"
+  wr deploy -c wrangler.local.toml >/dev/null 2>&1 || die "deploy failed"
+  echo "worker updated. developer portal > Bot > Privileged Gateway Intents: turn on SERVER MEMBERS INTENT and save."
+  exit 0
+fi
 if [ "${1:-}" = command ]; then   # only register /betacode again (secrets already set)
   app="$(ask "Application ID" '^[0-9]{15,22}$')"
   read -r -s -p "bot token (hidden, a new one from Reset Token is fine): " tok; echo; [ -n "$tok" ] || die "no token"
@@ -20,7 +27,7 @@ else
   read -r -s -p "developer portal > Bot > Reset Token, paste it (hidden): " tok; echo
   [ -n "$tok" ] || die "no token"
   sed "s/REPLACE_WITH_KV_ID/$(kv_id)/" "$HERE/wrangler.toml" > "$HERE/wrangler.local.toml"
-  for kv in "DISCORD_PUBLIC_KEY=$pk" "DISCORD_GUILD_ID=$guild" "DISCORD_ROLE_ID=$role" "DISCORD_TOKEN=$tok"; do
+  for kv in "PUBLIC_URL=$url" "DISCORD_PUBLIC_KEY=$pk" "DISCORD_GUILD_ID=$guild" "DISCORD_ROLE_ID=$role" "DISCORD_TOKEN=$tok"; do
     printf '%s' "${kv#*=}" | wr secret put "${kv%%=*}" -c wrangler.local.toml >/dev/null || die "could not set ${kv%%=*}"
   done
   echo "$guild $role" > "$STATE/discord"
@@ -39,3 +46,4 @@ echo
 echo "last step, in the developer portal > General Information > Interactions Endpoint URL, paste:"
 echo "  $url/discord"
 echo "and save (discord checks it right away). then /betacode works in the server."
+echo "for codes by DM without /betacode: Bot tab > SERVER MEMBERS INTENT on, then beta/discord.sh update"

@@ -20,7 +20,8 @@ only the sha256 of each code is kept (kv + `~/.silver-beta/codes.tsv`), so a los
 ## discord bot (optional)
 
 `/betacode` in the server gives a member with the beta tester role their own code plus a download link for the beta app,
-only they see it. running it again swaps the code. every hour members who left or lost the role get switched off.
+only they see it. running it again swaps the code. every 5 minutes the worker also DMs a code to anyone who got the role
+(needs SERVER MEMBERS INTENT on, Bot tab) and switches off codes of people who left or lost it.
 
 1. discord developer portal > New Application. Bot tab: no special intents needed. OAuth2 > URL Generator: scopes
    `bot` + `applications.commands`, no permissions, open the url and add it to the server
