@@ -31,7 +31,7 @@ SPML ist ein inoffizielles Fanprojekt, um Silver Palace auf dem Mac zu spielen. 
 
 **10. Bugs und Ideen.** Bestätigte Bugs: <https://github.com/SELCORE/silver-palace-launcher/issues> (auf Englisch, ein Issue pro Bug, Vorlage nutzen). Ideen gehören in #suggestions. Reagieren statt neu posten.
 
-**11. Beta.** Neue Builds kommen zuerst in die Beta. Hol dir die Rolle Beta Tester in #roles, um mitzumachen. Beta-Dateien bleiben in den Beta-Kanälen. Wer sie anderswo hochlädt, verliert sofort die Rolle. Vor dem Testen #beta-rules lesen.
+**11. Beta.** Neue Builds kommen zuerst in die Beta. Hol dir die Rolle Beta Tester in #roles, um mitzumachen. Beta-Dateien bleiben in den Beta-Kanälen. Wer sie anderswo hochlädt, verliert sofort die Rolle. Vor dem Testen #beta-rules lesen. Dein Beta-Code ist persönlich: Gib ihn und den Download-Link mit dem Code nie weiter und poste sie nirgends.
 
 **12. Moderation.** Verwarnung, dann Timeout, dann Kick, dann Bann. Bei schweren Fällen oder wiederholtem Verhalten ohne Mühe kann das Team Stufen überspringen. Nicht öffentlich über Moderation streiten, sondern dem Owner ruhig eine DM schreiben. Wer einen Bann umgeht, bekommt alle Konten gebannt. Die Nutzungsbedingungen und Community-Richtlinien von Discord gelten ebenfalls. Die Regeln können sich jederzeit ändern.
 
