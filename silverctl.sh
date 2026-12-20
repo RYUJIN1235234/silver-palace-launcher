@@ -2696,8 +2696,12 @@ gpu_live_check() { # <지금> ; 상태는 전역 gls_first, gls_n
   local n
   [ -f "$GPU_LIVE" ] || return 0
   [ -f "$GPU_LIVE_PID" ] || return 0   # 이번 판은 이미 그만 받았어요
-  [ "$(stat -f%z "$GPU_LIVE" 2>/dev/null || echo 0)" -le $GPU_LIVE_MAX ] || gpu_live_stop
   n="$(LC_ALL=C grep -ac 'SubmissionsIgnored' "$GPU_LIVE" 2>/dev/null || true)"; [[ "$n" =~ ^[0-9]+$ ]] || n=0
+  # 8MB가 차도록 버린 작업이면 잠깐 걸린 게 아니에요 (맥 12/20: 시작하고 6-7초 만에 찼어요): 10초를 기다리지 않고 남겨요
+  if [ "$(stat -f%z "$GPU_LIVE" 2>/dev/null || echo 0)" -gt $GPU_LIVE_MAX ]; then
+    if [ "$n" -gt 0 ] && [ ! -f "$GPUSTALL_FLAG" ]; then echo "$1" > "$GPUSTALL_FLAG"; fi
+    gpu_live_stop; return 0
+  fi
   [ "$n" -gt 0 ] || return 0
   if [ -z "$gls_first" ]; then gls_first=$1; gls_n=$n; return 0; fi
   if [ ! -f "$GPUSTALL_FLAG" ] && [ $(( $1 - gls_first )) -ge $GPU_STALL_SECS ] && [ "$n" -gt "$gls_n" ]; then
