@@ -558,20 +558,29 @@ ace_builtin() { [ "$(runtime_kv ace)" = builtin ]; }
 
 # Windows 환경을 쓸 수 있나요: drive_c는 Wine이 wineboot보다 먼저 만들어서, wineboot이 중간에 실패해도 남아요. 그러면 예전에는
 # 준비가 끝난 걸로 보고 2단계(공식 실행기 설치)로 넘어갔는데, 설치 프로그램이 "could not load kernel32.dll"로 켜지지도 않았어요 (이슈 #17).
-prefix_ok() { [ -s "$DRIVE_C/windows/system32/kernel32.dll" ]; }
+# 파일은 있는데 Wine이 못 읽었던 환경은 .silver-broken으로 표시해 둬요 (설치할 때 알게 돼요). 다시 만들면 표시도 같이 치워져요.
+prefix_ok() { [ -s "$DRIVE_C/windows/system32/kernel32.dll" ] && [ ! -e "$PREFIX/.silver-broken" ]; }
 # 덜 만들어진 환경은 통째로 비켜 두고 새로 만들어요. windows 폴더만 치우면 Wine이 아직 환경이 있다고 보고 다시 만들지 않아서
 # 계속 kernel32.dll을 못 읽어요 (맥 2026-12-20 시험). 새 환경이 생기면 예전 drive_c에서 새 환경에 없는 것(Program Files 안의
-# 설치된 프로그램, users 안의 저장 파일 같은)만 되돌려 둬요 (prefix_bring_back).
-PREFIX_BROKEN=""
+# 설치된 프로그램, users 안의 저장 파일 같은)만 되돌려 둬요 (prefix_bring_back). 레지스트리는 안 옮겨서 로그인은 다시 해야 할 수 있어요.
+# 비켜 둔 자리는 파일에 적어 둬요: 만드는 중에 또 끊겨도 다음 준비가 이어서 되돌려요 (한 줄에 하나, 새것이 아래).
+PREFIX_PENDING="$APP_HOME/.prefix-bring-back"
 prefix_set_aside() {
-  PREFIX_BROKEN="$BACKUP_DIR/prefix-broken-$(date +%Y%m%d-%H%M%S)-$$"
+  local bk; bk="$BACKUP_DIR/prefix-broken-$(date +%Y%m%d-%H%M%S)-$$"
   prefix_stop
   mkdir -p "$BACKUP_DIR"
-  mv "$PREFIX" "$PREFIX_BROKEN" || return 1
-  echo "prefix_broken_moved=$PREFIX_BROKEN"
+  echo "$bk" >> "$PREFIX_PENDING" || return 1
+  mv "$PREFIX" "$bk" || return 1
+  echo "prefix_broken_moved=$bk"
 }
-prefix_bring_back() { # 비켜 둔 환경의 drive_c에서 새 환경에 없는 것만 옮겨요 (Program Files와 users는 한 칸 안까지 봐요)
-  local old="$PREFIX_BROKEN/drive_c" e d sub
+prefix_bring_back() {
+  local l
+  [ -f "$PREFIX_PENDING" ] || return 0
+  while IFS= read -r l; do prefix_bring_back_from "$l"; done < <(tail -r "$PREFIX_PENDING")
+  rm -f "$PREFIX_PENDING"
+}
+prefix_bring_back_from() { # <비켜 둔 환경>  비켜 둔 환경의 drive_c에서 새 환경에 없는 것만 옮겨요 (Program Files와 users는 한 칸 안까지 봐요)
+  local old="$1/drive_c" e d sub
   [ -d "$old" ] || return 0
   for e in "$old"/* "$old"/*/*; do
     [ -e "$e" ] || continue
@@ -583,7 +592,7 @@ prefix_bring_back() { # 비켜 둔 환경의 drive_c에서 새 환경에 없는 
     [ -e "$d" ] && continue
     mkdir -p "$(dirname "$d")" && mv "$e" "$d" || true
   done
-  # 사용자 폴더는 새 환경에도 늘 있어서 위에서 안 옮겨져요. 로그인과 저장 파일(AppData)은 새 환경에 없는 것만 채워 넣어요
+  # 사용자 폴더는 새 환경에도 늘 있어서 위에서 안 옮겨져요. 저장 파일(AppData)은 새 환경에 없는 것만 채워 넣어요
   for e in "$old"/users/*/AppData; do
     [ -d "$e" ] || continue
     d="$DRIVE_C/${e#"$old"/}"; mkdir -p "$d"
@@ -601,11 +610,11 @@ cmd_init_prefix() {
     WINEDLLOVERRIDES="mscoree,mshtml=" w wineboot -i >"$LOG_DIR/wineboot.log" 2>&1 || true
     wserver -w || true
   fi
-  prefix_bring_back
   if ! prefix_ok; then
     tail -n 15 "$LOG_DIR/wineboot.log" 2>/dev/null | tr -d '\r' | sed 's/^/wineboot: /' >&2 || true
     die "Windows 환경을 만들지 못했어요. 로그: %s/wineboot.log" "$LOG_DIR"
   fi
+  prefix_bring_back
   reg_add 'HKCU\Software\Wine' /v Version /t REG_SZ /d win10
   apply_settings
   mkdir -p "$GAME_ROOT"
@@ -887,7 +896,7 @@ installer_find() {
 }
 cmd_install_launcher() { # [설치 프로그램 .exe]
   need_prefix
-  prefix_ok || cmd_init_prefix   # 덜 만들어진 환경이면 먼저 다시 만들어요 (이슈 #17)
+  { prefix_ok && [ ! -f "$PREFIX_PENDING" ]; } || cmd_init_prefix   # 덜 만들어진 환경이면 먼저 다시 만들어요 (이슈 #17)
   local exe log; log="$LOG_DIR/install-$(date +%Y%m%d-%H%M%S).log"
   exe="${1:-$(installer_find)}"
   [ -n "$exe" ] || die "설치 파일을 찾지 못했어요. 받은 .exe를 직접 골라 주세요."
@@ -914,7 +923,9 @@ cmd_install_launcher() { # [설치 프로그램 .exe]
     [ "$rc" = 0 ] || warn "설치 프로그램이 오류로 끝났어요. 로그: %s" "$log"
   fi
   # Wine이 Windows 프로그램을 하나도 못 켜는 상태 (이슈 #17: kernel32.dll을 못 읽음). 설치 창이 안 떠서 2단계에서 멈춘 것처럼 보였어요.
+  # 표시를 남겨서 고치기(와 준비 시작)가 환경을 새로 만들게 해요.
   if grep -q 'could not load kernel32.dll' "$log" 2>/dev/null; then
+    touch "$PREFIX/.silver-broken"
     die "Wine이 설치 프로그램을 켜지 못했어요 (kernel32.dll). 고치기를 누른 뒤 다시 해 주세요. 로그: %s" "$log"
   fi
   # 실행기가 떠 있지 않을 때만 남은 Wine 프로세스를 기다려요 (최대 60초)
@@ -1324,7 +1335,7 @@ cmd_repair() {
     cmd_install_runtime
   fi
   say "Windows 환경 다시 맞추기"
-  if prefix_ok; then
+  if prefix_ok && [ ! -f "$PREFIX_PENDING" ]; then
     rm -f "$APPLIED"   # 적어 둔 값과 상관없이 설정을 모두 다시 써요
     reg_add 'HKCU\Software\Wine' /v Version /t REG_SZ /d win10
     apply_settings
@@ -1992,7 +2003,7 @@ cmd_status() {
   echo "disk_free=$([ "$need" -gt 0 ] && free_bytes "$(game_dir)")"   # 더 받을 게 있을 때만 재요
   echo "runtime_update=$(runtime_outdated && echo 1 || echo 0)"
   echo "runtime_custom=$(runtime_custom && echo 1 || echo 0)"
-  echo "prefix=$(prefix_ok && echo 있음 || echo 없음)"   # drive_c만 있고 시스템 파일이 없으면 없음: 준비 시작이 다시 만들어요 (이슈 #17)
+  echo "prefix=$(prefix_ok && [ ! -f "$PREFIX_PENDING" ] && echo 있음 || echo 없음)"   # drive_c만 있고 시스템 파일이 없으면 없음: 준비 시작이 다시 만들어요 (이슈 #17)
   if [ -f "$APP_HOME/exes.conf" ]; then grep -E '^(game|launcher)=' "$APP_HOME/exes.conf"; else echo "game="; echo "launcher="; fi
   echo "installer=$(installer_find)"
   echo "game_running=$(game_up && echo 1 || echo 0)"
