@@ -121,10 +121,46 @@ enum ServerOpen {
     }
 }
 
+// MARK: - macOS notifications
+
+/// Banners for things that happen while the launcher sits in the background: a game update finished, a new
+/// maintenance or update notice, the power source changed the graphics preset, a screenshot was saved. macOS asks
+/// for permission the first time one is sent. A click on a screenshot banner shows the file in Finder; the others open
+/// the launcher window (AppDelegate).
+@MainActor
+enum GameAlerts {
+    static let enabledKey = "gameAlerts"
+    static let screenshotKey = "screenshotAlerts"
+    static var enabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
+    static var screenshots: Bool { UserDefaults.standard.object(forKey: screenshotKey) as? Bool ?? true }
+
+    /// id: same id replaces the earlier banner. reveal: a file to show in Finder when the banner is clicked.
+    static func post(_ id: String, title: String, body: String, reveal: String? = nil) {
+        Task {
+            let center = UNUserNotificationCenter.current()
+            var st = await center.notificationSettings()
+            if st.authorizationStatus == .notDetermined {
+                _ = try? await center.requestAuthorization(options: [.alert, .sound])
+                st = await center.notificationSettings()
+            }
+            guard st.authorizationStatus == .authorized || st.authorizationStatus == .provisional else { return }
+            let c = UNMutableNotificationContent()
+            c.title = title; c.body = body; c.sound = .default
+            if let reveal { c.userInfo = ["reveal": reveal] }
+            try? await center.add(UNNotificationRequest(identifier: id, content: c, trigger: nil))
+        }
+    }
+    /// Asks for permission right away (when the user turns the switch on), so the first real banner isn't lost.
+    static func askPermission() {
+        Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) }
+    }
+}
+
 // MARK: - Global hotkeys
 
 /// System-wide shortcuts through the Carbon hot key API: they work while the game is in front and need no
-/// Accessibility permission. ⌘⇧9 takes a screenshot of the game window, ⌃⌥⌘G force-quits the game.
+/// Accessibility permission. ⌘⇧9 takes a screenshot of the game window, ⌘⇧0 opens the screenshot folder,
+/// ⌃⌥⌘G force-quits the game.
 @MainActor
 final class HotKeys {
     static let shared = HotKeys()
@@ -141,6 +177,7 @@ final class HotKeys {
         guard enabled else { return }
         installHandler()
         register(1, UInt32(kVK_ANSI_9), UInt32(cmdKey | shiftKey)) { Screenshot.take() }
+        register(3, UInt32(kVK_ANSI_0), UInt32(cmdKey | shiftKey)) { Screenshot.openFolder() }
         register(2, UInt32(kVK_ANSI_G), UInt32(cmdKey | optionKey | controlKey)) {
             let r = Runner.shared
             if r.running { r.stopWine() } else { NSSound.beep() }
@@ -176,13 +213,29 @@ final class HotKeys {
 
 // MARK: - Game screenshot
 
-/// Saves the game window (not the whole screen) to ~/Pictures/Silver Palace with screencapture.
-/// macOS asks once for Screen Recording permission for the launcher.
+/// Saves the game window (not the whole screen) to ~/Pictures/Silver Palace (or the folder picked in Settings) with
+/// screencapture. macOS asks once for Screen Recording permission for the launcher.
 @MainActor
 enum Screenshot {
-    static var folder: URL {
+    static let folderKey = "screenshotFolder"
+    static var defaultFolder: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Pictures/Silver Palace")
     }
+    static var folder: URL {
+        if let p = UserDefaults.standard.string(forKey: folderKey), !p.isEmpty { return URL(fileURLWithPath: p, isDirectory: true) }
+        return defaultFolder
+    }
+    /// Settings > General: pick another folder (nil = back to the default)
+    static func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = folder
+        panel.prompt = String(localized: "이 폴더에 저장")
+        guard panel.runModal() == .OK, let u = panel.url else { return }
+        UserDefaults.standard.set(u.path, forKey: folderKey)
+    }
+    static func resetFolder() { UserDefaults.standard.removeObject(forKey: folderKey) }
 
     static func openFolder() {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -271,6 +324,10 @@ enum Screenshot {
                     if ok && FileManager.default.fileExists(atPath: file.path) {
                         NSSound(named: NSSound.Name("Tink"))?.play()
                         r.log += String(localized: "스크린샷을 저장했어요: \(file.path)") + "\n"
+                        if GameAlerts.screenshots {
+                            GameAlerts.post("screenshot", title: String(localized: "스크린샷을 저장했어요"),
+                                            body: String(localized: "누르면 Finder에서 보여 줘요. ⌘⇧0으로 폴더를 열 수 있어요."), reveal: file.path)
+                        }
                     } else {
                         NSSound.beep()
                     }
@@ -308,6 +365,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     func applicationWillTerminate(_ notification: Notification) {
         MainActor.assumeIsolated { Runner.shared.installOnQuit() }
     }
+    /// A click on a banner: a screenshot shows its file in Finder, everything else opens the launcher window
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                            withCompletionHandler completionHandler: @escaping () -> Void) {
+        let reveal = response.notification.request.content.userInfo["reveal"] as? String
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                if let reveal, FileManager.default.fileExists(atPath: reveal) {
+                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: reveal)])
+                } else {
+                    Runner.shared.showMainWindow()
+                }
+            }
+        }
+        completionHandler()
+    }
     /// Shows our notification (server open) even while the launcher is the app in front
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                             withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
@@ -331,6 +403,7 @@ struct MenuBarContent: View {
 
     var body: some View {
         Text(verbatim: r.menuStatusLine)
+        if let l = r.liveLine { Text(verbatim: l) }
         if r.hung { Text("게임이 멈춘 것 같아요") }
         Divider()
         Button("런처 열기") { open() }
@@ -339,6 +412,7 @@ struct MenuBarContent: View {
             .keyboardShortcut("9", modifiers: [.command, .shift])
             .disabled(!r.gameRunning)
         Button("스크린샷 폴더 열기") { Screenshot.openFolder() }
+            .keyboardShortcut("0", modifiers: [.command, .shift])
         Divider()
         Button("게임 강제 종료") { r.stopWine() }
             .keyboardShortcut("g", modifiers: [.command, .option, .control])

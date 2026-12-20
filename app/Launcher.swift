@@ -97,6 +97,7 @@ final class Runner: ObservableObject {
             MainActor.assumeIsolated { Runner.shared.poll() }
         }
         HotKeys.shared.apply()
+        Power.watch()
     }
 
     /// 켤 때마다 GitHub 릴리스에 새 런처가 있는지 봐요 (설정에서 끌 수 있어요). force면 결과를 알려 줘요.
@@ -288,7 +289,7 @@ final class Runner: ObservableObject {
         // 주 화면(메뉴 막대가 있는 화면)의 크기와 배율: 1배 화면에서는 Retina 모드를 저절로 꺼요 (silverctl retina_yn)
         if let s = NSScreen.screens.first {
             env["SILVER_DISPLAY"] = "\(Int(s.frame.width))x\(Int(s.frame.height))@\(Int(s.backingScaleFactor.rounded()))"
-            env["SILVER_REFRESH"] = "\(s.maximumFramesPerSecond)"   // DX11 프레임 제한 auto (silverctl dxmt_fps_value)
+            env["SILVER_REFRESH"] = "\(Power.refreshRate(s))"   // DX11 프레임 제한 auto, 화면 맞춤 (silverctl dxmt_fps_value, display_auto_apply)
         }
         if let b = BrowserNotice.defaultBrowserID { env["SILVER_BROWSER"] = b }   // 보고서에 적어요 (게임 로그인이 기본 브라우저에서 열려요)
         p.environment = env
@@ -455,6 +456,34 @@ final class Runner: ObservableObject {
     var tempGPU: Int? { Int(status["temp_gpu_c"] ?? "") }
     var sensorGames: Int { Int(status["sensor_games"] ?? "") ?? 0 }
 
+    /// 게임 중 지금 값 (silverctl status의 live=, 감시꾼이 10초마다): FPS, 게임 메모리(MB), CPU·GPU 온도(°C). 못 읽은 값은 nil
+    var live: (fps: Int?, memMB: Int64?, cpuC: Int?, gpuC: Int?)? {
+        guard gameRunning else { return nil }
+        let f = (status["live"] ?? "").split(separator: " ").map(String.init)
+        guard f.count >= 4 else { return nil }
+        return (Int(f[0]), Int64(f[1]), Int(f[2]), Int(f[3]))
+    }
+    static let menuBarStatsKey = "menuBarStats"
+    var menuBarStats: Bool { UserDefaults.standard.object(forKey: Self.menuBarStatsKey) as? Bool ?? true }
+    /// 메뉴 막대 아이콘 옆 짧은 글: "72 FPS  68°C  9.8 GB" (게임 중이고 설정을 켜 두었을 때만)
+    var liveShort: String? {
+        guard menuBarStats, let l = live else { return nil }
+        var parts: [String] = []
+        if let f = l.fps { parts.append("\(f) FPS") }
+        if let t = [l.cpuC, l.gpuC].compactMap({ $0 }).max() { parts.append("\(t)°C") }
+        if let m = l.memMB { parts.append(Fmt.memory(m * 1_048_576)) }
+        return parts.isEmpty ? nil : parts.joined(separator: "  ")
+    }
+    /// 메뉴 안 한 줄: FPS, CPU·GPU 온도, 게임 메모리
+    var liveLine: String? {
+        guard let l = live else { return nil }
+        let dash = "–"
+        let fps = l.fps.map(String.init) ?? dash
+        let cpu = l.cpuC.map { String($0) + "°C" } ?? dash, gpu = l.gpuC.map { String($0) + "°C" } ?? dash
+        let mem = l.memMB.map { Fmt.memory($0 * 1_048_576) } ?? dash
+        return String(localized: "FPS \(fps) · CPU \(cpu) · GPU \(gpu) · 메모리 \(mem)")
+    }
+
     /// 메뉴 막대 맨 위 한 줄
     var menuStatusLine: String {
         let state = gameRunning ? String(localized: "게임 실행 중")
@@ -470,6 +499,7 @@ final class Runner: ObservableObject {
         let before = dlState
         run(["download-status"], quiet: true) { out, _ in
             self.dl = Runner.parse(out)
+            self.noteDownloadEnd(from: before)
             self.logDownload()
             if self.dlState == "done" && (before != "done" || self.game.isEmpty) && !before.isEmpty {
                 self.run(["find-exes"], quiet: true) { _, _ in self.refresh() }
@@ -480,6 +510,125 @@ final class Runner: ObservableObject {
             self.tryAutoUpdate()
         }
         if tick % 2 == 0 && !busy { run(["status"], quiet: true) { out, _ in self.applyStatus(Runner.parse(out)) } }
+        // 창을 닫아 두어도 30분마다 공식 소식을 봐요 (새 점검·업데이트 공지 알림). 창이 열려 있으면 메인 화면이 받아서 넘겨줘요
+        if tick % 600 == 1 && !windowOpen && GameAlerts.enabled {
+            Task { let n = OfficialNews(); await n.load(); self.noteNews(n.items) }
+        }
+    }
+
+    // MARK: 게임 업데이트·점검 알림
+    private var dlTargetSeen = ""
+    static let maintWatchKey = "maintWatchUntil"
+    /// 새 점검·업데이트 공지를 본 뒤 12시간 동안은 패치 확인을 15분마다 해요 (점검이 끝나고 나온 패치를 빨리 받게)
+    var maintWatching: Bool { UserDefaults.standard.double(forKey: Self.maintWatchKey) > Date().timeIntervalSince1970 }
+    /// 공식 실행기가 받던 업데이트가 끝나면 (받는 중/설치 중 → 다 받음) 맥 알림을 띄워요. 처음 설치도 같아요.
+    private func noteDownloadEnd(from before: String) {
+        if !dlTarget.isEmpty { dlTargetSeen = dlTarget }
+        guard ["downloading", "installing"].contains(before), dlState == "done" else { return }
+        let v = dlTargetSeen; dlTargetSeen = ""
+        let afterMaint = maintWatching
+        UserDefaults.standard.removeObject(forKey: Self.maintWatchKey)
+        guard GameAlerts.enabled else { return }
+        let title = afterMaint ? String(localized: "점검이 끝나고 업데이트를 다 받았어요")
+            : v.isEmpty ? String(localized: "게임을 다 받았어요") : String(localized: "게임 업데이트를 다 받았어요 (\(v))")
+        GameAlerts.post("game-update", title: title, body: String(localized: "이제 게임시작을 누르면 돼요."))
+    }
+    /// 공식 소식에서 새 점검·업데이트 공지(패치 노트 칸의 글)를 찾으면 한 번 알려요. 처음 볼 때는 지금까지의 글을 본 것으로만 적어요.
+    func noteNews(_ items: [NewsItem]) {
+        let d = UserDefaults.standard
+        let patches = items.filter(OfficialNews.isPatch)
+        guard let newest = patches.map(\.time).max(), newest > 0 else { return }
+        let seen = d.double(forKey: "patchNoticeSeen")
+        d.set(max(seen, newest), forKey: "patchNoticeSeen")
+        guard seen > 0, let n = patches.filter({ $0.time > seen }).max(by: { $0.time < $1.time }) else { return }
+        // 너무 오래된 글(일주일 넘게 지난 글이 늦게 목록에 잡힌 경우)은 알리지 않아요
+        guard Date().timeIntervalSince1970 - n.time < 7 * 86400 else { return }
+        d.set(Date().timeIntervalSince1970 + 12 * 3600, forKey: Self.maintWatchKey)
+        guard GameAlerts.enabled else { return }
+        GameAlerts.post("game-notice", title: String(localized: "새 점검·업데이트 공지가 올라왔어요"),
+                        body: n.title + "\n" + String(localized: "점검이 끝나고 업데이트를 다 받으면 다시 알려 줄게요."))
+    }
+
+    // MARK: 전원이 바뀌면 (배터리 ↔ 전원 어댑터)
+    private var lastOnAC: Bool?
+    func powerChanged() {
+        let ac = Power.onAC
+        defer { lastOnAC = ac }
+        guard let was = lastOnAC, was != ac, settings["power_preset"] == "1" else { return }
+        run(["power-switch"], quiet: true) { out, _ in
+            let m = Runner.parse(out)
+            var text: String?
+            switch m["power_switch"] ?? "" {
+            case "battery": text = String(localized: "배터리로 바뀌어서 게임 그래픽을 ‘조용히’로 바꿨어요. 전원을 연결하면 원래대로 돌아가요.")
+            case "ac": text = String(localized: "전원이 연결되어 게임 그래픽을 원래대로 되돌렸어요.")
+            case "game" where m["on_battery"] == "1":
+                text = String(localized: "배터리로 바뀌었어요. 게임 중에는 그래픽 설정을 바꿀 수 없어서, 게임을 다시 켜면 ‘조용히’로 켜져요.")
+            default: break
+            }
+            guard let text else { return }
+            self.logLine(text)
+            if GameAlerts.enabled { GameAlerts.post("power", title: String(localized: "전원이 바뀌었어요"), body: text) }
+        }
+    }
+
+    // MARK: 게임 파일 검사 (읽기만 해요. 고치기는 공식 실행기의 복구)
+    func gameCheck() {
+        run(["game-check"]) { out, _ in
+            var lines: [String] = []
+            var result = "ok"
+            for l in out.split(separator: "\n") where l.hasPrefix("gc=") || l.hasPrefix("gc_result=") {
+                if l.hasPrefix("gc_result=") { result = String(l.dropFirst(10)); continue }
+                let f = l.dropFirst(3).split(separator: "|", maxSplits: 2).map(String.init)
+                guard f.count == 3, f[1] != "ok" else { continue }
+                lines.append("• " + Runner.gameCheckText(f[0], f[2]))
+            }
+            let repair: (title: String, run: () -> Void) = (title: String(localized: "공식 실행기에서 복구"), run: { self.openOfficialRepair() })
+            if result == "ok" {
+                self.showNotice(String(localized: "겉으로 보이는 문제는 없어요. 그래도 게임이 튕기거나 화면이 깨지면 공식 실행기의 복구로 파일을 하나하나 검사해서 깨진 것만 다시 받을 수 있어요."),
+                                actions: [repair, (title: String(localized: "닫기"), run: {})])
+            } else {
+                self.showNotice(String(localized: "게임 파일에서 문제를 찾았어요:") + "\n" + lines.joined(separator: "\n") + "\n\n"
+                                + String(localized: "공식 실행기의 복구로 깨진 파일만 다시 받을 수 있어요. 런처는 게임 파일을 직접 지우거나 받지 않아요."),
+                                actions: [repair, (title: String(localized: "닫기"), run: {})])
+            }
+        }
+    }
+    static func gameCheckText(_ item: String, _ v: String) -> String {
+        switch item {
+        case "exe": return String(localized: "게임 실행 파일이 없어요")
+        case "paks": return String(localized: "게임 데이터(Paks) 폴더가 없거나 비어 있어요")
+        case "empty": return String(localized: "크기가 0인 게임 데이터 파일: \(v)")
+        case "partial": return String(localized: "받다 만 업데이트 조각이 남아 있어요 (\(v)개). ‘이어 받기’나 공식 실행기의 복구로 마저 받아요.")
+        case "space": return String(localized: "디스크 자리가 \(v) GB밖에 안 남았어요. 업데이트를 받으려면 더 비워 주세요.")
+        default: return item + " " + v
+        }
+    }
+    /// 공식 실행기 창을 열어 그 실행기의 복구(파일 검사)를 쓰게 해요. 우리는 누르지 않아요: 단추 자리가 판마다 다를 수 있어요
+    func openOfficialRepair() {
+        warmBlocked = false
+        run(["game-update", "--show", "--force"]) { _, ok in
+            self.poll()
+            guard ok else { return }
+            self.showNotice(String(localized: "공식 실행기 창을 열었어요. 실행기의 설정 메뉴에서 ‘복구’(파일 검사)를 눌러 주세요. 파일을 모두 검사하고 깨진 파일만 다시 받아요. 게임 타이틀 화면의 ‘복구’ 단추도 같은 일을 해요."))
+        }
+    }
+
+    // MARK: 맥 사양 진단과 추천 설정
+    @Published var macSpec: [String: String] = [:]
+    func macCheck(then: (() -> Void)? = nil) {
+        run(["mac-check"], quiet: true) { out, _ in self.macSpec = Runner.parse(out); then?() }
+    }
+    func applyMacCheck(quietly: Bool = false) {
+        run(["mac-check", "--apply"], quiet: quietly) { out, ok in
+            guard ok else { self.refresh(); return }
+            let m = Runner.parse(out)
+            if let f = m["runtime_suggest"], f != (self.status["runtime_flavor"] ?? "standard"), self.wineReady {
+                self.setRuntimeFlavor(f)
+            } else {
+                self.refresh()
+            }
+            if !quietly { self.showNotice(String(localized: "이 맥에 맞춘 추천 설정을 넣었어요. 설정에서 하나씩 다시 바꿀 수 있어요.")) }
+        }
     }
 
     /// 새 상태를 받을 때마다: 게임이 켜지고 꺼진 순간, 자동 종료 알림, 자동 게임시작
@@ -614,6 +763,7 @@ final class Runner: ObservableObject {
     // MARK: 게임 패치 자동 확인
     static let patchCheckKey = "autoPatchCheck"
     static let patchCheckInterval: TimeInterval = 6 * 3600
+    static let maintPatchCheckInterval: TimeInterval = 15 * 60   // 새 점검 공지를 본 뒤 12시간 동안
     /// Window closed but the app still running (menu bar icon): every 6 hours, on AC power, opens the hidden official
     /// launcher once so it downloads a patch if there is one (it quits by itself after 5 minutes when there is
     /// nothing to get). With the window open the pre-started launcher already checks.
@@ -622,7 +772,7 @@ final class Runner: ObservableObject {
         guard !windowOpen, let closed = windowClosedAt, closed.timeIntervalSinceNow < -60,
               d.object(forKey: Self.patchCheckKey) as? Bool ?? true, canPlay, !launcherRunning,
               dlState == "done", !wineBusy, Power.onAC,
-              Date().timeIntervalSince1970 - d.double(forKey: "lastPatchCheck") > Self.patchCheckInterval else { return }
+              Date().timeIntervalSince1970 - d.double(forKey: "lastPatchCheck") > (maintWatching ? Self.maintPatchCheckInterval : Self.patchCheckInterval) else { return }
         d.set(Date().timeIntervalSince1970, forKey: "lastPatchCheck")
         run(["game-update"], quiet: true) { _, _ in self.poll() }
     }
@@ -1443,6 +1593,27 @@ enum Power {
               let type = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue() else { return true }
         return (type as String) == kIOPSACPowerValue
     }
+    @MainActor private static var source: CFRunLoopSource?
+    /// macOS calls back whenever the power source info changes (also battery % steps); Runner.powerChanged keeps only
+    /// real adapter <-> battery switches.
+    @MainActor static func watch() {
+        guard source == nil else { return }
+        Runner.shared.powerChanged()   // 지금 상태를 기준으로 잡아요
+        guard let src = IOPSNotificationCreateRunLoopSource({ _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { Runner.shared.powerChanged() } }
+        }, nil)?.takeRetainedValue() else { return }
+        source = src
+        CFRunLoopAddSource(CFRunLoopGetMain(), src, .defaultMode)
+    }
+    /// The display's real refresh rate: external monitors can report a wrong maximumFramesPerSecond, the current mode
+    /// knows better. ProMotion (variable) reports 0 there, then maximumFramesPerSecond is right.
+    static func refreshRate(_ s: NSScreen) -> Int {
+        if let n = s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,
+           let mode = CGDisplayCopyDisplayMode(CGDirectDisplayID(n.uint32Value)), mode.refreshRate >= 24 {
+            return Int(mode.refreshRate.rounded())
+        }
+        return s.maximumFramesPerSecond
+    }
 }
 
 func short(_ p: String) -> String { p.isEmpty ? String(localized: "없음") : (p as NSString).lastPathComponent }
@@ -1837,6 +2008,7 @@ struct ContentView: View {
         .task {   // 공식 소식: 창을 여는 동안 30분마다 새로
             while !Task.isCancelled {
                 await news.load()
+                r.noteNews(news.items)   // 새 점검·업데이트 공지면 맥 알림
                 try? await Task.sleep(for: .seconds(1800))
             }
         }
@@ -2693,6 +2865,11 @@ struct SettingsPanel: View {
     @AppStorage("autoPlayRetry") var autoPlayRetry = true   // Runner.playRetryKey
     @AppStorage("autoPatchCheck") var autoPatchCheck = true   // Runner.patchCheckKey
     @AppStorage("gameLanguageFollows") var gameLanguageFollows = true   // AppLanguage.followGameKey
+    @AppStorage("gameAlerts") var gameAlerts = true   // GameAlerts.enabledKey
+    @AppStorage("screenshotAlerts") var screenshotAlerts = true   // GameAlerts.screenshotKey
+    @AppStorage("menuBarStats") var menuBarStats = true   // Runner.menuBarStatsKey
+    @AppStorage("screenshotFolder") var screenshotFolder = ""   // Screenshot.folderKey
+    @State var showMacCheck = false
     /// '새 버전 자동 확인'과 '알아서 설치'를 스위치 하나로: 켜면 둘 다 켜고, 끄면 둘 다 꺼요 (확인만 켠 예전 값은 켜진 것으로 보여요)
     var autoUpdate: Binding<Bool> {
         Binding(get: { autoUpdateCheck }, set: { autoUpdateCheck = $0; autoUpdateInstall = $0 })
@@ -2724,12 +2901,26 @@ struct SettingsPanel: View {
             }
             Section {
                 Toggle("메뉴 막대에 아이콘 보이기", isOn: $menuBarIcon)
+                Toggle("게임 중 메뉴 막대에 FPS·온도·메모리 보이기", isOn: $menuBarStats)
+                    .disabled(!menuBarIcon)
                 Toggle("배경을 공식 사이트 영상으로", isOn: $motionBackground)
             } header: {
                 Text("런처 창")
             } footer: {
                 FoldNote(lines: ["아이콘이 있으면 창을 닫아도 런처가 메뉴 막대에 남아요.",
+                                 "게임 중에는 아이콘 옆에 지금 FPS, 가장 뜨거운 CPU·GPU 온도, 게임이 쓰는 메모리를 10초마다 보여 줘요. FPS는 게임이 맨 앞에 있을 때 재요.",
                                  "끄면 공식 실행기와 같은 배경 그림을 써요. 영상은 켤 때 공식 사이트에서 받아 이 맥에만 저장하고, 게임 중에는 멈춰요."])
+            }
+            Section {
+                Toggle("게임 업데이트·점검이 끝나면 알림", isOn: $gameAlerts)
+                    .onChange(of: gameAlerts) { _, on in if on { GameAlerts.askPermission() } }
+                Toggle("스크린샷을 찍으면 알림", isOn: $screenshotAlerts)
+                    .onChange(of: screenshotAlerts) { _, on in if on { GameAlerts.askPermission() } }
+            } header: {
+                Text("맥 알림")
+            } footer: {
+                FoldNote(lines: ["공식 실행기가 게임 업데이트를 다 받으면 알려요. 공식 사이트에 새 점검·업데이트 공지가 올라오면 한 번 알리고, 12시간 동안 15분마다 패치를 확인해서 점검이 끝나고 업데이트까지 받으면 다시 알려요.",
+                                 "배터리로 바뀌어 게임 그래픽을 바꿨을 때도 알려요. 처음 한 번 macOS가 알림 권한을 물어봐요."])
             }
             Section {
                 LabeledContent("지금 버전") { Text(verbatim: "v\(r.appVersion)").foregroundStyle(.secondary) }
@@ -2786,12 +2977,23 @@ struct SettingsPanel: View {
                 Toggle("단축키 쓰기", isOn: $hotkeys)
                     .onChange(of: hotkeys) { _, _ in HotKeys.shared.apply() }
                 LabeledContent("게임 스크린샷") { Text(verbatim: "⌘⇧9").foregroundStyle(.secondary) }
+                LabeledContent("스크린샷 폴더 열기") { Text(verbatim: "⌘⇧0").foregroundStyle(.secondary) }
                 LabeledContent("게임 강제 종료") { Text(verbatim: "⌃⌥⌘G").foregroundStyle(.secondary) }
+                LabeledContent("저장 폴더") {
+                    HStack {
+                        Text(verbatim: (Screenshot.folder.path as NSString).abbreviatingWithTildeInPath)
+                            .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                            .id(screenshotFolder)   // 폴더를 바꾸면 다시 그려요
+                        Button("바꾸기…") { Screenshot.chooseFolder(); screenshotFolder = UserDefaults.standard.string(forKey: Screenshot.folderKey) ?? "" }
+                        if !screenshotFolder.isEmpty { Button("기본으로") { Screenshot.resetFolder(); screenshotFolder = "" } }
+                    }
+                }
                 Button("스크린샷 폴더 열기") { Screenshot.openFolder() }
             } header: {
                 Text("단축키")
             } footer: {
-                FoldNote(lines: ["스크린샷은 게임 창만 찍어 사진 > Silver Palace 폴더에 저장해요. 처음 한 번 화면 녹화 권한을 물어봐요."])
+                FoldNote(lines: ["스크린샷은 게임 창만 찍어 사진 > Silver Palace 폴더에 저장해요. 처음 한 번 화면 녹화 권한을 물어봐요.",
+                                 "저장 폴더를 바꾸면 다음 스크린샷부터 그 폴더에 저장해요. 찍으면 알림이 뜨고, 누르면 Finder에서 그 파일을 보여 줘요."])
             }
         }
         .formStyle(.grouped)
@@ -2877,6 +3079,8 @@ struct SettingsPanel: View {
                     presetButton("성능", "performance")
                 }
                 Toggle("배터리일 때는 ‘조용히’로 켜기", isOn: r.toggle("power_preset"))
+                Button("맥 사양 진단과 추천 설정…") { showMacCheck = true }
+                    .sheet(isPresented: $showMacCheck) { MacCheckSheet(r: r) }
                 HStack {
                     Text("게임 설정 백업")
                     Spacer()
@@ -2894,11 +3098,20 @@ struct SettingsPanel: View {
                 Text("게임 그래픽")
             } footer: {
                 FoldNote(lines: ["조용히: 60 FPS, 낮은 품질 (팬 소리가 작아요) · 균형: 60 FPS, 중간 품질 · 성능: 120 FPS, 높은 품질",
-                                 "게임 메뉴에서 바꾸는 것과 같은 설정 파일(GameUserSettings.ini)의 프레임 제한과 품질 단계만 바꾸고, 해상도·안티에일리어싱·프레임 생성은 그대로 둬요. 게임 프로그램 파일은 건드리지 않아요. 게임이 꺼져 있을 때만 바꾸고, 바꾸기 전 설정은 백업해 둬요. 배터리로 켰다가 전원을 연결하고 다시 켜면 원래 설정으로 돌아가요."])
+                                 "게임 메뉴에서 바꾸는 것과 같은 설정 파일(GameUserSettings.ini)의 프레임 제한과 품질 단계만 바꾸고, 해상도·안티에일리어싱·프레임 생성은 그대로 둬요. 게임 프로그램 파일은 건드리지 않아요. 게임이 꺼져 있을 때만 바꾸고, 바꾸기 전 설정은 백업해 둬요. 배터리로 켰다가 전원을 연결하고 다시 켜면 원래 설정으로 돌아가요.",
+                                 "배터리일 때 ‘조용히’를 켜 두면 전원 어댑터를 뽑는 순간 바로 바꾸고, 다시 꽂으면 되돌려요. 게임 중이면 게임 설정을 건드릴 수 없어서 다음 게임시작 때 바꿔요."])
             }
             Section {
                 Toggle("Retina 해상도 (선명하지만 더 무거워요)", isOn: r.toggle("retina"))
                 Toggle("Metal HUD (FPS와 GPU 시간 표시)", isOn: r.toggle("metal_hud"))
+                Toggle("화면이 바뀌면 게임 해상도 맞추기", isOn: r.toggle("display_auto"))
+                LabeledContent("게임이 안 보일 때 FPS") {
+                    Picker("게임이 안 보일 때 FPS", selection: r.binding("bg_fps", quiet: true)) {
+                        Text("끔").tag("0")
+                        ForEach(["15", "20", "30", "45", "60"], id: \.self) { Text(verbatim: "\($0) FPS").tag($0) }
+                        Text("Wine 기본값").tag("auto")
+                    }.labelsHidden().fixedSize()
+                }
                 if (r.settings["engine"] ?? "d3dmetal") == "dxmt" || r.arm64Wine {   // arm64 Wine은 늘 DXMT예요
                     LabeledContent("DX11 프레임 제한") {
                         Picker("DX11 프레임 제한", selection: r.binding("dxmt_fps", quiet: true)) {
@@ -2919,7 +3132,9 @@ struct SettingsPanel: View {
             } footer: {
                 FoldNote(lines: ["macOS 화면 배율이 1배면(4K 모니터를 3840x2160으로 쓸 때 등) 게임이 8K로 커지지 않게 저절로 꺼져요.",
                                  "DX11 프레임 제한은 DXMT(DX11)로 켤 때만 쓰여요. 화면에 맞춤은 120Hz 화면이면 60, 144Hz면 72처럼 주사율을 고르게 나눠요. 게임 안 프레임 제한과 따로 걸려요. 다음 게임시작부터 적용돼요.",
-                                 "FPS가 60 아래로 묶이면 (예: 144Hz 모니터에서 48 FPS) 모니터 주사율을 직접 골라 보세요. 고르면 그 주사율로 화면에 맞춤 제한을 걸어요."])
+                                 "FPS가 60 아래로 묶이면 (예: 144Hz 모니터에서 48 FPS) 모니터 주사율을 직접 골라 보세요. 고르면 그 주사율로 화면에 맞춤 제한을 걸어요.",
+                                 "화면 맞추기: 외장 모니터를 꽂거나 빼서 메뉴 막대가 있는 화면이 바뀌면, 게임시작 때 게임 해상도를 그 화면에 꽉 차게 바꿔요. 화면마다 마지막에 쓴 해상도를 기억해서 다시 돌아오면 그 값을 써요. 프레임 제한이 전 화면의 Hz와 같았으면 새 화면의 Hz로 바꿔요.",
+                                 "게임 창이 가려지거나 최소화되거나 다른 데스크톱에 있으면 이만큼만 그려서 맥이 덜 뜨거워요. 게임을 보고 있을 때는 그대로예요. 다음 게임시작부터 적용돼요."])
             }
         }
         .formStyle(.grouped)
@@ -2944,6 +3159,18 @@ struct SettingsPanel: View {
                 }
             }
             .disabled(r.busy || !r.wineReady)
+            Section {
+                HStack {
+                    Button("게임 파일 검사") { r.gameCheck() }
+                    Button("공식 실행기에서 복구") { r.openOfficialRepair() }
+                }
+                .disabled(r.busy || r.gameRunning || r.game.isEmpty || r.downloading)
+            } header: {
+                Text("게임 파일")
+            } footer: {
+                FoldNote(lines: ["검사는 읽기만 해요: 게임 실행 파일, 게임 데이터 폴더, 크기가 0인 파일, 받다 만 조각, 남은 자리를 봐요.",
+                                 "복구는 공식 실행기가 해요: 실행기 창을 열면 메뉴의 ‘복구’로 파일을 모두 검사하고 깨진 파일만 다시 받아요. 런처는 게임 파일을 직접 지우거나 받지 않아요 (안티치트·약관 때문이에요)."])
+            }
             Section {
                 Toggle("게임 안 글자 입력 보정 (한글·일본어·중국어)", isOn: r.toggle("game_hangul"))
                 Toggle("왼쪽 Command 키를 Ctrl로 쓰기", isOn: r.toggle("left_cmd_ctrl"))
@@ -3451,7 +3678,15 @@ struct SilverPalaceLauncherApp: App {
         MenuBarExtra(isInserted: $menuBarIcon) {
             MenuBarContent(r: r)
         } label: {
-            Image(systemName: r.hung ? "exclamationmark.triangle.fill" : (r.gameRunning ? "gamecontroller.fill" : "gamecontroller"))
+            // 게임 중에는 아이콘 옆에 지금 FPS, 온도, 게임 메모리 (설정 > 일반에서 끌 수 있어요)
+            if let t = r.liveShort {
+                HStack(spacing: 4) {
+                    Image(systemName: r.hung ? "exclamationmark.triangle.fill" : "gamecontroller.fill")
+                    Text(verbatim: t).monospacedDigit()
+                }
+            } else {
+                Image(systemName: r.hung ? "exclamationmark.triangle.fill" : (r.gameRunning ? "gamecontroller.fill" : "gamecontroller"))
+            }
         }
     }
 }

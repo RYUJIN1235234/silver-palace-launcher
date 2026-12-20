@@ -2701,7 +2701,7 @@ display_auto_apply() {
     for key in ResolutionSizeX LastUserConfirmedResolutionSizeX DesiredScreenWidth LastUserConfirmedDesiredScreenWidth; do ini_set "$f" /Script/Engine.GameUserSettings "$key" "$rw"; done
     for key in ResolutionSizeY LastUserConfirmedResolutionSizeY DesiredScreenHeight LastUserConfirmedDesiredScreenHeight; do ini_set "$f" /Script/Engine.GameUserSettings "$key" "$rh"; done
     if [[ "${rfps:-}" =~ ^[0-9]+$ ]] && [ "$rfps" != "$fps" ]; then ini_set "$f" /Script/Engine.GameUserSettings FrameRateLimit "$rfps.000000"; fi
-    echo "$(fmt "화면이 바뀌어서 게임 해상도를 %s로 맞췄어요." "${rw}x$rh")"
+    say "화면이 바뀌어서 게임 해상도를 %s로 맞췄어요." "${rw}x$rh"
     echo "display_auto=${rw}x$rh ${rfps:-$fps}"
   fi
   display_res_put "$k" "${rw}x$rh" "${rfps:-$fps}" "$hz"
