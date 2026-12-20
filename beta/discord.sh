@@ -25,6 +25,18 @@ if [ "${1:-}" = announce ]; then   # post new beta versions in a channel: beta/d
   echo "the bot needs View Channel + Send Messages there$( [ $p = 1 ] && echo ', and Mention Everyone for the role ping')."
   exit 0
 fi
+if [ "${1:-}" = rules ]; then   # keep the community rules (beta/rules.json) posted in a channel: beta/discord.sh rules
+  echo "discord (developer mode on) > right click the rules channel > Copy Channel ID. empty = stop."
+  read -r -p "  Channel ID: " ch; [ -z "$ch" ] || [[ "$ch" =~ ^[0-9]{15,22}$ ]] || die "that doesn't look right"
+  sed "s/REPLACE_WITH_KV_ID/$(kv_id)/" "$HERE/wrangler.toml" > "$HERE/wrangler.local.toml"
+  printf '%s' "${ch:-none}" | wr secret put DISCORD_RULES_CHANNEL -c wrangler.local.toml >/dev/null 2>&1 || die "could not set the channel"
+  wr deploy -c wrangler.local.toml >/dev/null 2>&1 || die "deploy failed"
+  [ -z "$ch" ] && { echo "rules post off (the post itself stays, delete it by hand)."; exit 0; }
+  echo "done. within 5 min the bot posts the rules there. edit beta/rules/*.md, run beta/rules/build.py and"
+  echo "beta/discord.sh update to change them (the same post gets edited)."
+  echo "the bot needs View Channel, Send Messages and Embed Links there."
+  exit 0
+fi
 if [ "${1:-}" = command ]; then   # only register /betacode again (secrets already set)
   app="$(ask "Application ID" '^[0-9]{15,22}$')"
   read -r -s -p "bot token (hidden, a new one from Reset Token is fine): " tok; echo; [ -n "$tok" ] || die "no token"

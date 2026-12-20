@@ -12,7 +12,10 @@
 //   every 5 min (cron) members who got the role get a code by DM by themselves, members who left or lost it are switched off.
 //   GET /get/<code> downloads the newest beta app zip in a browser (link the bot hands out).
 //   secrets: DISCORD_PUBLIC_KEY, DISCORD_TOKEN, DISCORD_GUILD_ID, DISCORD_ROLE_ID
+//   optional: DISCORD_RULES_CHANNEL: the community rules (rules.json) with a language menu, kept in sync
 //   optional: DISCORD_ANNOUNCE_CHANNEL (+ DISCORD_ANNOUNCE_PING=1): a post there when a new beta app is uploaded
+
+import RULES from "./rules.json";
 
 const NAME = /^[A-Za-z0-9._-]{1,200}$/;
 
@@ -62,6 +65,10 @@ async function discord(request, env, origin) {
   const i = JSON.parse(body);
   if (i.type === 1) return json({ type: 1 });   // ping from the developer portal
   if (i.type === 3 && String(i.data?.custom_id || "").startsWith("lang:")) return annLang(i, env);
+  if (i.type === 3 && i.data?.custom_id === "rules") {
+    const l = i.data?.values?.[0];
+    return json({ type: 4, data: { flags: 64, embeds: rulesEmbeds(RULES[l] ? l : "en") } });
+  }
   if (i.type !== 2 || i.data?.name !== "betacode") return say("?");
   const ko = (i.locale || "").startsWith("ko");
   const m = i.member;
@@ -218,6 +225,34 @@ async function announce(env) {
   await env.CODES.put("cfg:announced", `${v}|${FMT}`);
   await env.CODES.put("cfg:announced_msg", (await r.json()).id || "");
 }
+// the community rules in the rules channel (optional: DISCORD_RULES_CHANNEL): english as embeds with a language
+// menu under it; picking one shows that language only to the picker. text = beta/rules/<lang>.md -> rules.json
+// (beta/rules/build.py). KV "cfg:rules" = "<hash>|<message id>": a changed text edits the same post.
+const RULES_TITLE = { "en": "SPML Community Rules", "ko": "SPML 커뮤니티 규칙", "ja": "SPML コミュニティルール",
+  "zh-Hans": "SPML 社区规则", "zh-Hant": "SPML 社群規則", "de": "SPML Community-Regeln", "fr": "Règles de la communauté SPML",
+  "es": "Reglas de la comunidad SPML", "pt-BR": "Regras da comunidade SPML", "ru": "Правила сообщества SPML",
+  "th": "กฎของคอมมูนิตี้ SPML", "id": "Aturan Komunitas SPML" };
+function rulesEmbeds(lang) {
+  const parts = RULES[lang] || RULES.en;
+  return parts.map((d, n) => ({ color: 0x8b7cf6, description: d, ...(n === 0 ? { title: "📜 " + (RULES_TITLE[lang] || RULES_TITLE.en) } : {}),
+    ...(n === parts.length - 1 ? { footer: { text: "SPML · Silver Palace Mac Launcher" } } : {}) }));
+}
+function rulesMenu() {
+  return [{ type: 1, components: [{ type: 3, custom_id: "rules", placeholder: "🌐 Read the rules in your language",
+    options: LANGS.map(([value, label, e]) => ({ value, label, emoji: { name: e } })) }] }];
+}
+async function rulesPost(env) {
+  const ch = env.DISCORD_RULES_CHANNEL;
+  if (!env.DISCORD_TOKEN || !/^[0-9]{15,22}$/.test(ch || "")) return;
+  const h = (await sha256hex(JSON.stringify(RULES) + FMT)).slice(0, 16);
+  const [was, id] = ((await env.CODES.get("cfg:rules")) || "").split("|");
+  if (was === h && id) return;
+  const body = JSON.stringify({ embeds: rulesEmbeds("en"), components: rulesMenu(), allowed_mentions: { parse: [] } });
+  let r = id ? await api(env, `/channels/${ch}/messages/${id}`, { method: "PATCH", body }) : null;
+  if (!r || r.status === 404) r = await api(env, `/channels/${ch}/messages`, { method: "POST", body });
+  if (r.ok) await env.CODES.put("cfg:rules", `${h}|${(await r.json()).id || id}`);
+}
+
 // someone picked a language under a post: that version, only for them
 async function annLang(i, env) {
   const lang = i.data?.values?.[0];
@@ -252,7 +287,7 @@ function parseRange(h, size) {
 }
 
 export default {
-  async scheduled(event, env, ctx) { ctx.waitUntil(Promise.all([announce(env).catch(() => {}), sweep(env)])); },
+  async scheduled(event, env, ctx) { ctx.waitUntil(Promise.all([announce(env).catch(() => {}), rulesPost(env).catch(() => {}), sweep(env)])); },
 
   async fetch(request, env) {
     const url = new URL(request.url);
