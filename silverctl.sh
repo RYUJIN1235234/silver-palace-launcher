@@ -3955,7 +3955,7 @@ beta_fetch_manifest() { # 목록을 새로 받아요. 0 받음, 2 코드 없음/
   code="$(curl -sS --proto '=https' --retry 2 --connect-timeout 10 --max-time 30 -A "Mozilla/5.0" -H "@$a" \
     -o "$BETA_MANIFEST.new" -w '%{http_code}' "$BETA_API/v1/manifest" 2>/dev/null)" || rc=1
   rm -f "$a"
-  if [ $rc = 0 ] && [ "$code" = 200 ] && plutil -extract app.version raw -o - "$BETA_MANIFEST.new" >/dev/null 2>&1; then
+  if [ $rc = 0 ] && [ "$code" = 200 ] && plutil -convert json -o /dev/null "$BETA_MANIFEST.new" >/dev/null 2>&1; then
     mv "$BETA_MANIFEST.new" "$BETA_MANIFEST"; return 0
   fi
   rm -f "$BETA_MANIFEST.new"
@@ -3995,14 +3995,30 @@ cmd_beta_code() { # [check]  베타 코드가 맞는지 서버에 물어봐요: 
 # 정식 앱의 Wine이 돌고 있으면(레지스트리를 쓰는 중) 기다리게 하고 복제하지 않아요. 복제한 뒤 정식 앱의 감시 기록은 비워요.
 beta_home_seed() {
   [ "$CHANNEL" = beta ] && [ -z "${SILVER_HOME:-}" ] || return 0
-  [ -e "$APP_HOME" ] && return 0
-  local src="$HOME/Library/Application Support/$STABLE_HOME_NAME" tmp="$APP_HOME.seeding"
+  local mark="$APP_HOME/.beta-seeded-from"
+  [ -f "$mark" ] && return 0
+  # 마커 없이 prefix가 있으면 이미 쓰는 베타 폴더예요 (복제를 안 하고 새로 깐 경우): 건드리지 않아요
+  if [ -d "$APP_HOME/prefix" ]; then echo "$(date +%s) none" > "$mark"; return 0; fi
+  local src="$HOME/Library/Application Support/$STABLE_HOME_NAME" tmp="$APP_HOME.seeding" lock="$APP_HOME.seed-lock"
   [ -d "$src" ] && [ ! -L "$src" ] || return 0
   [ -d "$src/prefix" ] || return 0
+  # 앱이 status, 그림, 소식을 한꺼번에 불러요: 한 명만 복제하고 나머지는 끝날 때까지 기다려요 (자물쇠 = 폴더 + 주인 pid)
+  local waited=0 owner
+  until mkdir "$lock" 2>/dev/null; do
+    owner="$(cat "$lock/pid" 2>/dev/null || true)"
+    if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; then rm -rf "$lock"; continue; fi        # 죽은 주인
+    if [ -z "$owner" ] && [ $waited -ge 10 ]; then rm -rf "$lock"; continue; fi                     # pid를 못 쓰고 죽은 경우
+    [ -f "$mark" ] && return 0
+    [ $waited -ge 1800 ] && die "베타 데이터 폴더를 준비하는 중이에요. 잠시 뒤에 다시 해 보세요."
+    sleep 1; waited=$((waited + 1))
+  done
+  echo $$ > "$lock/pid"
+  trap 'rm -rf "$lock" "$tmp"' EXIT
+  if [ -f "$mark" ] || [ -d "$APP_HOME/prefix" ]; then rm -rf "$lock"; trap - EXIT; return 0; fi
   local a; a="$(re_escape "$src/wine")"   # wine_running과 같은 꼴 (lib/wine/../../bin, arm64 wine.app 아래)
   if pgrep -f "$a/(wine\.app/Contents/SharedSupport/wine/)?(lib/wine/\.\./\.\./)?bin/wineserver" >/dev/null 2>&1; then die "정식 앱(Silver Palace Launcher)의 게임이나 공식 실행기를 먼저 꺼 주세요. 그 폴더를 베타용으로 복제해요."; fi
   rm -rf "$tmp"
-  cp -cRp "$src" "$tmp" 2>/dev/null || { rm -rf "$tmp"; die "정식 앱 데이터 폴더를 복제하지 못했어요 (APFS 디스크가 아니거나 자리가 모자라요)."; }
+  cp -cRp "$src" "$tmp" 2>/dev/null || die "정식 앱 데이터 폴더를 복제하지 못했어요 (APFS 디스크가 아니거나 자리가 모자라요)."
   rm -f "$tmp"/playtime/open "$tmp"/playtime/watch.pid "$tmp"/.launcher-keeper.pid 2>/dev/null || true
   # 복제본 안의 정식 폴더 경로를 베타 폴더로 바꿔요: 그대로 두면 exes.conf가 정식 폴더의 게임과 공식 실행기를 가리켜서
   # 베타 앱이 그쪽 게임을 켜고 패치·설정도 그쪽에 써요. 런처의 작은 글 파일(prefix, wine, cache, logs 밖)과 레지스트리의 글꼴 경로.
@@ -4014,8 +4030,20 @@ beta_home_seed() {
   for f in "$tmp"/prefix/*.reg; do
     [ -f "$f" ] && SRC="\\\\$STABLE_HOME_NAME\\\\" DST="\\\\$APP_HOME_NAME\\\\" perl -pi -e 's/Application Support\Q$ENV{SRC}\E/Application Support$ENV{DST}/g' "$f" 2>/dev/null || true
   done
-  mv "$tmp" "$APP_HOME"
-  echo "$(date +%s) $src" > "$APP_HOME/.beta-seeded-from"
+  rm -f "$tmp/.beta-seeded-from"
+  echo "$(date +%s) $src" > "$tmp/.beta-seeded-from"
+  # 그사이 앱이 만든 베타 폴더(cache, 베타 코드뿐)는 옆으로 치우고 복제본을 그 자리에 놓아요. rename은 빈 폴더가 아니면 실패해서
+  # 복제본이 폴더 안으로 들어가는 일이 없어요. 베타 코드는 복제본으로 옮겨요.
+  local aside="$APP_HOME.before-seed" i
+  for i in 1 2 3 4 5; do
+    if [ -e "$APP_HOME" ]; then
+      rm -rf "$aside"; mv "$APP_HOME" "$aside" 2>/dev/null || true
+      [ -f "$aside/.beta-code" ] && cp -p "$aside/.beta-code" "$tmp/.beta-code"
+    fi
+    if perl -e 'rename($ARGV[0], $ARGV[1]) or exit 1' "$tmp" "$APP_HOME" 2>/dev/null; then break; fi
+    [ $i = 5 ] && die "정식 앱 데이터 폴더를 복제하지 못했어요 (APFS 디스크가 아니거나 자리가 모자라요)."
+  done
+  rm -rf "$aside" "$lock"; trap - EXIT
 }
 
 main() {
