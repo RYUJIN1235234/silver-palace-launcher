@@ -2662,10 +2662,12 @@ IPS_DIR="$HOME/Library/Logs/DiagnosticReports"
 ips_get() { # <본문 JSON 파일> <키 경로>  plutil로 값 하나 (없으면 빈칸)
   plutil -extract "$2" raw -o - "$1" 2>/dev/null || true
 }
-ips_ours() { # <.ips>  이 런처의 Wine이 남긴 보고서인가요 (경로는 JSON에서 / 가 \/ 로 쓰이기도 하고, 데이터 폴더를 옮겼으면 실제 경로로 나와요)
-  local w r
-  w="$WINE_DIR"; r="$(cd -P "$WINE_DIR" 2>/dev/null && pwd || echo "$WINE_DIR")"
-  LC_ALL=C grep -aqF -e "$w/" -e "$r/" -e "${w//\//\\/}\\/" -e "${r//\//\\/}\\/" "$1" 2>/dev/null
+ips_ours() { # <.ips>  이 런처의 Wine이 남긴 보고서인가요
+  # macOS는 보고서의 경로를 가려요 ("\/Users\/USER\/Library\/Application Support\/Silver Palace Launcher\/*\/wine.app\/…"):
+  # 앱에서 켠 게임은 coalitionName이 이 앱이고, 터미널에서 켰으면 procPath에 남는 데이터 폴더 이름으로 봐요 (맥 2026-12-20)
+  local bn; bn="$(basename "$APP_HOME")"
+  LC_ALL=C grep -aqE '"coalitionName" *: *"'"${LAUNCHER_ID//./\\.}"'"' "$1" 2>/dev/null && return 0
+  LC_ALL=C grep -a -m 1 '"procPath"' "$1" 2>/dev/null | LC_ALL=C grep -qF -e "/$bn/" -e "\\/$bn\\/"
 }
 ips_summary() { # <.ips>  이 런처의 Wine이 남긴 보고서의 요약
   local f="$1" b ft i img sym loc name
