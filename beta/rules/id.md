@@ -31,8 +31,8 @@ SPML adalah proyek fan tidak resmi untuk menjalankan Silver Palace di Mac. Proye
 
 **10. Bug dan ide.** Bug yang sudah pasti: <https://github.com/SELCORE/silver-palace-launcher/issues> (bahasa Inggris, satu issue per bug, pakai template). Ide ke #suggestions. Kasih reaksi daripada posting ulang.
 
-**11. Beta.** Build baru keluar di beta dulu. Ambil role Beta Tester di #roles untuk ikut. File beta tetap di channel beta. Mengunggah ulang di tempat lain langsung mencabut role. Baca #beta-rules sebelum menguji. Kode beta itu pribadi: jangan pernah dibagikan atau diposting, begitu juga link unduhan yang berisi kode itu.
+**11. Beta.** Build baru keluar di beta dulu. Ambil role Beta Tester di <#1582051544574988400> untuk ikut. File beta tetap di channel beta. Mengunggah ulang di tempat lain langsung mencabut role. Baca #beta-rules sebelum menguji. Kode beta itu pribadi: jangan pernah dibagikan atau diposting, begitu juga link unduhan yang berisi kode itu.
 
 **12. Moderasi.** Peringatan, lalu timeout, lalu kick, lalu ban. Staff bisa melewati tahap untuk kasus berat atau perilaku asal-asalan yang berulang. Jangan memperdebatkan moderasi di depan umum, DM owner dengan tenang. Menghindari ban membuat semua akun di-ban. Ketentuan Layanan dan Pedoman Komunitas Discord juga berlaku. Aturan bisa berubah kapan saja.
 
-Pilih role notifikasi di #roles.
+Pilih role notifikasi di <#1582051544574988400>.
