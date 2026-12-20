@@ -50,7 +50,7 @@
 #       mem_guard(0/1, 게임 창이 뜨기 전에 Wine 메모리가 맥 메모리의 70%를 넘으면 게임을 꺼요. 지금 값은 ./silverctl.sh memory)
 #       pad_icons(game/ps/xbox, 게임 안 컨트롤러 버튼 그림. game은 게임 기본으로 두고, ps와 xbox는 그 그림으로 고정해요)
 #       web_gpu(0/1, 게임 안 웹 화면(User Center, 로그인 창)을 GPU로 그려요. 0이면 Engine.ini에 r.CEFGPUAcceleration=0을 적어요)
-#       dx11_fix(0/1, 기본 1. DX11로 켤 때 검은 나뭇잎·꽃 얼룩을 없애려고 Engine.ini에 r.SSS.Checkerboard=0, r.SubsurfaceScattering=0을 적어요)
+#       dx11_fix(0/1, 기본 1. DX11로 켤 때 검은 나뭇잎·꽃 얼룩을 없애려고 Engine.ini에 r.EarlyZPassOnlyMaterialMasking=0을 적어요)
 #       metal4(0/1, 기본 0. D3DMetal 4부터 있는 Metal 4 방식. 0이면 D3DM_MTL4=0을 넘겨 Metal 3 방식으로 그려요)
 #       raytracing(0/1, 기본 0. 켜면 D3DMetal이 DX12 레이 트레이싱(DXR)을 켜고 게임에 이 맥을 NVIDIA RTX 5090으로 알려요.
 #                  게임이 레이 트레이싱 항목을 높은 NVIDIA 카드에서만 보여 줘서예요. ACE가 어떻게 보는지 몰라요)
@@ -2316,11 +2316,13 @@ web_gpu_apply() {
   ini_set "$f" SystemSettings "$WEB_GPU_KEY" 0
   touch "$WEB_GPU_MARK"; echo "web_gpu_applied=0"
 }
-# DX11 검은 얼룩: 게임을 DX11로 켜면 장면 품질이 낮음보다 높을 때 나뭇잎, 꽃, 머리카락에 검은 바둑판 점과 덩어리가 생겨요
-# (윈도우에서 DX11을 강제로 켜도 똑같아서 DXMT 탓이 아니라 게임의 DX11 경로 문제예요. 맥 2026-12-20: 언리얼의 피하 산란을
-# r.SSS.Checkerboard=0, r.SubsurfaceScattering=0으로 끄자 장면 품질 높음에서도 사라졌어요). 그래서 DX11로 켤 때만 이 두 줄을
-# Engine.ini의 [SystemSettings]에 적고, DX12로 돌아가거나 dx11_fix=0이면 우리가 적은 줄만 지워요. 사용자가 직접 적어 둔 줄은 안 건드려요.
-DX11_FIX_KEYS="r.SSS.Checkerboard=0 r.SubsurfaceScattering=0"
+# DX11 검은 얼룩: 게임을 DX11로 켜면 장면 품질이 낮음보다 높을 때 나뭇잎, 꽃, 머리카락에 검은 점무늬가 깜빡여요
+# (윈도우에서 DX11을 강제로 켜도 똑같아서 DXMT 탓이 아니라 게임의 DX11 경로 문제예요). 구멍 뚫린 재질은 깊이를 먼저 그리고
+# 색은 깊이가 같은 픽셀에만 칠하는데, 바람에 흔들리는 잎은 두 번의 위치가 어긋나 색이 안 칠해진 픽셀이 검게 남아요.
+# r.EarlyZPassOnlyMaterialMasking=0이면 색을 칠할 때도 구멍을 다시 따져서 안 남아요 (맥 2026-12-20, 장면 품질 높음에서 확인).
+# 그래서 DX11로 켤 때만 이 줄을 Engine.ini의 [SystemSettings]에 적고, DX12로 돌아가거나 dx11_fix=0이면 우리가 적은 줄만 지워요.
+# 사용자가 직접 적어 둔 줄은 안 건드려요.
+DX11_FIX_KEYS="r.EarlyZPassOnlyMaterialMasking=0"
 DX11_FIX_MARK="$APP_HOME/.dx11-fix-applied"
 dx11_in_use() { # 이번 게임시작이 DX11인가요 (dx_apply와 같은 규칙: DX11을 골랐거나, 표준 Wine에서 DXMT)
   case "$(setting dx)" in 11) return 0 ;; esac
