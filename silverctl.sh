@@ -210,7 +210,6 @@ cmd_set() { # <이름> <값>
   grep -v "^$k=" "$SETTINGS" > "$SETTINGS.tmp.$$" || true
   printf '%s=%s\n' "$k" "$v" >> "$SETTINGS.tmp.$$"; mv "$SETTINGS.tmp.$$" "$SETTINGS"
   rmdir "$SETTINGS.lock" 2>/dev/null || true
-  [ "$k" != dx ] || touch "$DX_CHOSEN"   # 0.3.27부터 고른 DirectX는 진짜로 게임에 적용돼요 (dx_apply)
   # 게임 모드 강제는 게임이 켜져 있으면 바로 바꿔요
   if [ "$k" = game_mode_force ]; then
     if [ "$v" = 0 ]; then game_mode_force_end; elif game_up; then game_mode_force_begin; fi
@@ -466,11 +465,6 @@ cmd_install_runtime() { # [--from <tar.xz>]   Wine을 실버 와인 최신판으
 # ---------- Wine 런타임 ----------
 # Wine은 언제나 $WINE_DIR 하나예요. 새 판이 나오면 그 자리에서 바꾸고, 예전 것은 남기지 않아요.
 runtime_active() { cat "$WINE_DIR/.silver-runtime" 2>/dev/null || true; }
-runtime_migrate() { # 예전 판은 그래픽 백업을 engines/ 아래에 뒀어요
-  [ -x "$WINE_DIR/bin/wine" ] || return 0
-  if [ -d "$ENGINE_DIR/dxmt-backup" ] && [ ! -d "$GFX_BK" ]; then mkdir -p "$WINE_DIR/.silver"; mv "$ENGINE_DIR/dxmt-backup" "$GFX_BK"; fi
-  return 0
-}
 # arm64 Wine은 Windows 환경(prefix)의 시스템 DLL을 arm64로 바꿔요. 그대로 두면 기본 Wine은 kernel32.dll을 못 읽어서 wineboot조차
 # 못 켜요. 그래서 arm64로 바꾸기 전에 windows 폴더와 레지스트리를 떠 두고, 돌아올 때 되돌려요. APFS에서는 복제라 자리를 거의 안 써요.
 ARM64_BK="$APP_HOME/prefix-before-arm64"
@@ -2348,16 +2342,9 @@ fsr_fg_apply() {
 # DirectX 선택: 공식 실행기를 거쳐 켜면 게임 인자(-dx11)를 넘길 수 없어서, 게임 설정 파일의 RHI 선호 값으로 맞춰요
 # (Unreal의 [D3DRHIPreference] PreferredRHI). 자동이면 우리가 넣은 값만 지워요. 파일은 게임을 한 번 켜야 생겨요.
 DX_MARK="$APP_HOME/.dx-applied"
-DX_CHOSEN="$APP_HOME/.dx-chosen"
 dx_apply() {
   local f want cur was; f="$(gus_file)"
   [ -f "$f" ] || return 0
-  # 0.3.26까지는 DirectX 선택이 평소 게임시작에 안 먹었어요. 그때 골라 둔 값이 갑자기 적용되지 않게 한 번 자동으로 돌려요
-  # (DX11은 게임 안 로그인 창이 까맣게 나올 수 있어요). 0.3.27부터 고른 값은 cmd_set이 표시해 둬서 그대로 써요.
-  if [ ! -f "$DX_CHOSEN" ]; then
-    [ "$(setting dx)" = auto ] || cmd_set dx auto >/dev/null
-    touch "$DX_CHOSEN"
-  fi
   # arm64 Wine도 자동이면 아무것도 안 써요 (게임 기본 = DX12). 타이틀 화면은 DX11(DXMT)이 가볍지만 DX11은 그래픽 문제가 있어서 고르는 건 사용자 몫이에요
   case "$(setting dx)" in 11) want=dx11 ;; 12) want=dx12 ;; *) want="" ;; esac
   runtime_arm64 || [ "$(setting engine)" != dxmt ] || [ "$want" != dx12 ] || want=dx11   # DXMT는 DX11만 돼요 (arm64 Wine은 vkd3d로 DX12도 돼요). 자동이면 전처럼 아무것도 안 써요
@@ -3825,7 +3812,6 @@ main() {
       *) die "데이터 폴더가 있는 디스크가 연결되어 있지 않아요: %s" "$(readlink "$APP_HOME")" ;;
     esac
   fi
-  runtime_migrate
   case "$c" in
     setup) cmd_setup ;; install-runtime) cmd_install_runtime "$@" ;; init-prefix) cmd_init_prefix ;;
     gptk-import) cmd_gptk_import "$@" ;; d3dmetal-license) cmd_d3dmetal_license "$@" ;; get-d3dmetal) cmd_get_d3dmetal "$@" ;; engine) cmd_engine "$@" ;;
