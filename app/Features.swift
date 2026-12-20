@@ -358,6 +358,8 @@ struct ReportDraft: Identifiable {
     let path: String
     /// 보고서 전체와 로그를 가려서 담은 zip (silverctl report_zip). 이슈 페이지에 끌어다 놓는 파일이에요
     var zip: String? = nil
+    /// 멈추거나 튕긴 순간 런처가 떠 둔 보고서면 그 때 (logs/incidents)
+    var incidentAt: Date? = nil
     /// 이슈 페이지에 끌어다 놓을 파일: zip이 있으면 zip, 없으면 보고서 글 파일
     var attachment: String { zip ?? path }
 }
@@ -382,6 +384,9 @@ struct ReportSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var truncated = false
     @State private var opened = false
+    @State private var sending = false
+    @State private var sentID: String?
+    @State private var sendError: String?
     @State private var area = 0
     @State private var what = ""
     @State private var steps = ""
@@ -495,6 +500,20 @@ struct ReportSheet: View {
                 editor($draft.text).frame(height: 150)
             }
             .font(.system(size: 12, weight: .medium))
+            if let at = draft.incidentAt {
+                HStack(spacing: 8) {
+                    Text("게임이 멈추거나 꺼진 순간(\(at.formatted(date: .omitted, time: .shortened)))에 런처가 떠 둔 보고서와 로그예요.")
+                        .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Button("지금 상태로 새로 만들기") { dismiss(); DispatchQueue.main.async { r.makeReport(fresh: true) } }
+                        .buttonStyle(.link).font(.system(size: 11))
+                }
+            }
+            if let id = sentID {
+                Text("디스코드 보고 채널에 올렸어요 (번호 \(id)). 개발자가 확인해요.")
+                    .font(.system(size: 11)).foregroundStyle(Color.green)
+            } else if let e = sendError {
+                Text(verbatim: e).font(.system(size: 11)).foregroundStyle(Ink.waiting)
+            }
             if opened && draft.zip != nil {
                 Text("보고서 전체와 로그를 zip 파일 하나로 묶어 Finder에 띄웠어요. 이슈 페이지 맨 아래 ‘런처 보고서’ 칸에 끌어다 놓아 주세요. 그래야 잘린 부분과 로그까지 보여요.")
                     .font(.system(size: 11)).foregroundStyle(Ink.waiting)
@@ -511,6 +530,15 @@ struct ReportSheet: View {
                     NSPasteboard.general.setString(markdown, forType: .string)
                 }
                 Spacer()
+                // 베타 앱: 보고서 zip을 베타 서버를 거쳐 디스코드 보고 채널에 바로 올려요 (누를 때만, 적은 설명도 같이)
+                if AppChannel.isBeta, let z = draft.zip {
+                    Button(sending ? LocalizedStringKey("보내는 중…") : LocalizedStringKey("디스코드에 올리기")) {
+                        sending = true; sendError = nil
+                        let note = [what, steps].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: "\n")
+                        r.uploadReport(z, note: note) { id, err in sending = false; sentID = id; sendError = err }
+                    }
+                    .disabled(sending || sentID != nil)
+                }
                 Button("GitHub에 이슈 열기") {
                     let (url, cut) = Self.issueURL(title: title, fields: fields, report: draft.text,
                                                    template: isCompat ? "compatibility.yml" : "bug_report.yml",
@@ -1127,5 +1155,87 @@ enum LauncherIO {
             if rc == 0 { total += info.ri_diskio_bytesread }
         }
         return total
+    }
+}
+
+/// 설정 코드 불러오기 (설정 > 일반 > 설정 공유): 붙여 넣으면 무엇이 바뀌는지 먼저 보여 주고, 누르면 불러와요
+struct ProfileSheet: View {
+    @ObservedObject var r: Runner
+    @Environment(\.dismiss) private var dismiss
+    @State private var code = ""
+    @State private var items: [(String, String)] = []
+    @State private var error: String?
+    @State private var working = false
+
+    /// 코드 안 키의 이름 (게임 그래픽 칸은 게임 설정 파일의 이름 그대로 보여요)
+    static func label(_ k: String) -> String {
+        switch k {
+        case "engine": return String(localized: "그래픽 엔진")
+        case "dx": return "DirectX"
+        case "metalfx": return "MetalFX"
+        case "metal4": return "Metal 4"
+        case "vram_cap": return String(localized: "그래픽 메모리 줄이기")
+        case "retina": return String(localized: "Retina 해상도")
+        case "dxmt_fps": return String(localized: "DX11 프레임 제한")
+        case "refresh_hz": return String(localized: "화면 주사율")
+        case "g.FrameRateLimit": return String(localized: "게임 프레임 제한")
+        case "g.bUseVSync": return String(localized: "수직 동기")
+        default: return k.hasPrefix("g.sg.") ? String(localized: "게임 그래픽") + " · " + String(k.dropFirst(5)) : k
+        }
+    }
+    var info: [String: String] { Dictionary(items.filter { ["chip", "mem", "macos"].contains($0.0) }, uniquingKeysWith: { a, _ in a }) }
+    var changes: [(String, String)] { items.filter { !["chip", "mem", "macos", "v"].contains($0.0) } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("설정 코드 불러오기").font(.system(size: 15, weight: .bold))
+            TextEditor(text: $code)
+                .font(.system(size: 11, design: .monospaced))
+                .scrollContentBackground(.hidden).padding(6)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Ink.well))
+                .frame(height: 70)
+                .onChange(of: code) { _, v in
+                    items = []; error = nil
+                    let t = v.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard t.hasPrefix("SPP1-") else { if !t.isEmpty { error = String(localized: "설정 코드가 아니에요. SPP1-로 시작하는 코드를 통째로 붙여 넣어 주세요.") }; return }
+                    r.previewProfile(t) { list, err in if code.trimmingCharacters(in: .whitespacesAndNewlines) == t { items = list ?? []; error = err } }
+                }
+            if let e = error {
+                Text(verbatim: e).font(.system(size: 11)).foregroundStyle(Ink.waiting)
+            }
+            if !changes.isEmpty {
+                Text(verbatim: String(localized: "만든 맥") + ": " + [info["chip"], info["mem"].map { "\($0) GB" }, info["macos"].map { "macOS \($0)" }]
+                        .compactMap { $0 }.joined(separator: " · "))
+                    .font(.system(size: 12, weight: .medium))
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(Array(changes.enumerated()), id: \.offset) { _, kv in
+                            HStack {
+                                Text(verbatim: Self.label(kv.0)).font(.system(size: 11.5))
+                                Spacer()
+                                Text(verbatim: kv.1).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                .frame(maxHeight: 200)
+                Text("칩이나 메모리가 다른 맥의 설정이면 더 무겁거나 가벼울 수 있어요. 불러오기 전 게임 그래픽 설정은 백업해 둬요.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            HStack {
+                Spacer()
+                Button("취소") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(working ? LocalizedStringKey("불러오는 중…") : LocalizedStringKey("불러오기")) {
+                    working = true
+                    r.importProfile(code.trimmingCharacters(in: .whitespacesAndNewlines)) { ok in working = false; if ok { dismiss() } }
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(changes.isEmpty || working || r.gameRunning)
+            }
+        }
+        .padding(20)
+        .frame(width: 480, height: 460)
+        .background(Ink.ground)
     }
 }
