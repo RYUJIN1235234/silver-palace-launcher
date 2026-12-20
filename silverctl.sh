@@ -396,7 +396,7 @@ vram_cap_mb() {
 }
 w() { wine_env "$WINE_DIR/bin/wine" "$@"; }
 wserver() { wine_env "$WINE_DIR/bin/wineserver" "$@"; }
-reg_add() { w reg add "$@" /f >/dev/null 2>&1 || die "레지스트리 설정 실패: %s" "$*"; }
+reg_add() { WINEDLLOVERRIDES="mscoree,mshtml=${WINEDLLOVERRIDES:+;$WINEDLLOVERRIDES}" w reg add "$@" /f >/dev/null 2>&1 || die "레지스트리 설정 실패: %s" "$*"; }
 need_wine()   { [ -x "$WINE_DIR/bin/wine" ] || die "Wine이 없어요. 먼저 ./silverctl.sh setup"; }
 need_prefix() { need_wine; [ -d "$DRIVE_C" ] || die "Windows 환경이 없어요. 먼저 ./silverctl.sh setup"; }
 
@@ -559,15 +559,30 @@ ace_builtin() { [ "$(runtime_kv ace)" = builtin ]; }
 # Windows 환경을 쓸 수 있나요: drive_c는 Wine이 wineboot보다 먼저 만들어서, wineboot이 중간에 실패해도 남아요. 그러면 예전에는
 # 준비가 끝난 걸로 보고 2단계(공식 실행기 설치)로 넘어갔는데, 설치 프로그램이 "could not load kernel32.dll"로 켜지지도 않았어요 (이슈 #17).
 prefix_ok() { [ -s "$DRIVE_C/windows/system32/kernel32.dll" ]; }
-# 덜 만들어진 환경의 시스템 쪽(windows 폴더, system.reg)만 비켜 둬요. Program Files와 users, user.reg(로그인 같은 값)는 그대로 둬요.
+# 덜 만들어진 환경은 통째로 비켜 두고 새로 만들어요. windows 폴더만 치우면 Wine이 아직 환경이 있다고 보고 다시 만들지 않아서
+# 계속 kernel32.dll을 못 읽어요 (맥 2026-12-20 시험). 새 환경이 생기면 예전 drive_c에서 새 환경에 없는 것(Program Files 안의
+# 설치된 프로그램, users 안의 저장 파일 같은)만 되돌려 둬요 (prefix_bring_back).
+PREFIX_BROKEN=""
 prefix_set_aside() {
-  local bk; bk="$BACKUP_DIR/prefix-broken-$(date +%Y%m%d-%H%M%S)-$$"
+  PREFIX_BROKEN="$BACKUP_DIR/prefix-broken-$(date +%Y%m%d-%H%M%S)-$$"
   prefix_stop
-  mkdir -p "$bk"
-  [ ! -e "$DRIVE_C/windows" ] || mv "$DRIVE_C/windows" "$bk/windows" || return 1
-  local f; for f in system.reg userdef.reg .update-timestamp; do [ ! -e "$PREFIX/$f" ] || mv "$PREFIX/$f" "$bk/" || return 1; done
-  rm -f "$APPLIED"
-  echo "prefix_broken_moved=$bk"
+  mkdir -p "$BACKUP_DIR"
+  mv "$PREFIX" "$PREFIX_BROKEN" || return 1
+  echo "prefix_broken_moved=$PREFIX_BROKEN"
+}
+prefix_bring_back() { # 비켜 둔 환경의 drive_c에서 새 환경에 없는 것만 옮겨요 (Program Files와 users는 한 칸 안까지 봐요)
+  local old="$PREFIX_BROKEN/drive_c" e d sub
+  [ -d "$old" ] || return 0
+  for e in "$old"/* "$old"/*/*; do
+    [ -e "$e" ] || continue
+    sub="${e#"$old"/}"
+    case "$sub" in windows|windows/*) continue ;; esac
+    d="$DRIVE_C/$sub"
+    case "$sub" in "Program Files"|"Program Files (x86)"|users|ProgramData) [ -d "$d" ] && continue ;; esac
+    case "$sub" in */*) case "${sub%%/*}" in "Program Files"|"Program Files (x86)"|users|ProgramData) ;; *) continue ;; esac ;; esac
+    [ -e "$d" ] && continue
+    mkdir -p "$(dirname "$d")" && mv "$e" "$d" || true
+  done
 }
 cmd_init_prefix() {
   need_wine; mkdir -p "$LOG_DIR"
@@ -580,6 +595,7 @@ cmd_init_prefix() {
     WINEDLLOVERRIDES="mscoree,mshtml=" w wineboot -i >"$LOG_DIR/wineboot.log" 2>&1 || true
     wserver -w || true
   fi
+  prefix_bring_back
   if ! prefix_ok; then
     tail -n 15 "$LOG_DIR/wineboot.log" 2>/dev/null | tr -d '\r' | sed 's/^/wineboot: /' >&2 || true
     die "Windows 환경을 만들지 못했어요. 로그: %s/wineboot.log" "$LOG_DIR"
