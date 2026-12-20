@@ -61,6 +61,7 @@ async function discord(request, env, origin) {
   if (!(await discordSigOk(request, body, env))) return new Response("bad signature\n", { status: 401 });
   const i = JSON.parse(body);
   if (i.type === 1) return json({ type: 1 });   // ping from the developer portal
+  if (i.type === 3 && String(i.data?.custom_id || "").startsWith("lang:")) return annLang(i, env);
   if (i.type !== 2 || i.data?.name !== "betacode") return say("?");
   const ko = (i.locale || "").startsWith("ko");
   const m = i.member;
@@ -151,25 +152,81 @@ async function sweep(env) {
 }
 
 // new beta app on the server -> one post in the announce channel (optional: DISCORD_ANNOUNCE_CHANNEL, and
-// DISCORD_ANNOUNCE_PING=1 to mention the beta tester role). KV "cfg:announced" = the last version posted, so each
-// version is posted once. the bot needs View Channel + Send Messages (+ Mention Everyone for the ping) in that channel.
+// DISCORD_ANNOUNCE_PING=1 to mention the beta tester role). the post is an embed in english with a language menu
+// under it; picking a language shows that version only to the one who picked it. per-language notes come from
+// manifest app.l10n.<lang> (beta/upload.sh notes <dir>), english falls back to app.notes.
+// KV "cfg:announced" = "<version>|<format>", so each version is posted once; a post in an older format is deleted
+// and posted again. "cfg:announced_msg" = id of the last post. bot needs View Channel, Send Messages, Embed Links,
+// Read Message History there (+ Mention Everyone for the ping).
+const FMT = "2";
+const LANGS = [
+  ["en", "English", "🇺🇸"], ["ko", "한국어", "🇰🇷"], ["ja", "日本語", "🇯🇵"], ["zh-Hans", "简体中文", "🇨🇳"],
+  ["zh-Hant", "繁體中文", "🇹🇼"], ["de", "Deutsch", "🇩🇪"], ["fr", "Français", "🇫🇷"], ["es", "Español", "🇪🇸"],
+  ["pt-BR", "Português", "🇧🇷"], ["ru", "Русский", "🇷🇺"], ["th", "ไทย", "🇹🇭"], ["id", "Bahasa Indonesia", "🇮🇩"],
+];
+const T = {   // what's new / how to get it / body / menu placeholder
+  "en": ["What's new", "How to get it", "It updates by itself inside the beta app. New here? Run /betacode in the server and the bot sends you a code and the download.", "Read this in another language"],
+  "ko": ["바뀐 점", "받는 법", "Beta 앱 안에서 알아서 업데이트돼요. 처음이면 서버에서 /betacode를 치세요. 봇이 코드와 받는 곳을 보내 줘요.", "다른 언어로 보기"],
+  "ja": ["変更点", "入手方法", "ベータ版アプリの中で自動でアップデートされます。初めての方はサーバーで /betacode を送ってください。ボットがコードとダウンロード先を送ります。", "ほかの言語で読む"],
+  "zh-Hans": ["更新内容", "获取方式", "测试版应用会自动更新。第一次用？在服务器里输入 /betacode，机器人会发给你代码和下载地址。", "用其他语言查看"],
+  "zh-Hant": ["更新內容", "取得方式", "測試版 App 會自動更新。第一次用？在伺服器輸入 /betacode，機器人會傳給你代碼和下載位置。", "用其他語言查看"],
+  "de": ["Neu", "So bekommst du es", "Die Beta-App aktualisiert sich selbst. Neu hier? Schick /betacode im Server, dann bekommst du vom Bot einen Code und den Download.", "In einer anderen Sprache lesen"],
+  "fr": ["Nouveautés", "Comment l'obtenir", "L'app bêta se met à jour toute seule. Nouveau ? Tape /betacode sur le serveur et le bot t'envoie un code et le lien de téléchargement.", "Lire dans une autre langue"],
+  "es": ["Novedades", "Cómo conseguirlo", "La app beta se actualiza sola. ¿Eres nuevo? Escribe /betacode en el servidor y el bot te manda un código y la descarga.", "Leer en otro idioma"],
+  "pt-BR": ["Novidades", "Como conseguir", "O app beta se atualiza sozinho. Primeira vez? Mande /betacode no servidor e o bot te envia um código e o download.", "Ler em outro idioma"],
+  "ru": ["Что нового", "Как получить", "Бета-приложение обновляется само. Впервые здесь? Напишите /betacode на сервере, и бот пришлёт код и ссылку на загрузку.", "Читать на другом языке"],
+  "th": ["มีอะไรใหม่", "วิธีรับ", "แอปเบต้าอัปเดตเองในแอป มาครั้งแรก? พิมพ์ /betacode ในเซิร์ฟเวอร์ แล้วบอทจะส่งรหัสและลิงก์ดาวน์โหลดให้", "อ่านเป็นภาษาอื่น"],
+  "id": ["Yang baru", "Cara dapat", "Aplikasi beta update sendiri. Baru di sini? Ketik /betacode di server, bot akan kirim kode dan link unduhan.", "Baca dalam bahasa lain"],
+};
+function notesFor(app, lang) {
+  const l = app.l10n || {};
+  return String(l[lang] || l.en || app.notes || "").trim().slice(0, 3500);
+}
+function annEmbed(app, lang) {
+  const t = T[lang] || T.en;
+  return { title: `Beta Silver Palace Launcher ${app.version}`, color: 0x8b7cf6,
+    description: notesFor(app, lang) ? `**${t[0]}**\n${notesFor(app, lang)}` : undefined,
+    fields: [{ name: t[1], value: t[2] }], footer: { text: "SPML BOT · beta" }, timestamp: new Date().toISOString() };
+}
+function annMenu(v) {
+  return [{ type: 1, components: [{ type: 3, custom_id: "lang:" + v, placeholder: "🌐 " + T.en[3],
+    options: LANGS.map(([value, label, e]) => ({ value, label, emoji: { name: e } })) }] }];
+}
 async function announce(env) {
   const ch = env.DISCORD_ANNOUNCE_CHANNEL;
   if (!env.DISCORD_TOKEN || !/^[0-9]{15,22}$/.test(ch || "")) return;
   const mo = await env.BETA.get("manifest.json");
   const app = mo && (await mo.json()).app;
   const v = app?.version;
-  if (!v || !/^[0-9.]{3,20}$/.test(v) || (await env.CODES.get("cfg:announced")) === v) return;
+  if (!v || !/^[0-9.]{3,20}$/.test(v)) return;
+  const was = (await env.CODES.get("cfg:announced")) || "";
+  if (was === `${v}|${FMT}`) return;
+  if (was === v) {   // this version went out in the old plain-text format: take that post down first
+    let id = await env.CODES.get("cfg:announced_msg");
+    if (!id) {
+      const r = await api(env, `/channels/${ch}/messages?limit=50`);
+      const mine = r.ok ? (await r.json()).find((m) => m.author?.bot && (m.content || "").includes(`Beta Silver Palace Launcher ${v}`)) : null;
+      id = mine?.id;
+    }
+    if (id) await api(env, `/channels/${ch}/messages/${id}`, { method: "DELETE" });
+  }
   const ping = env.DISCORD_ANNOUNCE_PING === "1" && env.DISCORD_ROLE_ID;
-  const head = `${ping ? `<@&${env.DISCORD_ROLE_ID}> ` : ""}**Beta Silver Palace Launcher ${v}**`;
-  const tail = "\n\n앱 안에서 업데이트돼요. 처음이면 서버에서 /betacode\nupdates inside the app. new here? run /betacode in the server";
-  let notes = String(app.notes || "").trim();
-  const room = 2000 - head.length - tail.length - 4;
-  if (notes.length > room) notes = notes.slice(0, room - 1) + "…";
   const r = await api(env, `/channels/${ch}/messages`, { method: "POST", body: JSON.stringify({
-    content: `${head}${notes ? "\n\n" + notes : ""}${tail}`,
+    content: ping ? `<@&${env.DISCORD_ROLE_ID}>` : undefined, embeds: [annEmbed(app, "en")], components: annMenu(v),
     allowed_mentions: { parse: [], roles: ping ? [env.DISCORD_ROLE_ID] : [] } }) });
-  if (r.ok) await env.CODES.put("cfg:announced", v);   // failed (no access, rate limit): try again next run
+  if (!r.ok) return;   // no access, rate limit: try again next run
+  await env.CODES.put("cfg:announced", `${v}|${FMT}`);
+  await env.CODES.put("cfg:announced_msg", (await r.json()).id || "");
+}
+// someone picked a language under a post: that version, only for them
+async function annLang(i, env) {
+  const lang = i.data?.values?.[0];
+  const v = String(i.data?.custom_id || "").slice(5);
+  const mo = await env.BETA.get("manifest.json");
+  const app = mo && (await mo.json()).app;
+  if (!app || !T[lang]) return say("?");
+  if (app.version !== v) return json({ type: 4, data: { flags: 64, content: `${v} → ${app.version}`, embeds: [annEmbed(app, lang)] } });
+  return json({ type: 4, data: { flags: 64, embeds: [annEmbed(app, lang)] } });
 }
 
 // browser download of the newest beta app for the link the bot hands out

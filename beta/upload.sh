@@ -3,6 +3,7 @@
 #   beta/upload.sh app <BetaSilverPalaceLauncher.zip> <version> [notes.md]   the beta app's in-app update (zip from make-dmg.sh),
 #                                                                    notes = what the update window shows
 #   beta/upload.sh wine <standard|lite|arm64> <silver-wine-....tar.xz>
+#   beta/upload.sh notes <folder>                                    en.md ko.md ja.md ... for the discord post (after app)
 #   beta/upload.sh show                                              print the manifest
 # the beta app takes the newest version listed; a beta wine listed here replaces the normal one in the beta app
 # for that kind of wine. nothing goes to github.
@@ -40,6 +41,19 @@ case "${1:-}" in
     n="$(basename "$f" .tar.xz)"; [[ "$n" =~ ^silver-wine-[A-Za-z0-9._-]+$ ]] || die "file name must be silver-wine-....tar.xz"
     put_file "$f" "$n.tar.xz"
     edit wine "$k" name="$n" sha256="$(sha256 "$f")" mb="$(( $(stat -f%z "$f") / 1000000 ))"; put_manifest ;;
+  notes)   # per-language notes for the discord post: a folder with en.md ko.md ja.md ... (only the current app version)
+    d="${2:-}"; [ -d "$d" ] || die "usage: upload.sh notes <folder with en.md, ko.md, ...>"
+    python3 -I - "$M" "$d" <<'PY' || die "could not read the notes"
+import json, os, sys
+m = json.load(open(sys.argv[1])); d = sys.argv[2]
+langs = ["en", "ko", "ja", "zh-Hans", "zh-Hant", "de", "fr", "es", "pt-BR", "ru", "th", "id"]
+l = {k: open(os.path.join(d, k + ".md")).read().strip() for k in langs if os.path.isfile(os.path.join(d, k + ".md"))}
+if not l: sys.exit("no <lang>.md files")
+m.setdefault("app", {})["l10n"] = l
+json.dump(m, open(sys.argv[1], "w"), indent=2, ensure_ascii=False)
+print("notes for:", " ".join(l))
+PY
+    put_manifest ;;
   show) cat "$M" ;;
-  *) sed -n '2,8p' "$0"; exit 1 ;;
+  *) sed -n '2,9p' "$0"; exit 1 ;;
 esac
