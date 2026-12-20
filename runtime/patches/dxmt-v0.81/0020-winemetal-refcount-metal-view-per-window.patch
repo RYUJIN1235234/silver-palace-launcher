@@ -37,7 +37,7 @@ index fd355b8..a49b3be 100644
  static NTSTATUS
  _CreateMetalViewFromHWND(void *obj) {
    struct unixcall_create_metal_view_from_hwnd *params = obj;
-@@ -1776,13 +1791,70 @@ _CreateMetalViewFromHWND(void *obj) {
+@@ -1776,14 +1791,72 @@ _CreateMetalViewFromHWND(void *obj) {
    if (pfn_get_win_data && pfn_release_win_data && pfn_macdrv_view_create_metal_view &&
        pfn_macdrv_view_get_metal_layer) {
      struct macdrv_win_data *win_data = pfn_get_win_data((HWND)params->hwnd);
@@ -46,6 +46,7 @@ index fd355b8..a49b3be 100644
 -    params->ret_view = (obj_handle_t)view;
 -    if (view) {
 -      params->ret_layer = (obj_handle_t)pfn_macdrv_view_get_metal_layer(view);
+-      azur_hidden_watch((void *)(uintptr_t)params->ret_layer, (void *)view); /* azur hidden-fps */
 +    if (win_data && win_data->client_cocoa_view) {
 +      macdrv_view client_view = win_data->client_cocoa_view;
 +      macdrv_metal_view view = NULL;
@@ -107,6 +108,8 @@ index fd355b8..a49b3be 100644
 +
 +      params->ret_view = (obj_handle_t)view;
 +      params->ret_layer = (obj_handle_t)layer;
++      if (view)
++        azur_hidden_watch((void *)(uintptr_t)params->ret_layer, (void *)view); /* azur hidden-fps */
      }
 -    pfn_release_win_data(win_data);
 +    if (win_data)
@@ -114,13 +117,14 @@ index fd355b8..a49b3be 100644
    }
  
    return STATUS_SUCCESS;
-@@ -1791,6 +1863,27 @@ _CreateMetalViewFromHWND(void *obj) {
+@@ -1791,6 +1863,28 @@ _CreateMetalViewFromHWND(void *obj) {
  static NTSTATUS
  _ReleaseMetalView(void *obj) {
    struct unixcall_generic_obj_noret *params = obj;
 +  macdrv_metal_view view = (macdrv_metal_view)params->handle;
 +  if (!view)
 +    return STATUS_SUCCESS;
++  azur_hidden_unwatch((void *)(uintptr_t)params->handle); /* azur hidden-fps: counts its own users */
 +
 +  bool should_release = true;
 +  pthread_mutex_lock(&dxmt_metal_view_mutex);
@@ -142,9 +146,10 @@ index fd355b8..a49b3be 100644
  
    void (*pfn_macdrv_view_release_metal_view)(macdrv_metal_view v) = NULL;
  
-@@ -1802,7 +1895,7 @@ _ReleaseMetalView(void *obj) {
+@@ -1802,9 +1895,8 @@ _ReleaseMetalView(void *obj) {
    }
  
+-  azur_hidden_unwatch((void *)(uintptr_t)params->handle); /* azur hidden-fps */
    if (pfn_macdrv_view_release_metal_view)
 -    pfn_macdrv_view_release_metal_view((macdrv_metal_view)params->handle);
 +    pfn_macdrv_view_release_metal_view(view);

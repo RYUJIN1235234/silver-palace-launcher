@@ -104,6 +104,14 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 WORK="${WORK:-$PWD/wine-work}"
 SILVER_REV="${SILVER_REV:-sp16}"   # bump when the patch set or base commit changes
 export WORK
+# DXMT: the base script builds v0.80 unless DXMT_VER says otherwise and has no checksum for a later one.
+# v0.81 also has another archive name and needs dxmt-v0.81/dxmt-apply-v081.py on the base's patches (cmd_prepare).
+case "${DXMT_VER:-v0.80}" in
+  v0.81)
+    export DXMT_VER
+    export DXMT_SHA256="${DXMT_SHA256:-476e59eccd974c3dc74510ea8a9d8d923684414ff1a67c3c76d919cc05eccbe3}"
+    export DXMT_COMMIT="${DXMT_COMMIT:-ca4f7fb1865e8b5bf4e09026ed1763898b2e6709}" ;;
+esac
 
 # Azur Promilia launcher runtime scripts at a fixed commit; each file is checked by sha256.
 AZUR_REV="${AZUR_REV:-bb92191be6b8d8ce026029d20174b156efe5969b}"
@@ -144,7 +152,7 @@ silver_volume_root dlls/kernelbase/volume.c|kernelbase: GetVolumeInformationW ac
 silver_audio_cushion dlls/winecoreaudio.drv|winecoreaudio: shared-mode playback gets a buffer of at least WINE_SILVER_AUDIO_MIN_MS (default 60, 0 = off), float sound fades out and in around a gap instead of clicking, gaps are logged (silver-audio:, WINE_SILVER_AUDIO_LOG=0 off)
 silver_spawn dlls/ntdll/unix|ntdll: a new process's loader starts with posix_spawn instead of a double fork(), which held up the whole parent (a game's picture and sound) for tens of ms per GB of its memory (WINE_SILVER_SPAWN=0 turns it off)
 silver_native_fullscreen dlls/winemac.drv|winemac.drv: the game's window can go into a full-screen Space of its own (green button, Window > Enter Full Screen, Ctrl+Cmd+F), windowed or full screen (WINE_SILVER_NATIVE_FULLSCREEN=0 turns it off)
-silver_wine_patches .|Wine: speed-ups from Endfield_FineWine at 1731f43 (runtime/patches/wine-cx26.3, see its README.md): displays re-read on activation only when changed, InternetGetConnectedState cache, msync skips wakes without waiters
+silver_wine_patches .|Wine: speed-ups from Endfield_FineWine at 1731f43 (runtime/patches/wine-cx26.3, see its README.md): displays re-read on activation only when changed, InternetGetConnectedState cache, msync skips wakes without waiters, ntdll timer overflow and flush hang, a full-screen game comes back after Command-Tab
 "
 # This script's edits of the DXMT source, run by the base's dxmt step after its own patches:
 # "function|line for SOURCES.txt".
@@ -173,7 +181,9 @@ edit_base() { # <grep -F pattern> <sed expression>
 
 cmd_prepare() {
   # Done again whenever this script changes (its edits of the base script may have changed).
-  local stamp; stamp="$BASE/.prepared-$(sha_of "$0" | cut -c1-16)"
+  local stamp port="$HERE/patches/dxmt-${DXMT_VER:-v0.80}/dxmt-apply-v081.py"
+  stamp="$BASE/.prepared-$(sha_of "$0" | cut -c1-16)-dxmt${DXMT_VER:-v0.80}"
+  [ ! -f "$port" ] || stamp="$stamp-$(sha_of "$port" | cut -c1-16)"
   [ -f "$stamp" ] && [ -d "$PATCHES/x64" ] && [ -f "$PATCHES/LICENSE" ] && return 0
   say "Base scripts (azur-promilia-launcher @ $AZUR_REV)"
   rm -rf "$BASE"; mkdir -p "$BASE"
@@ -216,6 +226,11 @@ scripts and patches in the repositories at the given commits.|'
   # This script's DXMT edits go in right after the base's DXMT patches (step dxmt-edits below).
   edit_base '  python3 -I "$HERE/patches/dxmt-apply.py" "$src"' \
     's|^  python3 -I "\$HERE/patches/dxmt-apply.py" "\$src"$|  python3 -I "$HERE/patches/dxmt-apply.py" "$src"; "$SILVER_SELF" dxmt-edits "$src"|'
+
+  if [ "${DXMT_VER:-v0.80}" = v0.81 ]; then
+    edit_base 'DXMT_URL="https://github.com/3Shain/dxmt/releases/download/' 's|\(^DXMT_URL=.*\)-builtin\.tar\.gz"$|\1.tar.gz"|'
+    python3 -I "$port" "$BASE/runtime/patches/dxmt-apply.py"
+  fi
 
   silver_sdl
 
