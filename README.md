@@ -74,11 +74,11 @@ the big button takes you through it:
 4. **Play** - the hidden official launcher starts the game. the game only runs if the official launcher starts it: it checks a one-time launch value (`-Key`, shared memory and a pipe) and quits within seconds without it. the launcher just presses the official launcher's own start button, so that value never goes through this app. if the official launcher or the game doesn't come up it presses start again after 5, 10 and 20 sec (settings > advanced > retry when play fails, a banner shows the countdown with **Try Now** and **Stop**)
 
 **Settings** (⌘,) slides in from the right:
-- general: language, what happens after the game, launcher window + menu bar, updates
-- graphics: D3DMetal or DXMT, directx, metalfx, game graphics presets, retina, metal hud
-- game: installed game, input, controller, shortcuts
-- advanced (the troubleshooting stuff): check-up, wine, finding the game, game start + official launcher, metal 4, 16 GB vram cap, data folder, cleanup, uninstall
-- experimental: stuff that's barely tested or might get you banned (tpshell, ray tracing, fsr frame gen -> metalfx). all off by default
+- general: language, what happens after the game, launcher window + menu bar, updates, shortcuts
+- graphics: D3DMetal or DXMT, directx, metalfx, game graphics presets + backup, retina, metal hud, dx11 frame limit (dxmt only)
+- game: installed game, data folder (move to another disk), cleanup, input, controller
+- advanced (the troubleshooting stuff): low-spec mode, check-up, wine, finding the game, shader cache, env vars + proxy, game start + official launcher, 16 GB vram cap (16 GB macs only), log cleanup, uninstall
+- experimental: stuff that's barely tested or might get you banned (tpshell, metal 4, ray tracing, fsr frame gen -> metalfx, arm64 wine, account switching). all off by default except tpshell on older installs
 
 **Check Everything** (in advanced) checks the data folder disk, wine, the windows environment, rosetta 2, the graphics engine, game files, the official launcher, the download, free space, leftover wine processes and your internet in one go, and gives you a fix button where there is one. it doesn't change anything on its own.
 
@@ -158,15 +158,15 @@ on macs with 16 GB or less, D3DMetal would tell the game it can use about two th
 ```
 
 settings:
-- `./silverctl.sh set engine d3dmetal|dxmt`, `set dx auto|11|12`, `set metal_hud 1`, `set extra_args "-windowed"`
-- `set game_mode_force 1`, `set auto_quit 1`, `set mem_guard 0|1` (memory guard, on by default), `set wine_log 0|1` (diagnostic log)
+- `./silverctl.sh set engine d3dmetal|dxmt`, `set dx auto|11|12`, `set metal_hud 1`
+- `set game_mode_force 1`, `set auto_quit 1`, memory guard is always on since 0.4.3, `set wine_log 0|1` (diagnostic log)
 - `set game_hangul 0|1`, `set left_cmd_ctrl 0|1`, `set launcher_close 0|1`, `set launcher_warm 0|1`, `set launcher_bg 0|1`
 - `set tpshell 0|1` - silver wine only. on by default in silverctl, but new app installs since 0.3.27 start with it off. when on, wine gives tencent's protection shell stand-ins for two ntdll functions. ACE might see that as tampering, so your account could get banned. the value is always passed to wine as `WINE_SILVER_TPSHELL` because silver wine builds disagree on what an unset value means
 - `set metalfx 0|1` - D3DMetal only. on by default in silverctl, but new app installs start with it off in first-run setup, after a report of a gpu-timeout quit with metalfx at 4k very high. it passes `D3DM_ENABLE_METALFX=1` so the game's anti-aliasing list offers DLSS, which D3DMetal runs on apple's metalfx upscaler. no idea yet how ACE treats it. the game inherits the value from the official launcher, so changing it quits that launcher right away if it's hidden and idle, otherwise the next play restarts it
 
 ## wine runtime
 
-the launcher uses one wine: silver wine (`silver-wine-cx26.3.0-dxmt0.80-sp14`), built just for this game from crossover 26.3 sources with DXMT 0.80 and the ACE patches below. it's built on a mac with `runtime/release-wine-mac.sh` and published as the `wine-sp14` release (and `wine-sp14-lite` for slower macs). the launcher checks its SHA-256 before installing.
+the launcher uses one wine: silver wine (`silver-wine-cx26.3.0-dxmt0.80-sp15`), built just for this game from crossover 26.3 sources with DXMT 0.80 and the ACE patches below. it's built on a mac with `runtime/release-wine-mac.sh` and published as the `wine-sp15` release (and `wine-sp15-lite` for slower macs). the launcher checks its SHA-256 before installing.
 
 what changed over time:
 - sp3: a game window you can't see (behind other windows, or screen locked) draws at most 60 fps, same as a visible one on a 60 Hz display. on the title screen behind another window that saved ~0.8 cpu core
@@ -175,6 +175,7 @@ what changed over time:
 - sp12: a folder on an external disk (`Z:\Volumes\<disk>\...`) reports its free space, so the official installer no longer says "Storage available: -1B" there
 - sp13: dock and menu bar stay hidden while the game is full screen and in front, so touching the bottom edge doesn't bring up the dock and the mac cursor
 - sp14: in a fullscreen game the pointer stays 2 pt inside the screen edges, so hot corners don't fire. new processes start with posix_spawn instead of fork (fork froze the game + its sound for up to 0.25 s when it started a web helper), and the game's audio buffer is at least 60 ms with a fade instead of a click if it runs dry
+- sp15: dx11 (dxmt) burns way less cpu at the title: dxmt waits on an event instead of spinning on a not-ready query, and a thread that keeps yielding gets a tiny sleep. 325% -> 165% cpu on my mac, no change on d3dmetal
 
 how swapping works:
 - `install-runtime` replaces the wine in `wine/` in place. it refuses while the game, the official launcher or any other wine program is running, and puts the old wine back if the swap fails

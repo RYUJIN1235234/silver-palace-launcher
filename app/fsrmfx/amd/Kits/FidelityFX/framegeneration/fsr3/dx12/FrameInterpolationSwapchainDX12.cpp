@@ -669,12 +669,25 @@ HRESULT compositeSwapChainFrame(PresentType* presenter, PacingData* pacingEntry,
     return S_OK;
 }
 
+// [silver] FSRMFX_SYNC_N (1-4), 1 when unset
+static UINT silverSyncN()
+{
+    static const UINT n = [] {
+        char v[4] = {};
+        const UINT x = GetEnvironmentVariableA("FSRMFX_SYNC_N", v, sizeof v) > 0 ? (UINT)atoi(v) : 1;
+        return (x >= 1 && x <= 4) ? x : 1;
+    }();
+    return n;
+}
+
 template<typename PresentType, typename PacingData>
 void presentToSwapChain(PresentType* presenter, PacingData* pacingEntry, FrameType frameType)
 {
     const typename PacingData::FrameInfo& frameInfo = pacingEntry->frames[frameType];
 
-    const UINT uSyncInterval            = pacingEntry->vsync ? 1 : 0;
+    // [silver] FSRMFX_SYNC_N (1-4): with a frame cap that divides the refresh rate, every present waits that many
+    // refreshes, so capped frames line up with the display instead of a separate clock
+    const UINT uSyncInterval            = pacingEntry->vsync ? silverSyncN() : 0;
     const bool bExclusiveFullscreen     = isExclusiveFullscreen(presenter->swapChain);
     const bool bSetAllowTearingFlag     = pacingEntry->tearingSupported && !bExclusiveFullscreen && (0 == uSyncInterval);
     const UINT uFlags                   = bSetAllowTearingFlag * DXGI_PRESENT_ALLOW_TEARING;
@@ -2145,6 +2158,49 @@ void TFrameInterpolationSwapChainDX12<ParentType, PresentType, ConfigType, Prese
     presentInfo.currentUiSurface.resource = nullptr;
 }
 
+void mfx_log(const char* fmt, ...); // [silver] src/log.h
+
+// [silver] frame cap for shown frames (FSRMFX_MAX_FPS, 0/unset = off). the game locks its own frame limit while frame
+// generation is on. holds back the game's Present so real frames come at cap/2 while a frame is inserted between
+// each pair (cap when nothing is inserted); the pacing thread puts the generated frame in the middle as usual.
+static void silverFrameCap(bool interpolating)
+{
+    static const double capFps = [] {
+        char v[16] = {};
+        double f = GetEnvironmentVariableA("FSRMFX_MAX_FPS", v, sizeof v) > 0 ? atof(v) : 0.0;
+        if (f < 10.0 || f > 1000.0)
+            f = 0.0;
+        mfx_log("frame cap: %s%.0f", f > 0.0 ? "" : "off ", f);
+        return f;
+    }();
+    if (capFps <= 0.0)
+        return;
+    static LARGE_INTEGER freq = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return f; }();
+    static LONGLONG      last = 0;
+    const LONGLONG interval = (LONGLONG)((double)freq.QuadPart * (interpolating ? 2.0 : 1.0) / capFps);
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    LONGLONG target = last + interval;
+    if (last == 0 || target <= now.QuadPart)
+    {
+        last = now.QuadPart; // already slower than the cap: no wait, no catch-up burst later
+        return;
+    }
+    for (;;)
+    {
+        QueryPerformanceCounter(&now);
+        const LONGLONG left = target - now.QuadPart;
+        if (left <= 0)
+            break;
+        const LONGLONG ms = left * 1000 / freq.QuadPart;
+        if (ms > 2)
+            Sleep((DWORD)(ms - 2));
+        else
+            SwitchToThread();
+    }
+    last = target;
+}
+
     // IDXGISwapChain1
 template<typename ParentType, typename PresentType, typename ConfigType, typename PresentCallbackType, size_t NumBuffers>
 HRESULT STDMETHODCALLTYPE TFrameInterpolationSwapChainDX12<ParentType, PresentType, ConfigType, PresentCallbackType, NumBuffers>::Present(UINT SyncInterval, UINT Flags)
@@ -2155,6 +2211,36 @@ HRESULT STDMETHODCALLTYPE TFrameInterpolationSwapChainDX12<ParentType, PresentTy
     if (Flags & DXGI_PRESENT_TEST)
     {
         return presentInfo.swapChain->Present(SyncInterval, Flags);
+    }
+
+    // [silver] the game locks vsync off while frame generation is on, so every present went out unsynced with
+    // ALLOW_TEARING and the screen tore. sync every present to the display instead. FSRMFX_VSYNC=0 = old behaviour.
+    {
+        static const bool forceVsync = [] {
+            char v[4] = {};
+            return !(GetEnvironmentVariableA("FSRMFX_VSYNC", v, sizeof v) > 0 && v[0] == '0');
+        }();
+        if (forceVsync)
+        {
+            static bool logged = false;
+            if (!logged)
+            {
+                logged = true;
+                mfx_log("present: game asked sync interval %u flags 0x%x, forcing vsync", SyncInterval, Flags);
+            }
+            // frames that go out without an inserted one wait the same number of refreshes as the others
+            if (SyncInterval < silverSyncN())
+                SyncInterval = silverSyncN();
+            Flags &= ~(UINT)DXGI_PRESENT_ALLOW_TEARING;
+        }
+        // [silver] with a sync interval above 1 the display already holds the cap (60 on 120 Hz measured without the
+        // clock), so skip the cap clock: its wait kept a thread at ~25% of a core. FSRMFX_CAP_CLOCK=1 keeps it.
+        static const bool keepClock = [] {
+            char v[4] = {};
+            return GetEnvironmentVariableA("FSRMFX_CAP_CLOCK", v, sizeof v) > 0 && v[0] == '1';
+        }();
+        if (!forceVsync || silverSyncN() < 2 || keepClock)
+            silverFrameCap(interpolationEnabled);
     }
 
     setFrameGenerationConfig((FfxFrameGenerationConfig*)&nextFrameGenerationConfig);
