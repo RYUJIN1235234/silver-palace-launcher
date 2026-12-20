@@ -1970,6 +1970,9 @@ cmd_status() {
   local gct="" gcm="" gc4=""
   if [ -f "$GPUCRASH_FLAG" ]; then read -r gct gcm gc4 _ < "$GPUCRASH_FLAG" || true; fi
   echo "gpu_crash=${gct:+$gct $gcm $gc4}"   # "<때> <그때 MetalFX 0/1> <그때 Metal 4 0/1>"
+  local crt=""
+  if [ -f "$CRASH_FLAG" ]; then read -r crt _ < "$CRASH_FLAG" || true; fi
+  echo "crash=${crt}"   # "<때>": 마지막으로 크래시 기록이 남은 판
   echo "game_mode_forced=$([ -f "$GM_FORCED" ] && echo 1 || echo 0)"
   cmd_playtime | grep -E '^(playtime_(total|today|week|sessions)|fps_(avg|low|games))='
 }
@@ -2033,7 +2036,7 @@ log_candidates() {
   local keep name NL=$'\n'
   [ -d "$LOG_DIR" ] || return 0
   name="$(newest "$LOG_DIR"/launcher-*.log)"   # 가장 새 실행기 로그는 조각과 조각 순서 표시(.tail-cur)까지 같이 남겨요
-  keep="$NL$PLAY_TIMES$NL$(newest "$LOG_DIR"/play-*.log)$NL$(wine_log_files "$name")$NL$(log_diag_keep)$NL$(if [ -f "$HUNG_FLAG" ]; then cut -d' ' -f2- "$HUNG_FLAG"; fi)$NL$(if [ -f "$MEMQUIT_FLAG" ]; then cut -d' ' -f3- "$MEMQUIT_FLAG"; fi)$NL$(if [ -f "$GPUCRASH_FLAG" ]; then cut -d' ' -f4- "$GPUCRASH_FLAG"; fi)$NL"
+  keep="$NL$PLAY_TIMES$NL$(newest "$LOG_DIR"/play-*.log)$NL$(wine_log_files "$name")$NL$(log_diag_keep)$NL$(if [ -f "$HUNG_FLAG" ]; then cut -d' ' -f2- "$HUNG_FLAG"; fi)$NL$(if [ -f "$MEMQUIT_FLAG" ]; then cut -d' ' -f3- "$MEMQUIT_FLAG"; fi)$NL$(if [ -f "$GPUCRASH_FLAG" ]; then cut -d' ' -f4- "$GPUCRASH_FLAG"; fi)$NL$(if [ -f "$CRASH_FLAG" ]; then cut -d' ' -f2- "$CRASH_FLAG"; fi)$NL"
   ls -1tr "$LOG_DIR" 2>/dev/null | while IFS= read -r name; do
     [ -f "$LOG_DIR/$name" ] || continue
     case "$keep" in *"$NL$LOG_DIR/$name$NL"*) continue ;; esac
@@ -2430,6 +2433,7 @@ HUNG_FLAG="$PLAY_DIR/hung"
 AUTOQUIT_FLAG="$PLAY_DIR/auto-quit"
 MEMQUIT_FLAG="$PLAY_DIR/mem-quit"
 GPUCRASH_FLAG="$PLAY_DIR/gpu-crash"   # "<때> <그때 MetalFX 0/1> <그때 Metal 4 0/1> <보고서>": 게임이 GPU 멈춤으로 꺼졌어요
+CRASH_FLAG="$PLAY_DIR/crash"          # "<때> <보고서>": 판이 끝날 때 새 크래시 기록(macOS 크래시 보고서나 UE 크래시 폴더)이 있었어요
 GAMEWIN_FLAG="$PLAY_DIR/gamewin"
 MEM_SERIES="$PLAY_DIR/memory-series"
 PERF_SERIES="$PLAY_DIR/perf-series"
@@ -2491,7 +2495,8 @@ play_close_stale() { # 감시꾼 없이 열려 있는 판: 게임이 돌면 감�
   [ -f "$PLAY_OPEN" ] || return 0
   watch_alive && return 0
   if game_up; then watch_start; else
-    ( gpu_crash_scan "$(awk '{print $1; exit}' "$PLAY_OPEN" 2>/dev/null)" "$(metalfx_active && echo 1 || echo 0)" "$(metal4_active && echo 1 || echo 0)" ) >/dev/null 2>&1 &
+    ( st="$(awk '{print $1; exit}' "$PLAY_OPEN" 2>/dev/null)"
+      gpu_crash_scan "$st" "$(metalfx_active && echo 1 || echo 0)" "$(metal4_active && echo 1 || echo 0)"; crash_scan "$st" ) >/dev/null 2>&1 &
     play_session_close; rm -f "$HUNG_FLAG"; game_mode_force_end
   fi
   return 0
@@ -2647,6 +2652,77 @@ gpu_crash_scan() { # <판 시작 시각> <그 판의 MetalFX 0/1> <그 판의 Me
     done
   } 2>/dev/null | redact > "$f"
   echo "$(date +%s) ${2:-0} ${3:-0} $f" > "$GPUCRASH_FLAG"
+}
+# ---------- 판 끝의 크래시 기록 ----------
+# GPU 멈춤 말고도 게임이 죽으면 흔적은 두 군데 남아요: macOS 크래시 보고서(~/Library/Logs/DiagnosticReports/wine*.ips,
+# Wine의 유닉스 쪽이 죽었을 때)와 UE 크래시 폴더(Saved/Crashes). 둘 다 나중에 지워지거나(정리, 게임, 다른 Wine으로 바꿀 때)
+# 덮여서, 판이 끝날 때 짧게 떠서 logs/crash-<때>.txt로 남겨요 (문제 보고에 들어가요). 2026-12-20 맥: 강제 종료 14판 중 2판이
+# DXMT의 Metal 중단(SIGTRAP, "Command encoder released without endEncoding")으로 끝났는데 런처 기록엔 아무것도 없었어요.
+IPS_DIR="$HOME/Library/Logs/DiagnosticReports"
+ips_get() { # <본문 JSON 파일> <키 경로>  plutil로 값 하나 (없으면 빈칸)
+  plutil -extract "$2" raw -o - "$1" 2>/dev/null || true
+}
+ips_ours() { # <.ips>  이 런처의 Wine이 남긴 보고서인가요 (경로는 JSON에서 / 가 \/ 로 쓰이기도 하고, 데이터 폴더를 옮겼으면 실제 경로로 나와요)
+  local w r
+  w="$WINE_DIR"; r="$(cd -P "$WINE_DIR" 2>/dev/null && pwd || echo "$WINE_DIR")"
+  LC_ALL=C grep -aqF -e "$w/" -e "$r/" -e "${w//\//\\/}\\/" -e "${r//\//\\/}\\/" "$1" 2>/dev/null
+}
+ips_summary() { # <.ips>  이 런처의 Wine이 남긴 보고서의 요약
+  local f="$1" b ft i img sym loc name
+  b="$(mktemp "${TMPDIR:-/tmp}/silver-ips.XXXXXX")" || return 1
+  tail -n +2 "$f" > "$b" 2>/dev/null
+  echo "macOS crash report: $(basename "$f")"
+  echo "Process: $(ips_get "$b" procName) (parent $(ips_get "$b" parentProc))"
+  echo "Exception: $(ips_get "$b" exception.type) $(ips_get "$b" exception.signal); termination: $(ips_get "$b" termination.indicator)"
+  plutil -extract asi json -o - "$b" 2>/dev/null | tr -d '\n' | LC_ALL=C cut -c1-400 && echo   # Metal/libc가 남긴 중단 이유
+  ft="$(ips_get "$b" faultingThread)"
+  if [[ "$ft" =~ ^[0-9]+$ ]]; then
+    echo "Crashed thread $ft: $(ips_get "$b" "threads.$ft.name")"
+    for i in $(seq 0 29); do
+      img="$(ips_get "$b" "threads.$ft.frames.$i.imageIndex")"; [ -n "$img" ] || break
+      sym="$(ips_get "$b" "threads.$ft.frames.$i.symbol")"; loc="$(ips_get "$b" "threads.$ft.frames.$i.symbolLocation")"
+      name="$(ips_get "$b" "usedImages.$img.name")"
+      printf '%2d %s %s%s\n' "$i" "${name:-?}" "${sym:-?}" "${loc:+ +$loc}"
+    done
+  fi
+  rm -f "$b"
+}
+crash_scan() { # <판 시작 시각> [wait]
+  local f d t k v x n=0 out ips="" ue="" NL=$'\n'
+  [[ "${1:-}" =~ ^[0-9]+$ ]] || return 0
+  # macOS는 죽은 프로세스의 보고서를 몇 초 뒤에 써요
+  [ "${2:-}" = wait ] && sleep 5
+  for f in "$IPS_DIR"/wine*.ips; do
+    [ -f "$f" ] || continue
+    t="$(stat -f%m "$f" 2>/dev/null || echo 0)"; [ "$t" -ge "$1" ] || continue
+    ips_ours "$f" || continue   # 다른 Wine(CrossOver 같은)의 것은 빼요
+    ips="$ips$f$NL"; n=$((n + 1))
+  done
+  while IFS= read -r d; do
+    [ -n "$d" ] || continue
+    t="$(stat -f%m "$d/CrashContext.runtime-xml" 2>/dev/null || echo 0)"; [ "$t" -ge "$1" ] && { ue="$ue$d$NL"; n=$((n + 1)); }
+  done < <(ue_crash_globs)
+  [ $n -gt 0 ] || return 0
+  mkdir -p "$LOG_DIR" "$PLAY_DIR"
+  out="$LOG_DIR/crash-$(date +%Y%m%d-%H%M%S).txt"
+  {
+    echo "Silver Palace crash record, $(date '+%Y-%m-%d %H:%M:%S %z')"
+    echo "Game started: $(date -r "$1" '+%Y-%m-%d %H:%M:%S' 2>/dev/null || echo '?'); runtime=$(runtime_active) engine=$(engine_current) dx=$(setting dx) metalfx=$(setting metalfx) metal4=$(setting metal4)"
+    if [ -f "$AUTOQUIT_FLAG" ] && [ "$(cat "$AUTOQUIT_FLAG" 2>/dev/null || echo 0)" -ge "$1" ]; then echo "The launcher's hang auto quit ended this game"; fi
+    while IFS= read -r f; do
+      [ -n "$f" ] || continue
+      echo; ips_summary "$f" || true
+    done <<< "$ips"
+    while IFS= read -r d; do
+      [ -n "$d" ] || continue
+      x="$(ue_text "$d/CrashContext.runtime-xml")"
+      echo; echo "Unreal crash folder: $(basename "$d")"
+      for k in CrashType IsStall ErrorMessage SecondsSinceStart GameStateName; do
+        v="$(ue_field "$x" "$k")"; [ -n "$v" ] && echo "$k: $v"
+      done
+    done <<< "$ue"
+  } 2>/dev/null | redact > "$out"
+  echo "$(date +%s) $out" > "$CRASH_FLAG"
 }
 # ---------- 메모리 지킴이 (이슈 #5) ----------
 # 게임 창이 뜨기 전에 메모리가 끝없이 늘면 macOS가 앱을 멈추고 강제로 끄기 전에 게임을 꺼요. 감시꾼(play-watch)이 게임 창을
@@ -3049,6 +3125,7 @@ cmd_play_watch() {
   game_mode_force_end
   rm -f "$WATCH_PID"
   gpu_crash_scan "$start" "$mfx" "$mtl4" wait || true
+  crash_scan "$start" wait || true
 }
 # 숨긴 공식 실행기는 게임이 켜진 뒤에도 Qt 스레드 하나가 쉬지 않고 시간을 물어봐서 코어 하나의 절반 넘게 계속 써요
 # (게임하는 동안 전체 CPU의 4분의 1쯤). 게임하는 동안은 macOS 백그라운드 우선순위(taskpolicy -b)로 내려 두고,
@@ -3190,7 +3267,7 @@ report_settings() {
     { print }'
 }
 cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<경로>를 찍어요
-  local app="" f ver gv="" hung="" aq="" mq="" mqt="" mqe=0 sl="" gfx="" ll="" gl="" dl="" dg="" dlog="" gc="" gct=""
+  local app="" f ver gv="" hung="" aq="" mq="" mqt="" mqe=0 sl="" gfx="" ll="" gl="" dl="" dg="" dlog="" gc="" gct="" cr="" crt=""
   [ "${1:-}" = --app ] && app="${2:-}"
   mkdir -p "$LOG_DIR"; f="$LOG_DIR/report-$(date +%Y%m%d-%H%M%S).txt"
   ver="?"; [ -n "$app" ] && ver="$(plist_get "$app" CFBundleShortVersionString)"
@@ -3214,6 +3291,7 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
   dlog="$(diag_log_pick)"; [ -n "$dlog" ] || dlog="$ll"
   dg="$(wine_log_digest "$dlog" 60 2>/dev/null || true)"
   if [ -f "$GPUCRASH_FLAG" ]; then read -r gct _ _ gc < "$GPUCRASH_FLAG" || true; gct="$(date -r "$gct" '+%Y-%m-%d %H:%M' 2>/dev/null || true)"; fi
+  if [ -f "$CRASH_FLAG" ]; then read -r crt cr < "$CRASH_FLAG" || true; crt="$(date -r "$crt" '+%Y-%m-%d %H:%M' 2>/dev/null || true)"; fi
   [ -f "$AUTOQUIT_FLAG" ] && aq="$(date -r "$(cat "$AUTOQUIT_FLAG")" '+%Y-%m-%d %H:%M' 2>/dev/null || true)"
   {
     # 무슨 일이 있었는지, 다시 생기게 하는 법, 언제는 앱의 문제 보고 창이 GitHub 이슈 양식(.github/ISSUE_TEMPLATE/bug_report.yml)
@@ -3242,6 +3320,7 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
     echo "- Hang detected: $(if [ -n "$hung" ]; then echo "yes, see $(basename "$hung")"; else echo no; fi)"
     echo "- Last auto quit: ${aq:-never}"
     echo "- GPU hang crash (Unreal GPUCrash/Hang): $(if [ -n "$gc" ]; then echo "last at ${gct:-?}, see $(basename "$gc")"; else echo never; fi)"
+    echo "- Crash record (macOS crash report or Unreal crash folder at the end of a game): $(if [ -n "$cr" ]; then echo "last at ${crt:-?}, see $(basename "$cr")"; else echo never; fi)"
     echo "- Memory guard: $(if [ -n "$mq" ]; then echo "last quit a game with no window at ${mqt:-?}, see $(basename "$mq")"; else echo "never quit a game"; fi)"
     echo "- Memory now: $(cmd_memory --short | grep -E '^(guard|mac_mb|pressure|wine_procs|wine_mb|game_mb)=' | tr '\n' ' ')"
     echo "- Download: $(cmd_download_status 2>/dev/null | awk -F= '$1=="state" || $1=="gb" || $1=="last_result" {printf "%s=%s ", $1, $2}')"
@@ -3249,6 +3328,7 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
     report_short "$mq" "$mqe" "$gfx" "$dg" "$gl" "$dl"
     report_tail "Hang report" "$hung" 30
     report_tail "GPU hang report" "$gc" 100
+    report_tail "Crash record" "$cr" 80
     report_tail "Memory guard report" "$mq" 120
     if [ -s "$MEM_SERIES" ]; then report_tail "Memory before the game window, last game start (time, all Wine MB, game MB, processes, pressure, game CPU time, game threads)" "$MEM_SERIES" 30; fi
     report_tail "Performance per minute, last game (minutes since start, time, phase 0 no window yet / 1 first $PERF_EARLY min / 2 after, game in front, game MB, CPU %, FPS avg, lowest second, GPU ms)" "$PERF_SERIES" 70
