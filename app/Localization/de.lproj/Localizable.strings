@@ -768,3 +768,4 @@
 "베타 서버에 닿지 않아요" = "Beta-Server nicht erreichbar";
 "베타 앱은 베타 서버에서만 업데이트와 Wine을 받아요. 받은 코드는 이 맥에만 저장돼요." = "Die Beta-App erhält Updates und Wine nur vom Beta-Server. Dein Code wird nur auf diesem Mac gespeichert.";
 "베타 코드가 없어요. 설정 > 일반에서 넣어 주세요." = "Noch kein Beta-Code. Gib ihn unter Einstellungen > Allgemein ein.";
+"베타 데이터 폴더를 준비하는 중이에요. 잠시 뒤에 다시 해 보세요." = "Der Beta-Datenordner wird vorbereitet. Versuch es gleich noch einmal.";
