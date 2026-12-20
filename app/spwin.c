@@ -11,6 +11,9 @@
  *   spwin.exe /gamewin
  *                     게임 창이 떠 있는지만 알려줘요 (출력: gamewin=<W>x<H>, 없으면 gamewin=none과 종료 코드 1).
  *                     실행기는 게임 창이 뜬 뒤에만 꺼요. 그 전에 끄면 게임이 꺼지거나 창이 뜨지 않아요.
+ *   spwin.exe /closegame
+ *                     게임 창에 닫기(WM_CLOSE)를 보내요. 창의 X를 누른 것과 같아서 게임이 스스로 끝내요 (셰이더 미리 데우기 끝).
+ *                     출력: closegame=sent, 창이 없으면 closegame=none과 종료 코드 1
  *   spwin.exe /start <x> <y> <dx> <dy> <초> [<받는 폴더>]
  *                     게임시작을 프로세스 하나 안에서 0.1초마다 살피며 해요. 실행기 본 창(가장 큰 창)이 보이면 곧바로
  *                     숨기고, 그 창의 (x, y) 자리를 마우스로 눌러요. x, y는 창 너비·높이에 대한 비율(0~1)이고, 숨긴
@@ -539,6 +542,13 @@ int wmain(int argc, wchar_t **argv)
     {
         if (!find_game_window()) { out(L"gamewin=none\n"); return 1; }
         out(L"gamewin=%ldx%ld\n", game_w, game_h);
+        return 0;
+    }
+    if (argc > 1 && !_wcsicmp(argv[1], L"/closegame"))
+    {
+        if (!find_game_window()) { out(L"closegame=none\n"); return 1; }
+        PostMessageW(game_win, WM_CLOSE, 0, 0);
+        out(L"closegame=sent\n");
         return 0;
     }
     if (argc > 1 && !_wcsicmp(argv[1], L"/hide")) m = HIDE;

@@ -26,6 +26,18 @@ if [ "${1:-}" = announce ]; then   # post new beta versions in a channel: beta/d
   echo "the bot needs View Channel + Send Messages there$( [ $p = 1 ] && echo ', and Mention Everyone for the role ping')."
   exit 0
 fi
+if [ "${1:-}" = reports ]; then   # problem reports from the beta app go to a (private) channel: beta/discord.sh reports
+  echo "discord (developer mode on) > right click a staff-only channel > Copy Channel ID. empty = keep the current one, off = stop."
+  read -r -p "  Channel ID: " ch; [ -z "$ch" ] && { echo "nothing changed."; exit 0; }
+  [ "$ch" = off ] || [[ "$ch" =~ ^[0-9]{15,22}$ ]] || die "that doesn't look right"
+  sed "s/REPLACE_WITH_KV_ID/$(kv_id)/" "$HERE/wrangler.toml" > "$HERE/wrangler.local.toml"
+  printf '%s' "${ch/#off/none}" | wr secret put DISCORD_REPORT_CHANNEL -c wrangler.local.toml >/dev/null 2>&1 || die "could not set the channel"
+  wr deploy -c wrangler.local.toml >/dev/null 2>&1 || die "deploy failed"
+  [ "$ch" = off ] && { echo "reports off. the app tells testers to use github instead."; exit 0; }
+  echo "done. reports from the beta app's post-to-discord button land there (zip attached up to ~9.5 MB, link above that)."
+  echo "keep the channel private: reports are redacted but still logs. the bot needs View Channel, Send Messages, Attach Files."
+  exit 0
+fi
 if [ "${1:-}" = rules ]; then   # keep the community rules (beta/rules.json) posted in a channel: beta/discord.sh rules
   echo "discord (developer mode on) > right click the rules channel > Copy Channel ID. empty = keep the current one, off = stop."
   read -r -p "  Channel ID: " ch; [ -z "$ch" ] && { echo "nothing changed."; exit 0; }

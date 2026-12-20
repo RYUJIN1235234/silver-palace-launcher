@@ -14,6 +14,9 @@
 //   secrets: DISCORD_PUBLIC_KEY, DISCORD_TOKEN, DISCORD_GUILD_ID, DISCORD_ROLE_ID
 //   optional: DISCORD_RULES_CHANNEL: the community rules (rules.json) with a language menu, kept in sync
 //   optional: DISCORD_ANNOUNCE_CHANNEL (+ DISCORD_ANNOUNCE_PING=1): a post there when a new beta app is uploaded
+//   optional: DISCORD_REPORT_CHANNEL: problem reports from the beta app (POST /v1/report, only when the tester presses
+//   the button). the zip goes to R2 reports/<id>.zip and gets posted there (attached if it fits, else a GET /r/<id> link).
+//   nothing else about the sender is kept. set an R2 lifecycle rule on reports/ if old ones should go away by themselves.
 
 import RULES from "./rules.json";
 
@@ -264,6 +267,47 @@ async function annLang(i, env) {
   return json({ type: 4, data: { flags: 64, embeds: [annEmbed(app, lang)] } });
 }
 
+// a problem report zip from the beta app (report-upload in silverctl). who = the code's KV value (name only goes in the post)
+const REPORT_ID = /^[0-9]{8}-[A-Za-z0-9]{24}$/;
+async function report(request, env, origin, who) {
+  const ch = env.DISCORD_REPORT_CHANNEL;
+  if (!env.DISCORD_TOKEN || !/^[0-9]{15,22}$/.test(ch || "")) return new Response("reports are off\n", { status: 501 });
+  let fd;
+  try { fd = await request.formData(); } catch { return new Response("bad form\n", { status: 400 }); }
+  const f = fd.get("file");
+  if (!f || typeof f === "string" || f.size < 22 || f.size > 25000000) return new Response("bad file\n", { status: 400 });
+  const buf = await f.arrayBuffer();
+  const head = new Uint8Array(buf, 0, 4);
+  if (head[0] !== 0x50 || head[1] !== 0x4b || head[2] !== 0x03 || head[3] !== 0x04) return new Response("not a zip\n", { status: 400 });
+  const id = new Date().toISOString().slice(0, 10).replace(/-/g, "") + "-" + newCode();
+  await env.BETA.put(`reports/${id}.zip`, buf, { httpMetadata: { contentType: "application/zip" } });
+  const clean = (v, n) => String(v || "").replace(/[\u0000-\u0009\u000b-\u001f]/g, "").replace(/@/g, "@\u200b").slice(0, n);
+  const note = clean(fd.get("note"), 1500).trim(), app = String(fd.get("app") || "").replace(/[^0-9.]/g, "").slice(0, 20);
+  const name = clean(who?.name || "?", 80).replace(/[`*_~|>]/g, "");
+  const base = env.PUBLIC_URL || origin;
+  let content = `**Problem report** from ${name}${app ? ` · v${app}` : ""} · \`${id}\``;
+  if (note) content += "\n> " + note.replace(/\n/g, "\n> ");
+  content = content.slice(0, 1800) + `\n${base}/r/${id}`;
+  const payload = { content, allowed_mentions: { parse: [] } };
+  let r;
+  if (buf.byteLength <= 9500000) {   // bots can attach up to 10 MB without a boosted server
+    const form = new FormData();
+    form.append("payload_json", JSON.stringify({ ...payload, attachments: [{ id: 0, filename: `report-${id}.zip` }] }));
+    form.append("files[0]", new Blob([buf], { type: "application/zip" }), `report-${id}.zip`);
+    r = await fetch(`https://discord.com/api/v10/channels/${ch}/messages`, { method: "POST", headers: { Authorization: `Bot ${env.DISCORD_TOKEN}` }, body: form });
+  }
+  if (!r || !r.ok) r = await api(env, `/channels/${ch}/messages`, { method: "POST", body: JSON.stringify(payload) });
+  if (!r.ok) return new Response("discord refused the post\n", { status: 502 });
+  return new Response(id, { headers: { "Content-Type": "text/plain" } });
+}
+async function getReport(id, env) {
+  if (!REPORT_ID.test(id)) return new Response("not found\n", { status: 404 });
+  const obj = await env.BETA.get(`reports/${id}.zip`);
+  if (!obj) return new Response("not found\n", { status: 404 });
+  return new Response(obj.body, { headers: { "Content-Type": "application/zip", "Content-Length": String(obj.size),
+    "Cache-Control": "private, no-store", "Content-Disposition": `attachment; filename="report-${id}.zip"`, "Referrer-Policy": "no-referrer" } });
+}
+
 // browser download of the newest beta app for the link the bot hands out
 async function getApp(code, env) {
   if (!(await codeOk(code, env))) return new Response("beta code missing or not valid\n", { status: 401 });
@@ -292,6 +336,11 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/discord" && request.method === "POST") return discord(request, env, url.origin);
+    if (url.pathname === "/v1/report" && request.method === "POST") {
+      const who = await allowed(request, env);
+      return who ? report(request, env, url.origin, who) : new Response("beta code missing or not valid\n", { status: 401 });
+    }
+    if (url.pathname.startsWith("/r/") && request.method === "GET") return getReport(url.pathname.slice(3), env);
     if (request.method !== "GET" && request.method !== "HEAD") return new Response("method not allowed\n", { status: 405 });
     if (url.pathname.startsWith("/get/") && request.method === "GET") return getApp(url.pathname.slice(5), env);
     let key;

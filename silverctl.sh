@@ -174,7 +174,7 @@ download() { # <주소> <파일> <이름> [보낼 머리줄 파일 (베타 코�
 setting_default() {
   case "$1" in
     engine) echo d3dmetal ;; dx) echo auto ;; dxmt_fps|fsr_fps) echo off ;; refresh_hz) echo 0 ;; runtime_flavor) echo standard ;; pad_icons) echo game ;; metal_hud|retina|game_mode_force|auto_quit|power_preset|wine_log|web_gpu|vram_cap|raytracing|fsr_metalfx|accounts|pad_sdl) echo 0 ;;
-    left_cmd_ctrl|game_hangul|tpshell|launcher_bg|launcher_close|launcher_warm|mem_guard) echo 1 ;; record) echo full ;; metalfx) echo "$METALFX_DEFAULT" ;; metal4) echo 0 ;; log_keep_days|log_max_gb) echo 0 ;; *) echo "" ;;
+    left_cmd_ctrl|game_hangul|tpshell|launcher_bg|launcher_close|launcher_warm|mem_guard) echo 1 ;; record) echo full ;; metalfx) echo "$METALFX_DEFAULT" ;; metal4) echo 0 ;; log_keep_days|log_max_gb|dl_limit) echo 0 ;; shader_warm) echo ask ;; *) echo "" ;;
   esac
 }
 setting() { # <이름>
@@ -204,6 +204,10 @@ cmd_set() { # <이름> <값>
     pad_icons) case "$v" in game|ps|xbox) ;; *) die "pad_icons는 game, ps, xbox" ;; esac ;;
     start_preset) case "$v" in ""|quiet|balanced|performance) ;; *) die "start_preset은 비우거나 quiet, balanced, performance" ;; esac ;;
     game_lang) [ -z "$v" ] || game_lang_index "$v" >/dev/null || die "모르는 언어 코드예요: %s" "$v" ;;
+    shader_warm) case "$v" in off|ask|auto) ;; *) die "shader_warm은 off, ask, auto" ;; esac ;;
+    dl_limit) case "$v" in 0|1|2|5|10|20|50) ;; *) die "dl_limit은 0, 1, 2, 5, 10, 20, 50 (MB/s)" ;; esac ;;
+    dl_hours) [ -z "$v" ] || { [[ "$v" =~ ^([0-9]{1,2})-([0-9]{1,2})$ ]] && [ "$((10#${BASH_REMATCH[1]}))" -le 23 ] && [ "$((10#${BASH_REMATCH[2]}))" -le 23 ] \
+      && [ "$((10#${BASH_REMATCH[1]}))" -ne "$((10#${BASH_REMATCH[2]}))" ]; } || die "dl_hours는 비우거나 시작-끝 시각(0~23, 예: 1-7)" ;;
     *) die "모르는 설정이에요: %s" "$k" ;;
   esac
   mkdir -p "$APP_HOME"; touch "$SETTINGS"
@@ -235,6 +239,7 @@ cmd_set() { # <이름> <값>
     pad_icons) game_up || ( pad_icons_apply ) >/dev/null 2>&1 || true ;;   # 게임 중이면 다음 게임시작 때 맞춰요
     web_gpu) game_up || ( web_gpu_apply ) >/dev/null 2>&1 || true ;;
     log_keep_days|log_max_gb) ( logs_prune ) >/dev/null 2>&1 || true ;;
+    dl_limit|dl_hours) if launcher_up; then dl_govern_ensure; fi ;;   # 받는 중이면 바로 따르게 해요
     power_preset)   # 끄면 배터리 때문에 바꿔 둔 그래픽을 원래대로 돌려요 (게임 중이면 표시만 지워요)
       if [ "$v" = 0 ] && [ -f "$POWER_MARK" ]; then
         ( preset_restore "$(cat "$POWER_MARK")" ) >/dev/null 2>&1 || true
@@ -275,7 +280,7 @@ env_vars_list() { # 설정 env_vars를 한 줄에 하나씩 (확인을 거친 �
 }
 cmd_settings() {
   local k
-  for k in engine metalfx metal4 raytracing vram_cap fsr_metalfx dx metal_hud record retina left_cmd_ctrl extra_args env_vars game_hangul game_mode_force auto_quit tpshell launcher_bg launcher_close launcher_warm power_preset runtime_flavor game_lang log_keep_days log_max_gb mem_guard wine_log pad_icons web_gpu start_preset accounts proxy dxmt_fps fsr_fps refresh_hz pad_sdl; do
+  for k in engine metalfx metal4 raytracing vram_cap fsr_metalfx dx metal_hud record retina left_cmd_ctrl extra_args env_vars game_hangul game_mode_force auto_quit tpshell launcher_bg launcher_close launcher_warm power_preset runtime_flavor game_lang log_keep_days log_max_gb mem_guard wine_log pad_icons web_gpu start_preset accounts proxy dxmt_fps fsr_fps refresh_hz pad_sdl shader_warm dl_limit dl_hours; do
     echo "$k=$(setting "$k")"
   done
   # 설정이 아니라 알림: 게임 모드를 강제로 켜는 도구(Xcode의 gamepolicyctl)가 있는지
@@ -474,6 +479,7 @@ cmd_install_runtime() { # [--from <tar.xz>]   Wine을 실버 와인 최신판으
   rm -rf "$tmp" "$KK_CACHE"   # 드라이버가 바뀌면 예전 셰이더 저장분은 못 읽어서 자리만 차지해요
   runtime_activated
   runtime_arm64 || rm -rf "$ARM64_BK"   # 기본 Wine으로 다 돌아왔으면 떠 둔 건 필요 없어요
+  rm -f "$RUNTIME_HOLD"   # 직접 다시 깔았으면 되돌려 둔 상태는 끝이에요
 }
 
 # ---------- Wine 런타임 ----------
@@ -545,7 +551,7 @@ prefix_wow() {
   LC_ALL=C sed "s/^@=\"$from\"\$/@=\"$to\"/" "$f" > "$f.new" && mv "$f.new" "$f" || { rm -f "$f.new"; return 1; }
 }
 runtime_swap() { # <새 wine 폴더>  쓰던 Wine을 새 것으로 바꿔 끼워요
-  local new="$1" old="$APP_HOME/.runtime-old"
+  local new="$1" old="$APP_HOME/.runtime-old" fb
   rm -rf "$old"
   if [ -d "$WINE_DIR" ]; then
     prefix_stop
@@ -555,7 +561,53 @@ runtime_swap() { # <새 wine 폴더>  쓰던 Wine을 새 것으로 바꿔 끼워
     [ -d "$old" ] && mv "$old" "$WINE_DIR"
     die "Wine을 바꾸지 못했어요."
   fi
-  rm -rf "$old"
+  # 바꾸기 전 Wine은 하나만 남겨 둬요 (업데이트 되돌리기). 판이 같거나 남은 공간이 5GB보다 적으면 지워요.
+  fb="$(free_bytes "$APP_HOME" 2>/dev/null || echo 0)"; [[ "$fb" =~ ^[0-9]+$ ]] || fb=0
+  if [ -x "$old/bin/wine" ] && [ "$(cat "$old/.silver-runtime" 2>/dev/null)" != "$(runtime_active)" ] && [ "$fb" -gt 5000000000 ]; then
+    rm -rf "$WINE_PREV"; mv "$old" "$WINE_PREV" 2>/dev/null || rm -rf "$old"
+    date +%s > "$RUNTIME_UPDATED"
+  else
+    rm -rf "$old"
+  fi
+}
+# ---------- Wine 업데이트 되돌리기 ----------
+# 새 Wine으로 바꾼 뒤 문제가 생기면 남겨 둔 이전 Wine(WINE_PREV)과 그 자리에서 맞바꿔요. 같은 종류(기본, 저사양, arm64)끼리만 해요:
+# arm64와 기본 Wine은 Windows 환경을 따로 맞춰야 해서요. 되돌린 판은 RUNTIME_HOLD에 적어 두고 런처가 알아서 다시 깔지 않아요.
+# 그보다 새 판이 나오면(런처 업데이트) 다시 평소처럼 바꿔요. 한 번 더 누르면 새 판으로 돌아가요.
+WINE_PREV="$APP_HOME/wine-previous"
+RUNTIME_HOLD="$APP_HOME/.runtime-hold"
+RUNTIME_UPDATED="$APP_HOME/.runtime-updated"   # 마지막으로 Wine을 바꾼 때 (epoch)
+runtime_flavor_of() { # <wine 폴더>  standard|lite|arm64|custom
+  [ -f "$1/.silver-custom" ] && { echo custom; return 0; }
+  grep -qx 'arch=arm64' "$1/.silver-wine" 2>/dev/null && { echo arm64; return 0; }
+  case "$(cat "$1/.silver-runtime" 2>/dev/null)" in *-lite) echo lite ;; *) echo standard ;; esac
+}
+prev_runtime() { # 되돌릴 수 있는 이전 Wine 이름 (없으면 실패)
+  local n
+  [ -x "$WINE_PREV/bin/wine" ] && [ -x "$WINE_DIR/bin/wine" ] || return 1
+  n="$(cat "$WINE_PREV/.silver-runtime" 2>/dev/null)"; [ -n "$n" ] && [ "$n" != "$(runtime_active)" ] || return 1
+  [ "$(runtime_flavor_of "$WINE_PREV")" = "$(runtime_flavor_of "$WINE_DIR")" ] || return 1
+  echo "$n"
+}
+runtime_held() { [ -f "$RUNTIME_HOLD" ] && [ "$(cat "$RUNTIME_HOLD" 2>/dev/null)" = "$RUNTIME_NAME" ]; }
+cmd_runtime_rollback() { # [--check]
+  local pv cur tmp="$APP_HOME/.runtime-old"
+  if [ "${1:-}" = --check ]; then echo "runtime_rollback=$(prev_runtime || true)"; return 0; fi
+  pv="$(prev_runtime)" || die "되돌릴 이전 Wine이 없어요."
+  wine_idle || die "게임과 공식 실행기를 끈 뒤에 Wine을 바꿔 주세요."
+  cur="$(runtime_active)"
+  say "Wine을 %s(으)로 되돌려요 (지금 %s)" "$pv" "$cur"
+  prefix_stop
+  rm -rf "$tmp"
+  mv "$WINE_DIR" "$tmp" || die "Wine을 바꾸지 못했어요."
+  if ! mv "$WINE_PREV" "$WINE_DIR"; then mv "$tmp" "$WINE_DIR"; die "Wine을 바꾸지 못했어요."; fi
+  mv "$tmp" "$WINE_PREV" || rm -rf "$tmp"
+  date +%s > "$RUNTIME_UPDATED"
+  # 이 런처 판의 기본 Wine에서 벗어났으면 그 판을 다시 깔지 않게 적어 두고, 돌아왔으면 지워요
+  if [ "$pv" = "$RUNTIME_NAME" ]; then rm -f "$RUNTIME_HOLD"; else echo "$cur" > "$RUNTIME_HOLD"; fi
+  runtime_activated
+  [ ! -d "$DRIVE_C" ] || { WINEDLLOVERRIDES="mscoree,mshtml=" w wineboot -u >/dev/null 2>&1 || true; wserver -w 2>/dev/null || true; }
+  echo "runtime_rolled=$pv"
 }
 runtime_activated() {
   prefix_wow || true
@@ -573,7 +625,7 @@ runtime_activated() {
 runtime_sha_ready() { [[ "$RUNTIME_SHA256" =~ ^[0-9a-f]{64}$ ]]; }
 runtime_custom() { [ -f "$WINE_DIR/.silver-custom" ]; }   # install-runtime --from 으로 깐 Wine
 # 새 실버 와인으로 바꿀 차례인지: 깔린 Wine이 이 판의 기본 런타임이 아니고, 직접 깐 Wine도 아닐 때
-runtime_outdated() { [ -x "$WINE_DIR/bin/wine" ] && runtime_sha_ready && ! runtime_custom && [ "$(runtime_active)" != "$RUNTIME_NAME" ]; }
+runtime_outdated() { [ -x "$WINE_DIR/bin/wine" ] && runtime_sha_ready && ! runtime_custom && [ "$(runtime_active)" != "$RUNTIME_NAME" ] && ! runtime_held; }
 # 실버 와인은 ACE 패치가 처음부터 들어 있어요: 폴더 맨 위 .silver-wine에 ace=builtin (한 줄에 key=value 하나,
 # 모르는 key는 무시해요)
 runtime_kv() { awk -F= -v k="$1" '$1==k {sub(/^[^=]*=/, ""); print; exit}' "$WINE_DIR/.silver-wine" 2>/dev/null || true; }
@@ -1519,8 +1571,12 @@ cmd_download_status() {
     if [ -f "$dir/SilverPalaceClient.exe" ]; then state='done'; else state=none; fi
     changed=$now
   fi
+  # 예약 시간 밖이라 런처가 멈춰 둔 받기
+  if [ -f "$DL_HELD" ] && pid_file_alive "$DL_GOV_PID" && [ -d "$dl" ]; then state=scheduled; changed=$now; fi
   mkdir -p "$CACHE_DIR"; echo "$now $bytes $changed" > "$DL_SAMPLE"
   echo "state=$state"
+  echo "dl_hours=$(setting dl_hours)"
+  echo "dl_limit=$(setting dl_limit)"
   echo "bytes=$bytes"
   echo "gb=$(awk -v b="$bytes" 'BEGIN {printf "%.1f", b / 1073741824}')"
   echo "parts=$parts"
@@ -1553,6 +1609,7 @@ cmd_download_resume() {
   game_up && die "게임을 켜 둔 동안에는 이어 받을 수 없어요."
   dl="$(game_dir)/Downloading"
   [ -d "$dl" ] || die "이어 받을 게 없어요."
+  [ ! -f "$DL_HELD" ] || cmd_dl_now >/dev/null   # 예약 시간 밖이어도 사용자가 눌렀으면 지금 받아요
   e="$(spwin_exe)" || die "실행기 도우미(spwin.exe)가 없어요."
   say "공식 실행기에서 이어 받는 중"
   rm -f "$SHOW_FLAG"
@@ -1586,7 +1643,7 @@ cmd_launcher_window() { # show|hide|list
 }
 # 공식 실행기가 게임을 받거나 풀고 있나요?
 dl_state() { cmd_download_status 2>/dev/null | awk -F= '$1=="state" {print $2}'; }   # downloading installing stalled paused done none
-launcher_downloading() { case "$(dl_state)" in downloading|installing|stalled) return 0 ;; esac; return 1; }
+launcher_downloading() { case "$(dl_state)" in downloading|installing|stalled|scheduled) return 0 ;; esac; return 1; }
 cmd_launcher_quit() { # [--warm]  --warm: 미리 켜 둔 실행기만 꺼요 (런처 앱을 닫을 때). 게임 중, 받는 중, 창을 연 실행기는 둬요
   if [ "${1:-}" = --warm ]; then
     [ -f "$WARM_FLAG" ] || { echo "warm=none"; return 0; }
@@ -1719,6 +1776,8 @@ cmd_launcher_keeper() {
     fi
     # 게임시작이 실행기를 쓰는 동안에는 spwin /start가 창을 숨기고, 끄거나 멈추지도 않아요
     if play_starting; then sleep 3; continue; fi
+    # 예약 시간 밖이라 멈춰 둔 실행기에는 창 도우미를 부르지 않아요 (멈춘 프로세스의 창을 만지면 기다리기만 해요)
+    if [ -f "$DL_HELD" ]; then sleep 5; continue; fi
     # 숨긴 실행기에 뜬 기기 사양 알림을 닫고 창을 숨겨요 (Wine 프로세스 하나로 둘 다). 사용자가 실행기를 보는 중이면 아무것도
     # 누르지 않아요: 같은 크기의 다른 안내 창일 수도 있고, 보는 사람이 직접 닫으면 돼요
     [ -f "$SHOW_FLAG" ] || device_note hide >/dev/null 2>&1 || true
@@ -1726,7 +1785,7 @@ cmd_launcher_keeper() {
     # (맥 2026-12-12: 3초마다 부르면 게임을 켜는 2분 동안 35번)
     if game_up; then sleep 15; continue; fi
     case "$(dl_state)" in
-      downloading|installing|stalled) seen=1; done_n=0 ;;
+      downloading|installing|stalled|scheduled) seen=1; done_n=0 ;;
       done)
         done_n=$((done_n + 1))
         # 창을 보고 있거나 게임 중이면 그대로 둬요
@@ -1752,8 +1811,67 @@ cmd_launcher_keeper() {
 # (cmd_launcher_keeper의 seen, done_n, start를 읽어요)
 keeper_settled() { if [ "$seen" = 1 ]; then [ "$done_n" -ge 10 ]; else [ $(( $(date +%s) - start )) -ge "$1" ]; fi; }
 keeper_ensure() { # 숨김 지기가 없으면 띄워요
+  dl_govern_ensure
   pid_file_alive "$KEEPER_PID" && return 0
   nohup /bin/bash "${BASH_SOURCE[0]}" launcher-keeper >/dev/null 2>&1 &
+}
+# ---------- 받기 속도 제한과 시간 예약 (설정 dl_limit MB/s, dl_hours "시작-끝") ----------
+# 게임은 공식 실행기가 받아서 런처가 속도를 직접 정할 수 없어요 (macOS에서 프로세스별 속도 제한은 관리자 권한이 필요해요).
+# 그래서 받는 동안 실행기를 아주 짧게 멈췄다(SIGSTOP) 풀기(SIGCONT)를 되풀이해요: 멈춘 동안은 받은 데이터를 읽지 않아서 서버가
+# 보내는 속도를 스스로 늦춰요 (TCP). 2초마다 받는 폴더가 커진 양을 재서 상한에 맞게 도는 몫을 고쳐요. 예약 시간 밖이면 받는
+# 중인 실행기를 멈춰 두고(새로 받기 시작한 것도), 시간이 되면 풀어요. 앱의 ‘지금 받기’는 이번 실행기가 꺼질 때까지 예약을 무시해요.
+# 받지 않는 실행기(게임시작용으로 미리 켜 둔 것)와 게임 중, 게임시작 중, 숨김 지기가 멈춰 둔 실행기는 건드리지 않아요.
+DL_GOV_PID="$APP_HOME/.dl-govern.pid"
+DL_HELD="$APP_HOME/.dl-held"   # 예약 시간 밖이라 받기를 멈춰 뒀어요 ("<시작 시각>")
+DL_NOW="$APP_HOME/.dl-now"     # ‘지금 받기’: 이번 실행기는 예약을 무시해요
+DL_GOV_PERIOD=2
+dl_hours_open() { # 지금 받아도 되는 시간인가요
+  local v s e h
+  v="$(setting dl_hours)"; [ -n "$v" ] && [ ! -f "$DL_NOW" ] || return 0
+  s="$((10#${v%-*}))"; e="$((10#${v#*-}))"; h="$((10#$(date +%H)))"
+  if [ "$s" -lt "$e" ]; then [ "$h" -ge "$s" ] && [ "$h" -lt "$e" ]; else [ "$h" -ge "$s" ] || [ "$h" -lt "$e" ]; fi
+}
+dl_govern_wanted() { [ "$(setting dl_limit)" != 0 ] || [ -n "$(setting dl_hours)" ]; }
+dl_govern_ensure() {
+  dl_govern_wanted || return 0
+  pid_file_alive "$DL_GOV_PID" && return 0
+  nohup /bin/bash "${BASH_SOURCE[0]}" dl-govern >/dev/null 2>&1 &
+}
+cmd_dl_now() { touch "$DL_NOW"; rm -f "$DL_HELD"; echo "dl_now=1"; }
+cmd_dl_govern() {
+  local pids="" pt=0 stopped=0 frac=1000 b0 b1 d lim run rest dl now
+  echo $$ > "$DL_GOV_PID"
+  gov_cont() { local p; [ $stopped = 1 ] || return 0; for p in $pids; do kill -CONT "$p" 2>/dev/null || true; done; stopped=0; }
+  gov_stop() { local p; for p in $pids; do kill -STOP "$p" 2>/dev/null || true; done; stopped=1; }
+  trap 'gov_cont; rm -f "$DL_GOV_PID" "$DL_HELD" "$DL_NOW"' EXIT
+  dl="$(game_dir)/Downloading"
+  while launcher_up && dl_govern_wanted; do
+    now="$(date +%s)"
+    # 실행기 pid는 30초마다 다시 찾아요 (이 런처의 Wine인지 보려면 lsof를 써서 느려요). 멈춘 채로는 바꾸지 않아요
+    if [ $stopped = 0 ] && [ $((now - pt)) -ge 30 ]; then
+      pids="$(for p in $(launcher_pids); do pid_ours "$p" && echo "$p"; done | tr '\n' ' ')"; pt=$now
+    fi
+    # 숨김 지기가 멈춰 둔 실행기, 게임 중, 게임시작 중에는 손대지 않아요
+    if [ -f "$PAUSED_FLAG" ] || game_up || play_starting || [ ! -d "$dl" ]; then gov_cont; rm -f "$DL_HELD"; sleep 3; continue; fi
+    if ! dl_hours_open; then
+      if [ -f "$DL_HELD" ]; then gov_stop; sleep 5; continue; fi
+      b0="$(dl_kb "$dl")"; sleep 3; b1="$(dl_kb "$dl")"
+      if [ "$b1" -gt "$b0" ]; then gov_stop; setting dl_hours | cut -d- -f1 > "$DL_HELD"; fi
+      continue
+    fi
+    if [ -f "$DL_HELD" ]; then rm -f "$DL_HELD"; gov_cont; frac=1000; fi
+    lim="$(setting dl_limit)"
+    if [ "$lim" = 0 ]; then gov_cont; sleep 3; continue; fi
+    # 상한: DL_GOV_PERIOD초 가운데 frac/1000만큼만 돌려요
+    b0="$(dl_kb "$dl")"
+    run=$((DL_GOV_PERIOD * frac)); rest=$((DL_GOV_PERIOD * 1000 - run))
+    gov_cont; sleep "$(awk -v m="$run" 'BEGIN {printf "%.2f", m / 1000}')"
+    if [ "$rest" -gt 0 ]; then gov_stop; sleep "$(awk -v m="$rest" 'BEGIN {printf "%.2f", m / 1000}')"; fi
+    b1="$(dl_kb "$dl")"; d=$((b1 - b0))
+    if [ "$d" -le 0 ]; then gov_cont; frac=1000; sleep 1; continue; fi   # 받는 게 아니라 푸는 중이거나 쉬는 틈이에요
+    frac=$(( frac * lim * 1024 * DL_GOV_PERIOD / d ))
+    [ "$frac" -le 1000 ] || frac=1000; [ "$frac" -ge 40 ] || frac=40
+  done
 }
 cmd_game_update() { # [--show] [--force]  공식 실행기를 창 없이 띄워 게임을 받거나 패치해요 (--force: 공간 검사 없이)
   local a show=0 force=0
@@ -2038,6 +2156,9 @@ cmd_status() {
   echo "disk_free=$([ "$need" -gt 0 ] && free_bytes "$(game_dir)")"   # 더 받을 게 있을 때만 재요
   echo "runtime_update=$(runtime_outdated && echo 1 || echo 0)"
   echo "runtime_custom=$(runtime_custom && echo 1 || echo 0)"
+  echo "runtime_rollback=$(prev_runtime || true)"   # 되돌릴 수 있는 이전 Wine (설정 > 일반 > 업데이트 되돌리기)
+  echo "runtime_held=$(runtime_held && echo 1 || echo 0)"
+  echo "runtime_updated_at=$(cat "$RUNTIME_UPDATED" 2>/dev/null || echo 0)"
   echo "prefix=$(prefix_ok && [ ! -f "$PREFIX_PENDING" ] && echo 있음 || echo 없음)"   # drive_c만 있고 시스템 파일이 없으면 없음: 준비 시작이 다시 만들어요 (이슈 #17)
   if [ -f "$APP_HOME/exes.conf" ]; then grep -E '^(game|launcher)=' "$APP_HOME/exes.conf"; else echo "game="; echo "launcher="; fi
   echo "installer=$(installer_find)"
@@ -2067,11 +2188,16 @@ cmd_status() {
   local gct="" gcm="" gc4=""
   if [ -f "$GPUCRASH_FLAG" ]; then read -r gct gcm gc4 _ < "$GPUCRASH_FLAG" || true; fi
   echo "gpu_crash=${gct:+$gct $gcm $gc4}"   # "<때> <그때 MetalFX 0/1> <그때 Metal 4 0/1>"
+  # 최근 2주 GPU 멈춤 "<때>:<MetalFX>:<Metal 4>,..." (앱이 두 번째 멈춤 뒤 게임시작 때 끄자고 물어봐요)
+  echo "gpu_hangs=$(awk -v t0="$(( $(date +%s) - 14 * 86400 ))" '$1 ~ /^[0-9]+$/ && $1 >= t0 {printf "%s%s:%s:%s", (n++ ? "," : ""), $1, $2, $3}' "$GPU_HANGS" 2>/dev/null || true)"
   echo "metal4_reset=$(awk '$2 == 1 {print $1}' "$METAL4_RESET" 2>/dev/null || true)"   # "<때>": 켜 두었던 Metal 4를 한 번 끈 때 (없으면 빈칸)
   local crt=""
   if [ -f "$CRASH_FLAG" ]; then read -r crt _ < "$CRASH_FLAG" || true; fi
   echo "crash=${crt}"   # "<때>": 마지막으로 크래시 기록이 남은 판
   echo "game_mode_forced=$([ -f "$GM_FORCED" ] && echo 1 || echo 0)"
+  echo "incident=$(incident_latest)"
+  echo "shader_warm_due=$(shader_warm_due && echo 1 || echo 0)"
+  echo "shader_warm_running=$(warm_running && echo 1 || echo 0)"   # "<때> <종류> <zip>": 멈춤이나 크래시 순간에 떠 둔 마지막 보고서
   cmd_playtime | grep -E '^(playtime_(total|today|week|sessions)|fps_(avg|low|games))='
 }
 # 한 번에 점검: "check=<항목>|<ok|warn|fail>|<값>" 줄을 찍어요 (앱이 항목마다 설명과 고치기 단추를 붙여요).
@@ -2536,6 +2662,7 @@ GAMEWIN_FLAG="$PLAY_DIR/gamewin"
 GPUSTALL_FLAG="$PLAY_DIR/gpu-stall"   # "<때>": 게임 중에 macOS가 게임의 그래픽 작업을 계속 버려서 화면이 멈췄어요 (gpu_live_check)
 GPU_LIVE="$PLAY_DIR/gpu-live.log"    # 이번 판에서 macOS 로그에 찍힌 게임의 GPU 오류 줄 (gpu_live_start)
 GPU_LIVE_PID="$PLAY_DIR/gpu-live.pid"
+GPU_HANGS="$PLAY_DIR/gpu-hangs"      # GPU 멈춤마다 한 줄 "<때> <그 판의 MetalFX 0/1> <Metal 4 0/1> <stall|crash>" (판마다 한 번, 최근 20줄)
 MEM_SERIES="$PLAY_DIR/memory-series"
 PERF_SERIES="$PLAY_DIR/perf-series"
 SENSOR_SERIES="$PLAY_DIR/sensors-series"   # spsensors가 10초마다 적는 CPU/GPU 전력(W)과 온도(°C): "<epoch> <cpu W> <gpu W> <cpu °C> <gpu °C>"
@@ -2716,6 +2843,17 @@ ue_gpu_crash() { # <크래시 폴더> [Wine 로그에 GPU 오류가 있었으면
 # (kIOGPUCommandBufferCallbackErrorTimeout) macOS가 그 뒤 게임의 그래픽 작업을 버려요(...SubmissionsIgnored). 게임은 계속 돌아서
 # 소리는 나고 CPU도 써서 멈춤 감지(hang_mark)에 안 걸리고, 이 줄은 Wine 로그에 안 남고 macOS 로그에만 남아요.
 # 판 동안 macOS 로그에서 게임 프로세스의 그 줄만 받아 GPU_LIVE에 적어요 (log stream, 관리자 권한 필요 없음).
+# GPU 멈춤 기록: 같은 판에서 화면 멈춤(stall)과 판 끝의 GPU 멈춤 기록(crash)이 둘 다 나와도 한 번으로 세요. 앱은 MetalFX나
+# Metal 4를 켠 판에서 멈춤이 두 번 쌓이면 다음 게임시작 때 둘을 끄자고 한 번 물어봐요 (status gpu_hangs).
+gpu_hang_note() { # <stall|crash> <MetalFX 0/1> <Metal 4 0/1> <판 시작 시각>
+  local last=0
+  [[ "${4:-}" =~ ^[0-9]+$ ]] || return 0
+  mkdir -p "$PLAY_DIR"
+  last="$(tail -n 1 "$GPU_HANGS" 2>/dev/null | awk '{print $1 + 0}')"; [[ "$last" =~ ^[0-9]+$ ]] || last=0
+  [ "$last" -ge "$4" ] && return 0
+  echo "$(date +%s) ${2:-0} ${3:-0} $1" >> "$GPU_HANGS"
+  tail -n 20 "$GPU_HANGS" > "$GPU_HANGS.tmp" 2>/dev/null && mv -f "$GPU_HANGS.tmp" "$GPU_HANGS" || rm -f "$GPU_HANGS.tmp"
+}
 gpu_live_stop() {
   local p; p="$(cat "$GPU_LIVE_PID" 2>/dev/null || true)"
   # 그 pid가 아직 우리가 띄운 log인지 보고 꺼요 (pid가 다른 프로세스에 다시 쓰였을 수 있어요)
@@ -2751,15 +2889,22 @@ gpu_live_check() { # <지금> ; 상태는 전역 gls_first, gls_n
   n="$(LC_ALL=C grep -ac 'SubmissionsIgnored' "$GPU_LIVE" 2>/dev/null || true)"; [[ "$n" =~ ^[0-9]+$ ]] || n=0
   # 8MB가 차도록 버린 작업이면 잠깐 걸린 게 아니에요 (맥 12/20: 시작하고 6-7초 만에 찼어요): 10초를 기다리지 않고 남겨요
   if [ "$(stat -f%z "$GPU_LIVE" 2>/dev/null || echo 0)" -gt $GPU_LIVE_MAX ]; then
-    if [ "$n" -gt 0 ] && [ ! -f "$GPUSTALL_FLAG" ]; then echo "$1" > "$GPUSTALL_FLAG"; fi
+    if [ "$n" -gt 0 ] && [ ! -f "$GPUSTALL_FLAG" ]; then echo "$1" > "$GPUSTALL_FLAG"; gpu_stalled "$1"; fi
     gpu_live_stop; return 0
   fi
   [ "$n" -gt 0 ] || return 0
   if [ -z "$gls_first" ]; then gls_first=$1; gls_n=$n; return 0; fi
   if [ ! -f "$GPUSTALL_FLAG" ] && [ $(( $1 - gls_first )) -ge $GPU_STALL_SECS ] && [ "$n" -gt "$gls_n" ]; then
-    echo "$1" > "$GPUSTALL_FLAG"; gpu_live_stop
+    echo "$1" > "$GPUSTALL_FLAG"; gpu_live_stop; gpu_stalled "$1"
   fi
   return 0
+}
+# 화면이 멈춘 걸 알아챈 순간 (play-watch의 start, mfx, mtl4를 읽어요): 멈춤을 세고, 그 순간의 로그와 macOS GPU 오류를 바로 떠 둬요.
+# 앱이 곧 게임을 다시 켜거나 사용자가 강제로 끄면 실행기 로그가 새로 시작되고, macOS 로그도 오래 두지 않아서예요.
+gpu_stalled() { # <때>
+  gpu_hang_note stall "${mfx:-0}" "${mtl4:-0}" "${start:-0}"
+  incident_capture gpu-stall &
+  inc_done=1
 }
 gpu_crash_scan() { # <판 시작 시각> <그 판의 MetalFX 0/1> <그 판의 Metal 4 0/1> [wait]
   local d t best="" bt=0 f l i x="" k v q qe=0
@@ -2803,6 +2948,7 @@ gpu_crash_scan() { # <판 시작 시각> <그 판의 MetalFX 0/1> <그 판의 Me
     done
   } 2>/dev/null | redact > "$f"
   echo "$(date +%s) ${2:-0} ${3:-0} $f" > "$GPUCRASH_FLAG"
+  gpu_hang_note crash "${2:-0}" "${3:-0}" "$1"
 }
 # ---------- 판 끝의 크래시 기록 ----------
 # GPU 멈춤 말고도 게임이 죽으면 흔적은 두 군데 남아요: macOS 크래시 보고서(~/Library/Logs/DiagnosticReports/wine*.ips,
@@ -3183,6 +3329,7 @@ fps_history_add() {
 }
 cmd_play_watch() {
   local i now start="" seen="" hb=0 pid cpu lg t quiet low=0 hung=0 hung_at=0 fp bg=0 want armed mc=0 wc=0 wp="" w0 mfx mtl4
+  local inc_done=0 warm=0 k
   local pt=0 pcs="" wt="" hl="" hoff=0 hfr=-1 ph cs mb hud sz fa fl gm rec glp=""
   gls_first=""; gls_n=0   # gpu_live_check
   mkdir -p "$PLAY_DIR"
@@ -3196,6 +3343,7 @@ cmd_play_watch() {
   [[ "$start" =~ ^[0-9]+$ ]] || start=$now
   echo "$start $now" > "$PLAY_OPEN"; hb=$now
   rm -f "$HUNG_FLAG"
+  if warm_running; then warm=1; fi   # 셰이더 미리 데우기 판: 플레이 시간과 FPS 기록에 넣지 않아요
   mtl4="$(metal4_active && echo 1 || echo 0)"
   rm -f "$GPUSTALL_FLAG"; : > "$GPU_LIVE"
   gpu_log_marks || true
@@ -3245,7 +3393,10 @@ cmd_play_watch() {
     else
       low=0; if [ $hung = 1 ]; then hung=0; rm -f "$HUNG_FLAG"; fi
     fi
-    if [ $hung = 0 ] && [ $low -ge $HANG_CHECKS ]; then hung=1; hung_at=$now; hang_mark "$pid" "$cpu" "$lg"; fi
+    if [ $hung = 0 ] && [ $low -ge $HANG_CHECKS ]; then
+      hung=1; hung_at=$now; hang_mark "$pid" "$cpu" "$lg"
+      if [ $inc_done = 0 ]; then incident_capture hang & inc_done=1; fi
+    fi
     # 1분마다 성능 한 줄 (perf-series). 처음에는 기준값만 잡아요: CPU 시간, 실행기 로그의 지금 끝
     if [ "$rec" != full ]; then
       :   # 최소 기록: 1분마다 재는 CPU·메모리·FPS 기록을 하지 않아요 (플레이 시간과 멈춤 감시만)
@@ -3276,8 +3427,12 @@ cmd_play_watch() {
       break
     fi
   done
-  echo "$start $(date +%s)" > "$PLAY_OPEN"; play_session_close
-  fps_history_add
+  if [ $warm = 1 ]; then rm -f "$PLAY_OPEN"; else
+    echo "$start $(date +%s)" > "$PLAY_OPEN"; play_session_close
+    fps_history_add
+    # 게임 창까지 켜고 몇 분 논 판은 그 자체로 셰이더를 채웠어요: 데우기를 다시 묻지 않게 지금 값을 적어 둬요
+    if [ -f "$GAMEWIN_FLAG" ] && [ $(( $(date +%s) - start )) -ge 180 ]; then shader_warm_mark 2>/dev/null || true; fi
+  fi
   gpu_live_stop
   rm -f "$HUNG_FLAG" "$GAMEWIN_FLAG" "$GPUSTALL_FLAG"
   if [ $bg = 1 ]; then launcher_bg 0; fi
@@ -3285,7 +3440,19 @@ cmd_play_watch() {
   rm -f "$WATCH_PID"
   gpu_crash_scan "$start" "$mfx" "$mtl4" wait || true
   crash_scan "$start" wait || true
+  # 판이 멈춤이나 크래시로 끝났으면 그 순간의 보고서와 로그를 logs/incidents/에 떠 둬요 (자동 삭제가 지우지 않아요).
+  # 판 중간에 이미 떴으면(화면 멈춤, 멈춤 감지) 또 뜨지 않아요.
+  if [ $inc_done = 0 ]; then
+    k=""
+    if flag_since "$GPUCRASH_FLAG" "$start"; then k=gpu-crash
+    elif flag_since "$CRASH_FLAG" "$start"; then k=crash
+    elif flag_since "$AUTOQUIT_FLAG" "$start"; then k=hang-quit
+    elif flag_since "$MEMQUIT_FLAG" "$start"; then k=memory; fi
+    if [ -n "$k" ]; then incident_capture "$k"; fi
+  fi
+  return 0
 }
+flag_since() { local t; t="$(awk '{print $1; exit}' "$1" 2>/dev/null || true)"; [[ "$t" =~ ^[0-9]+$ ]] && [ "$t" -ge "$2" ]; }   # <표시 파일> <때>
 # 숨긴 공식 실행기는 게임이 켜진 뒤에도 Qt 스레드 하나가 쉬지 않고 시간을 물어봐서 코어 하나의 절반 넘게 계속 써요
 # (게임하는 동안 전체 CPU의 4분의 1쯤). 게임하는 동안은 macOS 백그라운드 우선순위(taskpolicy -b)로 내려 두고,
 # 게임이 꺼지거나 사용자가 실행기 창을 열면 되돌려요. 멈추지는 않아서 실행기는 계속 돌아요. 게임 프로세스는 건드리지 않아요.
@@ -3425,10 +3592,21 @@ report_settings() {
     $1=="extra_args" { next }
     { print }'
 }
-cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<경로>를 찍어요
-  local app="" f ver gv="" hung="" aq="" mq="" mqt="" mqe=0 sl="" gfx="" ll="" gl="" dl="" dg="" dlog="" gc="" gct="" cr="" crt=""
-  [ "${1:-}" = --app ] && app="${2:-}"
+cmd_report() { # [--app <런처 앱>] [--incident <종류>]  logs/report-*.txt를 만들고 report=<경로>를 찍어요
+  local app="" f ver gv="" hung="" aq="" mq="" mqt="" mqe=0 sl="" gfx="" ll="" gl="" dl="" dg="" dlog="" gc="" gct="" cr="" crt="" inc="" mg=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --app) app="${2:-}"; shift 2 ;;
+      --incident) inc="$(printf '%s' "${2:-}" | tr -cd 'a-z-')"; shift 2 ;;
+      *) shift ;;
+    esac
+  done
+  [ -n "$app" ] || app="$(app_bundle_path)"
   mkdir -p "$LOG_DIR"; f="$LOG_DIR/report-$(date +%Y%m%d-%H%M%S).txt"
+  if [ -n "$inc" ]; then mkdir -p "$INCIDENT_DIR"; f="$INCIDENT_DIR/report-$(date +%Y%m%d-%H%M%S)-${inc:-x}.txt"; fi
+  # macOS 로그의 GPU 오류 (게임 것만이 아니라 커널의 AGX 줄도): 오래 두지 않아서 보고서를 만들 때 떠 둬요
+  mg="${f%.txt}-macos-gpu.log"; macos_gpu_log 45 > "$mg" 2>/dev/null || true
+  [ -s "$mg" ] || rm -f "$mg"
   ver="?"; [ -n "$app" ] && ver="$(plist_get "$app" CFBundleShortVersionString)"
   gv="$(game_version)"
   [ -f "$HUNG_FLAG" ] && hung="$(cut -d' ' -f2- "$HUNG_FLAG")"
@@ -3439,7 +3617,7 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
   # 그래픽 점검: 게임이 꺼져 있고 Wine이 준비돼 있으면 지금 한 번 돌려요 (몇 초, 길어야 40초). 아니면 가장 최근 것을 써요.
   # 같은 엔진과 런타임으로 하루 안에 돌린 결과가 있으면 그걸 써요.
   gfx="$(newest "$LOG_DIR"/gfx-probe-*.txt)"
-  if ! game_up && [ -x "$WINE_DIR/bin/wine" ] && [ -d "$DRIVE_C" ] && gfx_probe_exe >/dev/null; then
+  if [ -z "$inc" ] && ! game_up && [ -x "$WINE_DIR/bin/wine" ] && [ -d "$DRIVE_C" ] && gfx_probe_exe >/dev/null; then
     if [ -z "$gfx" ] || [ -n "$(find "$gfx" -mmin +1440 2>/dev/null)" ] ||
        ! head -n 1 "$gfx" | grep -F "engine=$(engine_current) runtime=$(runtime_active) " >/dev/null; then
       ( cmd_gfx_probe ) >/dev/null 2>&1 || true
@@ -3455,8 +3633,9 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
   {
     # 무슨 일이 있었는지, 다시 생기게 하는 법, 언제는 앱의 문제 보고 창이 GitHub 이슈 양식(.github/ISSUE_TEMPLATE/bug_report.yml)
     # 칸으로 따로 물어요. 이 파일은 그 양식의 'Launcher report' 칸에 들어가요.
+    if [ -n "$inc" ]; then echo "### Incident: $inc at $(date '+%Y-%m-%d %H:%M:%S %z') (saved by the launcher right when it happened)"; echo; fi
     echo "### Environment"
-    echo "- Launcher: v${ver:-?}"
+    echo "- Launcher: v${ver:-?}$([ "$CHANNEL" = beta ] && echo " (beta)")"
     echo "- macOS: $(sw_vers -productVersion 2>/dev/null || echo '?') ($(sw_vers -buildVersion 2>/dev/null || echo '?'))"
     echo "- Mac: $(sysctl -n hw.model 2>/dev/null || echo '?'), $(sysctl -n machdep.cpu.brand_string 2>/dev/null || echo '?'), $(( $(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1073741824 )) GB"
     echo "- GPU: $(ioreg -rc AGXAccelerator -d 1 2>/dev/null | awk -F'= ' '/"gpu-core-count"/ { print $2 " cores"; f = 1; exit } END { if (!f) print "?" }')"
@@ -3488,6 +3667,7 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
     echo "- Download: $(cmd_download_status 2>/dev/null | awk -F= '$1=="state" || $1=="gb" || $1=="last_result" {printf "%s=%s ", $1, $2}')"
     perf_report
     report_short "$mq" "$mqe" "$gfx" "$dg" "$gl" "$dl"
+    if [ -s "$mg" ]; then report_tail "macOS GPU errors, last 45 min (kernel AGX lines and the game's Metal errors; counts first)" "$mg" 60; fi
     report_tail "Hang report" "$hung" 30
     report_tail "GPU hang report" "$gc" 100
     report_tail "Crash record" "$cr" 80
@@ -3519,7 +3699,75 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
     report_tail "DXMT DXGI log" "$(newest "$LOG_DIR"/SilverPalaceClient*_dxgi.log)" 20
   } 2>/dev/null | redact > "$f"
   echo "report=$f"
-  local z; if z="$(report_zip "$f" "$hung" "$gc" "$mq" "$gfx" "$ll" "$dlog" "$gl" "$dl")"; then echo "report_zip=$z"; fi
+  local z; if z="$(REPORT_MG="$mg" report_zip "$f" "$hung" "$gc" "$mq" "$gfx" "$ll" "$dlog" "$gl" "$dl")"; then echo "report_zip=$z"; fi
+  [ -z "$inc" ] || incidents_prune
+}
+# ---------- 멈춤 순간 기록 (logs/incidents) ----------
+# 멈추거나 튕긴 그 순간에 보고서와 로그를 zip으로 떠 둬요. 실행기 로그는 게임시작마다 새로 생기고 자동 삭제(log_keep_days)도
+# 있어서, 나중에 문제 보고를 누르면 그때 로그가 없을 수 있어요 (12/20). incidents 폴더는 자동 삭제가 보지 않고, 최근 INCIDENT_KEEP개만 둬요.
+# 아무 데도 보내지 않아요. 보내기는 사용자가 앱에서 누를 때만 해요.
+INCIDENT_DIR="$LOG_DIR/incidents"
+INCIDENT_KEEP=10
+incident_capture() { # <종류>
+  ( cmd_report --incident "$1" ) >/dev/null 2>&1 || true
+}
+incidents_prune() {
+  local z
+  ls -1t "$INCIDENT_DIR"/report-*.zip 2>/dev/null | tail -n +$((INCIDENT_KEEP + 1)) | while IFS= read -r z; do
+    rm -f "$z" "${z%.zip}.txt" "${z%.zip}-macos-gpu.log"
+  done
+  return 0
+}
+incident_latest() { # "<때> <종류> <zip>" (없으면 빈칸)
+  local z b t k
+  z="$(ls -1t "$INCIDENT_DIR"/report-*.zip 2>/dev/null | head -n 1 || true)"; [ -n "$z" ] || return 0
+  b="$(basename "$z" .zip)"; k="${b#report-????????-??????-}"
+  t="$(stat -f%m "$z" 2>/dev/null || echo 0)"
+  echo "$t $k $z"
+}
+# macOS 로그의 GPU 오류 줄 (관리자 권한 없이). 커널의 AGX 채널 오류와 GPU 재시작, 게임의 GPU 작업 시간 초과/버림, Metal 4 큐 오류.
+# 다른 앱이 쓴 같은 줄도 섞일 수 있어요. 한 번 멈추면 1초에 1000줄 넘게 찍혀서 종류별 수를 먼저 적고 마지막 줄만 남겨요.
+macos_gpu_log() { # <분>
+  local t
+  [ -x /usr/bin/log ] || return 0
+  t="$(mktemp "${TMPDIR:-/tmp}/silver-gpu.XXXXXX")" || return 0
+  timed 90 /usr/bin/log show --last "${1:-30}m" --style compact --predicate \
+    'eventMessage CONTAINS "kIOGPUCommandBufferCallbackError" OR eventMessage CONTAINS "AGX:" OR eventMessage CONTAINS "GPURestart" OR eventMessage CONTAINS "Deny submissions" OR eventMessage CONTAINS "MTL4CommandQueueErrorDomain"' \
+    2>/dev/null | LC_ALL=C grep -av '^Timestamp\|^Filtering' > "$t" || true
+  if [ -s "$t" ]; then
+    echo "counts:"
+    LC_ALL=C grep -aoE 'kIOGPUCommandBufferCallbackError[A-Za-z]+|AGX: [A-Za-z ]{4,40}|GPURestart[s]?|Deny submissions|MTL4CommandQueueErrorDomain' "$t" | sort | uniq -c | sort -rn | head -n 20
+    echo "lines (first 20, last 300):"
+    head -n 20 "$t" | LC_ALL=C cut -c1-400; echo "..."; tail -n 300 "$t" | LC_ALL=C cut -c1-400
+  fi
+  rm -f "$t"
+}
+# 보고서 zip을 베타 서버로 보내요 (베타 앱, 앱에서 사용자가 ‘디스코드에 올리기’를 누를 때만). 서버가 개발자용 디스코드 보고 채널에
+# 올려요 (beta/worker.js POST /v1/report). 런처가 logs/ 아래에 만든 zip만 보내요. 그 안은 보고서처럼 개인 정보를 가렸고,
+# 게임이나 공식 실행기의 명령줄(로그인 값이 들어 있어요)은 처음부터 넣지 않아요.
+cmd_report_upload() { # <zip> [<한 줄 설명>]
+  local z="${1:-}" note="${2:-}" auth out code real logs id
+  [ "$CHANNEL" = beta ] && [ -n "$BETA_API" ] || die "디스코드로 바로 보내기는 베타 앱에서만 돼요."
+  [ -f "$z" ] && [[ "$z" == *.zip ]] || die "보낼 보고서 파일이 없어요."
+  real="$(cd "$(dirname "$z")" && pwd -P)/"; logs="$(cd "$LOG_DIR" && pwd -P)/"
+  case "$real" in "$logs"*) ;; *) die "런처가 만든 보고서만 보낼 수 있어요." ;; esac
+  [ "$(file_size "$z")" -le 25000000 ] || die "보고서가 너무 커요."
+  auth="$(beta_auth_file)" || die "베타 코드가 없어요. 설정 > 일반에서 넣어 주세요."
+  note="$(printf '%s' "$note" | LC_ALL=C tr -d '\000-\010\013-\037' | head -c 1500)"
+  out="$(mktemp "${TMPDIR:-/tmp}/silver-up.XXXXXX")"
+  say "보고서 보내는 중"
+  code="$(curl -sS --proto '=https' --connect-timeout 10 --max-time 300 -A "Mozilla/5.0" -H "@$auth" -o "$out" -w '%{http_code}' \
+    -F "file=@$z;type=application/zip;filename=$(basename "$z")" --form-string "note=$note" \
+    --form-string "app=$(plist_get "$(app_bundle_path)" CFBundleShortVersionString)" "$BETA_API/v1/report" 2>/dev/null)" || code=000
+  rm -f "$auth"
+  id="$(tr -cd 'A-Za-z0-9_-' < "$out" 2>/dev/null | head -c 40)"; rm -f "$out"
+  case "$code" in
+    200) echo "report_upload=ok $id" ;;
+    401|403) die "베타 서버가 베타 코드를 받지 않아요. 설정 > 일반에서 확인해 주세요." ;;
+    404|501) die "베타 서버가 아직 보고서를 받지 않아요. GitHub로 보내 주세요." ;;
+    000) die "베타 서버에 닿지 않아요." ;;
+    *) die "보고서를 보내지 못했어요 (HTTP %s)." "$code" ;;
+  esac
 }
 # 보고서 zip: GitHub 주소에는 보고서 앞부분만 들어가서 (이슈 #16: 성능 기록 중간에서 잘리고 FSR 다리 로그가 빠졌어요), 보고서 전체와
 # 로그들을 가린 채로 하나의 zip에 담아요. 앱이 Finder에 띄워서 이슈 페이지에 끌어다 놓게 해요. GitHub 첨부는 25MB까지라 파일마다
@@ -3549,6 +3797,7 @@ report_zip() { # <보고서> <멈춤> <GPU 멈춤> <메모리 지킴이> <그래
     report_zip_add "$PERF_SERIES" perf-series.txt; report_zip_add "$PERF_SERIES.prev" perf-series-before.txt
     report_zip_add "$MEM_SERIES" memory-series.txt; report_zip_add "$SENSOR_SERIES" sensors-series.txt
     report_zip_add "$FPS_HISTORY" fps-history.txt; report_zip_add "$EXES_HISTORY" exes-history.txt
+    report_zip_add "${REPORT_MG:-}" macos-gpu.log; report_zip_add "$GPU_LIVE" gpu-live.log; report_zip_add "$GPU_HANGS" gpu-hangs.txt
     report_zip_add "$(gus_file)" GameUserSettings.ini; report_zip_add "$(saved_dir)/Config/WindowsClient/Engine.ini" Engine.ini
     if [ -n "$crash" ] && [ -d "$crash" ]; then   # 가장 최근 게임 크래시 폴더의 로그와 크래시 내용 (덤프 파일은 빼요)
       for p in "$crash"/*.log "$crash"/*.runtime-xml; do report_zip_add "$p" "crash-$(basename "$p")"; done
@@ -3569,7 +3818,7 @@ clean_paths() { # <항목> → 지울 경로 (한 줄에 하나)
     logs) log_candidates ;;   # 아직 쓰는 로그와 알리고 있는 멈춤 보고서는 빼요
     runtime) # 받아 둔 압축 파일, 예전 판이 쉬게 둔 다른 Wine, 따로 받던 ACE 모듈, 끊긴 설치가 남긴 임시 폴더
       find "$CACHE_DIR" -maxdepth 1 -type f \( -name '*.tar.xz' -o -name '*.tar.gz' \) 2>/dev/null || true
-      ls -d "$RUNTIMES_DIR" "$ENGINE_DIR/ace" "$APP_HOME"/.runtime-new.* "$APP_HOME/.runtime-old" 2>/dev/null || true ;;
+      ls -d "$RUNTIMES_DIR" "$ENGINE_DIR/ace" "$APP_HOME"/.runtime-new.* "$APP_HOME/.runtime-old" "$WINE_PREV" 2>/dev/null || true ;;
     temp) ls -d "$DRIVE_C"/users/*/AppData/Local/Temp/* "$DRIVE_C"/users/*/Temp/* "$DRIVE_C"/windows/temp/* \
             "$INSTALLER_DIR" 2>/dev/null ;;
     crashes) ue_crash_globs; ls -d "$DRIVE_C"/users/*/AppData/Local/CrashDumps/* 2>/dev/null ;;
@@ -3762,6 +4011,116 @@ cmd_shader_cache() { # info | backup [--to <파일>] | restore [<파일>] | impo
     *) die "shader-cache 뒤에 info, backup, restore, import, clear 가운데 하나를 주세요." ;;
   esac
 }
+# ---------- 설정 프로필 (코드 하나로 내보내고 불러오기) ----------
+# 맥 칩마다 잘 되는 설정을 디스코드 같은 데 코드 한 줄로 나누게 해요. 코드는 "SPP1-" + base64url(줄마다 키=값) + "-" + 확인 값 8자리.
+# 들어가는 것: 그래픽 엔진과 DirectX, MetalFX, Metal 4, 그래픽 메모리 상한, Retina, DX11 프레임 제한, 화면 Hz, 그리고 게임 그래픽
+# (프레임 제한, 수직 동기, 품질 단계). 칩, 메모리, macOS는 참고로만 넣어요. 계정, 경로, 환경 변수, 프록시는 넣지 않고, 계정 정지
+# 위험이 있는 실험 설정(tpshell, 레이 트레이싱, FSR→MetalFX)과 Wine 종류(내려받기가 있어요)도 넣지 않아요.
+# 불러올 때는 아는 키만, 값마다 설정과 같은 검사를 거쳐서 써요. 게임 그래픽은 게임이 꺼져 있을 때만 쓰고, 그 전에 백업해요.
+PROFILE_KEYS="engine dx metalfx metal4 vram_cap retina dxmt_fps refresh_hz"
+PROFILE_GUS="FrameRateLimit bUseVSync sg.ResolutionQuality sg.ViewDistanceQuality sg.AntiAliasingQuality sg.ShadowQuality sg.GlobalIlluminationQuality sg.ReflectionQuality sg.PostProcessQuality sg.TextureQuality sg.EffectsQuality sg.FoliageQuality sg.ShadingQuality sg.LandscapeQuality"
+profile_gus_sec() { case "$1" in sg.*) echo ScalabilityGroups ;; *) echo /Script/Engine.GameUserSettings ;; esac; }
+b64url() { base64 | tr -d '\n=' | tr '+/' '-_'; }
+b64url_d() { local t; t="$(tr -- '-_' '+/')"; while [ $(( ${#t} % 4 )) -ne 0 ]; do t="$t="; done; printf '%s' "$t" | base64 -D 2>/dev/null || printf '%s' "$t" | base64 -d 2>/dev/null; }
+profile_sum() { printf '%s' "$1" | shasum -a 256 | cut -c1-8; }
+profile_payload() {
+  local k v f
+  echo "v=1"
+  echo "chip=$(mac_chip | tr -cd 'A-Za-z0-9 ' | head -c 24)"
+  echo "mem=$(( $(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1073741824 ))"
+  echo "macos=$(macos_version)"
+  for k in $PROFILE_KEYS; do echo "$k=$(setting "$k")"; done
+  f="$(gus_file)"
+  if [ -f "$f" ]; then
+    for k in $PROFILE_GUS; do v="$(ini_get "$f" "$(profile_gus_sec "$k")" "$k")"; [ -z "$v" ] || echo "g.$k=$v"; done
+  fi
+}
+profile_decode() { # <코드>  확인한 키=값 줄을 찍어요 (틀리면 die)
+  local c="${1:-}" body sum txt
+  c="$(printf '%s' "$c" | tr -d ' \t\r\n')"
+  [[ "$c" =~ ^SPP1-([A-Za-z0-9_-]{8,3000})-([0-9a-f]{8})$ ]] || die "설정 코드가 아니에요. SPP1-로 시작하는 코드를 통째로 붙여 넣어 주세요."
+  body="${BASH_REMATCH[1]}"; sum="${BASH_REMATCH[2]}"
+  [ "$(profile_sum "$body")" = "$sum" ] || die "코드가 잘렸거나 바뀌었어요. 다시 복사해 주세요."
+  txt="$(printf '%s' "$body" | b64url_d)" || die "코드를 읽지 못했어요."
+  printf '%s\n' "$txt" | LC_ALL=C awk -F= -v keys=" $PROFILE_KEYS " -v gus=" $PROFILE_GUS " '
+    NF < 2 { next }
+    { k = $1; v = substr($0, length(k) + 2) }
+    k == "chip" { gsub(/[^A-Za-z0-9 ]/, "", v); print "chip=" substr(v, 1, 24); next }
+    length(v) > 16 { next }
+    (k == "mem" || k == "v") && v ~ /^[0-9]+$/ { print; next }
+    k == "macos" && v ~ /^[0-9.]+$/ { print; next }
+    index(keys, " " k " ") && v ~ /^[A-Za-z0-9.]+$/ { print; next }
+    k ~ /^g\./ && index(gus, " " substr(k, 3) " ") && (v ~ /^-?[0-9]+$/ || v ~ /^-?[0-9]+\.[0-9]+$/ || v == "True" || v == "False") { print; next }'
+}
+cmd_profile() { # export | show <코드> | import <코드>
+  local c b k v kv lines f n=0 skip=0
+  case "${1:-}" in
+    export)
+      b="$(profile_payload | b64url)"
+      echo "profile=SPP1-$b-$(profile_sum "$b")" ;;
+    show)
+      profile_decode "${2:-}" | sed 's/^/profile_item=/' ;;
+    import)
+      lines="$(profile_decode "${2:-}")"
+      game_up && die "게임을 끈 뒤에 불러와 주세요."
+      grep -q '^g\.' <<< "$lines" && { f="$(gus_file)"; [ -f "$f" ] && config_backup manual >/dev/null; }
+      while IFS= read -r kv; do
+        k="${kv%%=*}"; v="${kv#*=}"
+        case "$k" in
+          chip|mem|macos|v) ;;
+          g.*) if [ -n "${f:-}" ] && [ -f "$f" ]; then ini_set "$f" "$(profile_gus_sec "${k#g.}")" "${k#g.}" "$v"; n=$((n + 1)); else skip=$((skip + 1)); fi ;;
+          engine) if [ "$v" != "$(setting engine)" ] && ( cmd_engine "$v" ) >/dev/null 2>&1; then n=$((n + 1)); elif [ "$v" = "$(setting engine)" ]; then n=$((n + 1)); else skip=$((skip + 1)); fi ;;
+          *) if ( cmd_set "$k" "$v" ) >/dev/null 2>&1; then n=$((n + 1)); else skip=$((skip + 1)); fi ;;
+        esac
+      done <<< "$lines"
+      echo "profile_applied=$n"; echo "profile_skipped=$skip" ;;
+    *) die "profile 뒤에 export, show, import 가운데 하나를 주세요." ;;
+  esac
+}
+# ---------- 셰이더 미리 데우기 ----------
+# 업데이트(게임 패치, Wine, D3DMetal, macOS) 뒤 첫 판은 그래픽 엔진이 셰이더를 다시 번역하느라 끊기고, 그 무렵 GPU 멈춤도 잦았어요
+# (12/20 경고 화면 멈춤: 셰이더 변형 한도 줄 바로 뒤). 그래서 게임을 타이틀까지만 한 번 켰다가 스스로 닫게 해서 캐시를 채워 둬요.
+# 보통 게임시작과 똑같이 숨긴 공식 실행기가 켜요 (설정, tpshell 값, 실행 확인 값 처리 모두 그대로예요). 로그인은 하지 않아요.
+# 이 판은 플레이 시간과 FPS 기록에 넣지 않아요. 앱은 설정 shader_warm을 따라요: ask(기본) 물어봐요, auto 전원이 꽂혀 있으면 알아서, off.
+SHADER_WARM_FILE="$APP_HOME/shader-warm"   # 마지막으로 데운(또는 게임 창까지 켠) 때의 "<게임>|<Wine>|<엔진>|<D3DMetal>|<macOS 빌드>"
+WARM_RUN="$PLAY_DIR/warm-run"              # 데우는 중인 silverctl pid
+SHADER_WARM_SECS=100                       # 게임 창이 뜬 뒤 타이틀에 두는 시간 (초)
+shader_warm_key() { echo "$(game_version)|$(runtime_active)|$(engine_current)|$(cat "$ENGINE_DIR/d3dmetal/VERSION" 2>/dev/null || echo -)|$(sw_vers -buildVersion 2>/dev/null || echo -)"; }
+shader_warm_mark() { mkdir -p "$APP_HOME"; shader_warm_key > "$SHADER_WARM_FILE"; }
+# 참: 지난번 뒤로 바뀐 게 있어요. 기록이 없으면 지금 값을 적고 거짓이에요 (이미 하던 사람에게 처음부터 묻지 않게)
+shader_warm_due() {
+  [ -n "$(game_version)" ] && [ -f "$(exe_of game)" ] || return 1
+  if [ ! -f "$SHADER_WARM_FILE" ]; then shader_warm_mark 2>/dev/null; return 1; fi
+  [ "$(cat "$SHADER_WARM_FILE" 2>/dev/null)" != "$(shader_warm_key)" ]
+}
+warm_running() { pid_file_alive "$WARM_RUN"; }
+cmd_shader_warm() { # [--skip]  --skip: 이번 업데이트는 데우지 않고 넘겨요
+  local i r=0
+  if [ "${1:-}" = --skip ]; then shader_warm_mark; echo "shader_warm=skipped"; return 0; fi
+  need_prefix
+  game_up && die "게임이 켜져 있어요."
+  launcher_downloading && die "공식 실행기가 받는 중이에요. 다 받은 뒤에 해 주세요."
+  [ -f "$(exe_of game)" ] || die "게임이 아직 없어요."
+  mkdir -p "$PLAY_DIR"; echo $$ > "$WARM_RUN"; trap 'rm -f "$WARM_RUN"' EXIT
+  say "셰이더 미리 데우기: 게임을 타이틀까지만 켜요"
+  ( cmd_play ) || r=$?
+  [ $r = 0 ] || die "게임이 켜지지 않아서 셰이더를 데우지 못했어요."
+  for i in $(seq 40); do { [ -f "$GAMEWIN_FLAG" ] || ! game_up; } && break; [ $((i % 5)) = 0 ] && gamewin_now && : > "$GAMEWIN_FLAG"; sleep 3; done
+  game_up || die "게임이 타이틀 전에 꺼졌어요."
+  for i in $(seq "$SHADER_WARM_SECS"); do
+    game_up || break
+    [ $((i % 10)) = 1 ] && progress "$((i * 100 / SHADER_WARM_SECS))" "타이틀에서 셰이더를 만드는 중 (%s/%s초)" "$i" "$SHADER_WARM_SECS"
+    sleep 1
+  done
+  if game_up; then
+    say "게임 닫기"
+    spwin /closegame >/dev/null 2>&1 || true
+    for i in $(seq 40); do game_up || break; sleep 1; done
+    if game_up; then cmd_stop >/dev/null 2>&1 || true; fi
+  fi
+  shader_warm_mark
+  echo "shader_warm=done"
+}
 kb_of() { du -sk "$@" 2>/dev/null | awk '{s += $1} END {print s + 0}'; }
 paths_kb() { local p k=0; while IFS= read -r p; do [ -e "$p" ] && k=$((k + $(kb_of "$p"))); done; echo "$k"; }
 cmd_cleanup() { # [--apply <항목,항목>]   항목: logs runtime temp crashes update
@@ -3946,6 +4305,7 @@ version_newer() { # <a> <b>: a가 b보다 새 버전이면 참
   return 1
 }
 plist_get() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist" 2>/dev/null || true; }
+app_bundle_path() { local d; d="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." 2>/dev/null && pwd)"; [ -f "$d/Contents/Info.plist" ] && echo "$d" || true; }   # 이 스크립트가 든 앱 (앱 밖이면 빈칸)
 latest_release() { # → "<버전> <sha256> <주소>"
   local j tag i=0 n d="" u=""
   if [ "$CHANNEL" = beta ]; then beta_app_release; return; fi   # 베타 앱은 베타 서버의 목록만 봐요
@@ -4241,15 +4601,15 @@ main() {
     install|install-launcher) cmd_install_launcher "$@" ;; get-game) cmd_get_game "$@" ;; get-installer) cmd_get_installer ;; set-exe) cmd_set_exe "$@" ;;
     open-c) cmd_open_c ;; open-game) cmd_open_game ;;
     check-update) cmd_check_update "$@" ;; self-update) cmd_self_update "$@" ;; update-result) cmd_update_result ;;
-    self-rollback) cmd_self_rollback "$@" ;; link-game) cmd_link_game "$@" ;; find-exes) need_prefix; EXES_WHY=find-exes find_exes ;;
+    self-rollback) cmd_self_rollback "$@" ;; runtime-rollback) cmd_runtime_rollback "$@" ;; link-game) cmd_link_game "$@" ;; find-exes) need_prefix; EXES_WHY=find-exes find_exes ;;
     preset) cmd_preset "$@" ;; low-spec) cmd_low_spec "$@" ;; config-backup) cmd_config_backup "$@" ;; config-backups) cmd_config_backups ;; config-restore) cmd_config_restore "$@" ;;
-    shader-cache) cmd_shader_cache "$@" ;; account) cmd_account "$@" ;; beta-code) cmd_beta_code "$@" ;;
+    shader-cache) cmd_shader_cache "$@" ;; shader-warm) cmd_shader_warm "$@" ;; profile) cmd_profile "$@" ;; account) cmd_account "$@" ;; beta-code) cmd_beta_code "$@" ;;
     probe) cmd_probe "$@" ;; play) cmd_play "$@" ;; stop) cmd_stop ;; repair) cmd_repair ;; status) cmd_status ;; logs) cmd_logs ;;
-    download-status) cmd_download_status ;; download-resume) cmd_download_resume ;; game-update) cmd_game_update "$@" ;; launcher-keeper) cmd_launcher_keeper ;;
+    download-status) cmd_download_status ;; download-resume) cmd_download_resume ;; game-update) cmd_game_update "$@" ;; launcher-keeper) cmd_launcher_keeper ;; dl-govern) cmd_dl_govern ;; dl-now) cmd_dl_now ;;
     launcher-window) cmd_launcher_window "$@" ;; launcher-quit) cmd_launcher_quit "$@" ;;
     launcher-warm) cmd_launcher_warm "$@" ;; launcher-close-soon) cmd_launcher_close_soon ;;
     settings) cmd_settings ;; set) cmd_set "$@" ;; get) setting "${1:?}" ;;
-    play-watch) cmd_play_watch ;; playtime) cmd_playtime ;; report) cmd_report "$@" ;; memory) cmd_memory ;; gfx-probe) cmd_gfx_probe ;;
+    play-watch) cmd_play_watch ;; playtime) cmd_playtime ;; report) cmd_report "$@" ;; report-upload) cmd_report_upload "$@" ;; memory) cmd_memory ;; gfx-probe) cmd_gfx_probe ;;
     cleanup) cmd_cleanup "$@" ;; logs-prune) logs_prune ;; diagnose) cmd_diagnose ;; uninstall) cmd_uninstall "$@" ;; home-info) cmd_home_info ;; move-home) cmd_move_home "$@" ;;
     wine-terminal) cmd_wine_terminal ;; winecfg) need_prefix; w winecfg ;;
     -h|--help|help) awk 'NR > 1 && /^#/ {sub(/^# ?/, ""); print; next} NR > 1 {exit}' "$0" ;;
