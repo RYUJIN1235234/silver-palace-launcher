@@ -58,7 +58,8 @@
 set -euo pipefail
 
 # 베타 앱(Beta Silver Palace Launcher.app, build-app.sh CHANNEL=beta)은 이 스크립트 옆에 channel 파일(beta)이 있어요.
-# 정식 앱과 섞이지 않게 데이터 폴더도 따로 쓰고(처음 켤 때 정식 앱 폴더를 APFS로 복제해요, beta_home_seed), 스스로 업데이트하지 않아요.
+# 정식 앱과 섞이지 않게 데이터 폴더도 따로 쓰고(처음 켤 때 정식 앱 폴더를 APFS로 복제해요, beta_home_seed), 업데이트는 베타 릴리스
+# (GitHub 사전 출시, 태그 beta-X.Y.Z.N, BetaSilverPalaceLauncher.zip)끼리만 해요. 정식 앱은 releases/latest만 봐서 베타를 못 봐요.
 CHANNEL="$(cat "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/channel" 2>/dev/null | tr -cd 'a-z' || true)"
 [ "$CHANNEL" = beta ] || CHANNEL=stable
 STABLE_HOME_NAME="Silver Palace Launcher"
@@ -3749,7 +3750,9 @@ cmd_move_home() { # <옮길 곳(폴더)> | --internal
 # zip은 GitHub가 계산한 sha256(digest)으로 확인하고, 번들 ID·버전·코드 서명을 본 뒤에 바꿔요.
 # --wait-pid가 있으면 런처가 꺼질 때까지 기다렸다가 바꾸고 다시 열어요. 결과는 update-result로 읽어요.
 UPDATE_REPO="SELCORE/silver-palace-launcher"
-UPDATE_ASSET="SilverPalaceLauncher.zip"
+UPDATE_ASSET="SilverPalaceLauncher.zip"; [ "$CHANNEL" = beta ] && UPDATE_ASSET="BetaSilverPalaceLauncher.zip"
+UPDATE_TAG_PREFIX="v"; [ "$CHANNEL" = beta ] && UPDATE_TAG_PREFIX="beta-"
+APP_BUNDLE="$APP_HOME_NAME.app"   # 런처 앱 꾸러미 이름 (zip 맨 위, 되돌리기용 보관)
 LAUNCHER_ID="io.github.selcore.silverpalace-launcher"; [ "$CHANNEL" = beta ] && LAUNCHER_ID="$LAUNCHER_ID.beta"
 UPDATE_DIR="$HOME/Library/Caches/$LAUNCHER_ID/update"
 PREV_DIR="$HOME/Library/Caches/$LAUNCHER_ID/previous"   # 업데이트 전 런처 (되돌리기용, 하나만)
@@ -3766,28 +3769,40 @@ version_newer() { # <a> <b>: a가 b보다 새 버전이면 참
 }
 plist_get() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist" 2>/dev/null || true; }
 latest_release() { # → "<버전> <sha256> <주소>"
-  local j tag i=0 n d="" u=""
+  local j tag i=0 n d="" u="" r="" k=0 best="" t
   j="$(mktemp)"
-  curl -fsSL --retry 2 --connect-timeout 10 --max-time 30 -A "Mozilla/5.0" -H 'Accept: application/vnd.github+json' \
-    "https://api.github.com/repos/$UPDATE_REPO/releases/latest" -o "$j" || { rm -f "$j"; return 1; }
-  tag="$(plutil -extract tag_name raw -o - "$j" 2>/dev/null)" || { rm -f "$j"; return 1; }
-  while n="$(plutil -extract "assets.$i.name" raw -o - "$j" 2>/dev/null)"; do
+  if [ "$CHANNEL" = beta ]; then
+    # 베타: 최근 릴리스 목록에서 사전 출시이고 태그가 beta-로 시작하는 것 중 가장 높은 버전
+    curl -fsSL --retry 2 --connect-timeout 10 --max-time 30 -A "Mozilla/5.0" -H 'Accept: application/vnd.github+json' \
+      "https://api.github.com/repos/$UPDATE_REPO/releases?per_page=50" -o "$j" || { rm -f "$j"; return 1; }
+    while t="$(plutil -extract "$k.tag_name" raw -o - "$j" 2>/dev/null)"; do
+      if [[ "$t" == beta-* ]] && [ "$(plutil -extract "$k.prerelease" raw -o - "$j" 2>/dev/null)" = true ] &&
+         [ "$(plutil -extract "$k.draft" raw -o - "$j" 2>/dev/null)" != true ] &&
+         { [ -z "$best" ] || version_newer "${t#beta-}" "${best#beta-}"; }; then best="$t"; r="$k."; fi
+      k=$((k + 1))
+    done
+    [ -n "$best" ] || { rm -f "$j"; return 1; }
+  else
+    curl -fsSL --retry 2 --connect-timeout 10 --max-time 30 -A "Mozilla/5.0" -H 'Accept: application/vnd.github+json' \
+      "https://api.github.com/repos/$UPDATE_REPO/releases/latest" -o "$j" || { rm -f "$j"; return 1; }
+  fi
+  tag="$(plutil -extract "${r}tag_name" raw -o - "$j" 2>/dev/null)" || { rm -f "$j"; return 1; }
+  while n="$(plutil -extract "${r}assets.$i.name" raw -o - "$j" 2>/dev/null)"; do
     if [ "$n" = "$UPDATE_ASSET" ]; then
-      d="$(plutil -extract "assets.$i.digest" raw -o - "$j" 2>/dev/null || true)"
-      u="$(plutil -extract "assets.$i.browser_download_url" raw -o - "$j" 2>/dev/null || true)"; break
+      d="$(plutil -extract "${r}assets.$i.digest" raw -o - "$j" 2>/dev/null || true)"
+      u="$(plutil -extract "${r}assets.$i.browser_download_url" raw -o - "$j" 2>/dev/null || true)"; break
     fi
     i=$((i + 1))
   done
   rm -f "$j"
   [ -n "$u" ] && [[ "$d" == sha256:* ]] || return 1
-  echo "${tag#v} ${d#sha256:} $u"
+  echo "${tag#"$UPDATE_TAG_PREFIX"} ${d#sha256:} $u"
 }
 cmd_check_update() { # [--app <앱>]
   local app="" cur info ver sha url
   [ "${1:-}" = --app ] && app="${2:-}"
   cur=""; [ -n "$app" ] && cur="$(plist_get "$app" CFBundleShortVersionString)"
   echo "current=${cur:-?}"
-  if [ "$CHANNEL" = beta ]; then echo "update=none"; return 0; fi   # 베타 앱은 정식판으로 저절로 바뀌지 않아요
   info="$(latest_release)" || { echo "update=unknown"; return 0; }
   read -r ver sha url <<< "$info"
   if version_newer "$ver" "${cur:-0}"; then echo "update=$ver"; else echo "update=none"; fi
@@ -3798,10 +3813,10 @@ write_update_finisher() { # <작업 폴더>
 # 런처가 꺼지길 기다렸다가 같은 폴더 안에서 이름만 바꿔 갈아 끼워요. 실패하면 원래 앱으로 되돌려요.
 #   kind=update: 받은 새 런처로 바꾸고, 지금 런처는 <prev>에 남겨 둬요 (되돌리기용)
 #   kind=back:   <prev>에 남겨 둔 이전 런처로 되돌려요 (지금 런처는 지워요)
-dir="$1" app="$2" ver="$3" pid="$4" relaunch="$5" kind="${6:-update}" prev="${7:-}" from="${8:-}"
+dir="$1" app="$2" ver="$3" pid="$4" relaunch="$5" kind="${6:-update}" prev="${7:-}" from="${8:-}" bundle="${9:-Silver Palace Launcher.app}"
 parent="$(dirname "$app")"
-if [ "$kind" = back ]; then new="$prev/Silver Palace Launcher.app"; else new="$dir/new/Silver Palace Launcher.app"; fi
-stage_new="$parent/.Silver Palace Launcher.update-new.app" stage_old="$parent/.Silver Palace Launcher.update-old.app"
+if [ "$kind" = back ]; then new="$prev/$bundle"; else new="$dir/new/$bundle"; fi
+stage_new="$parent/.${bundle%.app}.update-new.app" stage_old="$parent/.${bundle%.app}.update-old.app"
 result() { printf '%s\n' "$*" > "$dir/result"; echo "$*"; }
 undo_new() { if [ "$kind" = back ]; then mv "$stage_new" "$new" 2>/dev/null || rm -rf "$stage_new"; else rm -rf "$stage_new"; fi; }
 if [ -n "$pid" ]; then for _ in $(seq 1 600); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done; fi
@@ -3813,8 +3828,8 @@ elif ! mv "$new" "$stage_new" 2>/dev/null; then
 elif ! mv "$app" "$stage_old" 2>/dev/null; then
   undo_new; result "fail 지금 런처를 옮기지 못했어요."
 elif mv "$stage_new" "$app" 2>/dev/null; then
-  if [ "$kind" = update ] && [ -n "$prev" ] && rm -rf "$prev" && mkdir -p "$prev" && mv "$stage_old" "$prev/Silver Palace Launcher.app" 2>/dev/null; then :
-  else rm -rf "$stage_old" 2>/dev/null || mv "$stage_old" "$HOME/.Trash/Silver Palace Launcher (old).app" 2>/dev/null; fi
+  if [ "$kind" = update ] && [ -n "$prev" ] && rm -rf "$prev" && mkdir -p "$prev" && mv "$stage_old" "$prev/$bundle" 2>/dev/null; then :
+  else rm -rf "$stage_old" 2>/dev/null || mv "$stage_old" "$HOME/.Trash/${bundle%.app} (old).app" 2>/dev/null; fi
   rm -rf "$dir/new"
   if [ "$kind" = back ]; then result "back $ver $from"; else result "ok $ver"; fi
 else
@@ -3849,14 +3864,13 @@ update_args() { # self-update/self-rollback의 --app, --wait-pid를 읽고 확�
 cmd_self_update() { # --app <앱> [--wait-pid <pid>]
   local cur info ver sha url got new zip
   update_args "$@"
-  [ "$CHANNEL" != beta ] || die "베타 앱은 스스로 업데이트하지 않아요. 새 베타 파일로 바꿔 주세요."
   cur="$(plist_get "$UA_APP" CFBundleShortVersionString)"
 
   say "새 런처 찾기"
   info="$(latest_release)" || die "GitHub에서 새 런처를 찾지 못했어요. 잠시 뒤에 다시 해 보세요."
   read -r ver sha url <<< "$info"
   [[ "$ver" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]] && [[ "$sha" =~ ^[0-9a-f]{64}$ ]] &&
-    [ "$url" = "https://github.com/$UPDATE_REPO/releases/download/v$ver/$UPDATE_ASSET" ] || die "GitHub 릴리스 정보가 예상과 달라요."
+    [ "$url" = "https://github.com/$UPDATE_REPO/releases/download/$UPDATE_TAG_PREFIX$ver/$UPDATE_ASSET" ] || die "GitHub 릴리스 정보가 예상과 달라요."
   version_newer "$ver" "${cur:-0}" || { echo "이미 최신이에요 (v$cur)."; return 0; }
 
   say "v%s 받기 (지금 v%s)" "$ver" "$cur"
@@ -3868,7 +3882,7 @@ cmd_self_update() { # --app <앱> [--wait-pid <pid>]
   say "새 런처 검사"
   ditto -x -k "$zip" "$UPDATE_DIR/new" || die "zip을 풀지 못했어요."
   rm -f "$zip"
-  new="$UPDATE_DIR/new/Silver Palace Launcher.app"
+  new="$UPDATE_DIR/new/$APP_BUNDLE"
   [ -f "$new/Contents/Info.plist" ] || die "zip 안에 런처 앱이 없어요."
   [ "$(plist_get "$new" CFBundleIdentifier)" = "$LAUNCHER_ID" ] && [ "$(plist_get "$new" CFBundleShortVersionString)" = "$ver" ] ||
     die "zip 안의 앱이 v%s 런처가 아니에요." "$ver"
@@ -3877,21 +3891,21 @@ cmd_self_update() { # --app <앱> [--wait-pid <pid>]
 
   write_update_finisher "$UPDATE_DIR"
   if [ -n "$UA_PID" ]; then
-    nohup /bin/bash "$UPDATE_DIR/finish.sh" "$UPDATE_DIR" "$UA_APP" "$ver" "$UA_PID" 1 update "$PREV_DIR" >/dev/null 2>&1 &
+    nohup /bin/bash "$UPDATE_DIR/finish.sh" "$UPDATE_DIR" "$UA_APP" "$ver" "$UA_PID" 1 update "$PREV_DIR" "" "$APP_BUNDLE" >/dev/null 2>&1 &
     echo "런처를 껐다가 v$ver 으로 다시 열어요."
     echo "update-ready=$ver"
   else
-    /bin/bash "$UPDATE_DIR/finish.sh" "$UPDATE_DIR" "$UA_APP" "$ver" "" 0 update "$PREV_DIR"
+    /bin/bash "$UPDATE_DIR/finish.sh" "$UPDATE_DIR" "$UA_APP" "$ver" "" 0 update "$PREV_DIR" "" "$APP_BUNDLE"
   fi
 }
 # 업데이트하기 전 런처는 $PREV_DIR에 하나만 남겨 둬요. 새 버전에 문제가 있으면 그걸로 되돌려요.
 prev_version() {
-  local pa="$PREV_DIR/Silver Palace Launcher.app"
+  local pa="$PREV_DIR/$APP_BUNDLE"
   [ -f "$pa/Contents/Info.plist" ] && [ "$(plist_get "$pa" CFBundleIdentifier)" = "$LAUNCHER_ID" ] || return 1
   plist_get "$pa" CFBundleShortVersionString
 }
 cmd_self_rollback() { # --check | --app <앱> [--wait-pid <pid>]
-  local pv cur pa="$PREV_DIR/Silver Palace Launcher.app"
+  local pv cur pa="$PREV_DIR/$APP_BUNDLE"
   if [ "${1:-}" = --check ]; then echo "rollback=$(prev_version || echo none)"; return 0; fi
   update_args "$@"
   pv="$(prev_version)" || die "되돌릴 이전 런처가 없어요."
@@ -3901,10 +3915,10 @@ cmd_self_rollback() { # --check | --app <앱> [--wait-pid <pid>]
   rm -rf "$UPDATE_DIR"; mkdir -p "$UPDATE_DIR"
   write_update_finisher "$UPDATE_DIR"
   if [ -n "$UA_PID" ]; then
-    nohup /bin/bash "$UPDATE_DIR/finish.sh" "$UPDATE_DIR" "$UA_APP" "$pv" "$UA_PID" 1 back "$PREV_DIR" "$cur" >/dev/null 2>&1 &
+    nohup /bin/bash "$UPDATE_DIR/finish.sh" "$UPDATE_DIR" "$UA_APP" "$pv" "$UA_PID" 1 back "$PREV_DIR" "$cur" "$APP_BUNDLE" >/dev/null 2>&1 &
     echo "update-ready=$pv"
   else
-    /bin/bash "$UPDATE_DIR/finish.sh" "$UPDATE_DIR" "$UA_APP" "$pv" "" 0 back "$PREV_DIR" "$cur"
+    /bin/bash "$UPDATE_DIR/finish.sh" "$UPDATE_DIR" "$UA_APP" "$pv" "" 0 back "$PREV_DIR" "$cur" "$APP_BUNDLE"
   fi
 }
 cmd_update_result() { local f="$UPDATE_DIR/result"; [ -f "$f" ] || return 0; echo "update_result=$(cat "$f")"; rm -f "$f"; }
