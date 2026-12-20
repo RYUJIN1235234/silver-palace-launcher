@@ -355,6 +355,35 @@ static LONGLONG dir_bytes(const wchar_t *dir)
 }
 
 /* 알림 창마다: 처음 본 때가 게임 시작을 누른 뒤였는지, 몇 번 눌렀는지, 마지막으로 누른 때 */
+/* 사양 알림 같은 진행을 막지 않는 창 (SPWIN_NOTE_SIZE, 누를 자리 note_x, note_y) */
+static LONG note_w, note_h; static double note_x, note_y; static ULONGLONG note_at;
+static BOOL is_note(HWND w)
+{
+    RECT r;
+    if (note_w <= 0 || !IsWindowVisible(w)) return FALSE;
+    GetClientRect(w, &r);
+    return labs(r.right - r.left - note_w) <= 8 && labs(r.bottom - r.top - note_h) <= 8;
+}
+/* enum_as(PICK) 다음에 불러요. 알림 창마다 세 번까지, 0.5초 간격으로 눌러요 (창에 남긴 표시로 세요). 누른 창 수를 돌려줘요. */
+static int press_notes(void)
+{
+    int n = 0;
+    ULONGLONG now = GetTickCount64();
+
+    if (note_at && now - note_at < 500) return 0;
+    for (int i = 0; i < ncand; i++)
+    {
+        INT_PTR times;
+        if (cand_area[i] >= best_area || !is_note(cand[i])) continue;
+        times = (INT_PTR)GetPropW(cand[i], L"spwin.note");
+        if (times >= 3) continue;
+        SetPropW(cand[i], L"spwin.note", (HANDLE)(times + 1));
+        press(cand[i], note_x, note_y); n++; note_at = now;
+        event(L"note", L"id=%p n=%d", (void *)cand[i], (int)times + 1);
+    }
+    return n;
+}
+
 #define MAX_NOTES 32
 static struct { HWND w; BOOL after_click; int presses; ULONGLONG at; } notes[MAX_NOTES];
 static int nnotes;
@@ -476,35 +505,6 @@ static int start(double sx, double sy, double dx, double dy, int seconds, const 
         if (now > end) return result(L"nogamewin", 3);
         Sleep(100);
     }
-}
-
-/* 사양 알림 같은 진행을 막지 않는 창 (SPWIN_NOTE_SIZE, 누를 자리 note_x, note_y) */
-static LONG note_w, note_h; static double note_x, note_y; static ULONGLONG note_at;
-static BOOL is_note(HWND w)
-{
-    RECT r;
-    if (note_w <= 0 || !IsWindowVisible(w)) return FALSE;
-    GetClientRect(w, &r);
-    return labs(r.right - r.left - note_w) <= 8 && labs(r.bottom - r.top - note_h) <= 8;
-}
-/* enum_as(PICK) 다음에 불러요. 알림 창마다 세 번까지, 0.5초 간격으로 눌러요 (창에 남긴 표시로 세요). 누른 창 수를 돌려줘요. */
-static int press_notes(void)
-{
-    int n = 0;
-    ULONGLONG now = GetTickCount64();
-
-    if (note_at && now - note_at < 500) return 0;
-    for (int i = 0; i < ncand; i++)
-    {
-        INT_PTR times;
-        if (cand_area[i] >= best_area || !is_note(cand[i])) continue;
-        times = (INT_PTR)GetPropW(cand[i], L"spwin.note");
-        if (times >= 3) continue;
-        SetPropW(cand[i], L"spwin.note", (HANDLE)(times + 1));
-        press(cand[i], note_x, note_y); n++; note_at = now;
-        event(L"note", L"id=%p n=%d", (void *)cand[i], (int)times + 1);
-    }
-    return n;
 }
 
 int wmain(int argc, wchar_t **argv)
