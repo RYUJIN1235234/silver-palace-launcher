@@ -556,14 +556,34 @@ runtime_kv() { awk -F= -v k="$1" '$1==k {sub(/^[^=]*=/, ""); print; exit}' "$WIN
 runtime_arm64() { [ "$(runtime_kv arch)" = arm64 ]; }   # 깔린 Wine이 arm64 시험판인가요
 ace_builtin() { [ "$(runtime_kv ace)" = builtin ]; }
 
+# Windows 환경을 쓸 수 있나요: drive_c는 Wine이 wineboot보다 먼저 만들어서, wineboot이 중간에 실패해도 남아요. 그러면 예전에는
+# 준비가 끝난 걸로 보고 2단계(공식 실행기 설치)로 넘어갔는데, 설치 프로그램이 "could not load kernel32.dll"로 켜지지도 않았어요 (이슈 #17).
+prefix_ok() { [ -s "$DRIVE_C/windows/system32/kernel32.dll" ]; }
+# 덜 만들어진 환경의 시스템 쪽(windows 폴더, system.reg)만 비켜 둬요. Program Files와 users, user.reg(로그인 같은 값)는 그대로 둬요.
+prefix_set_aside() {
+  local bk; bk="$BACKUP_DIR/prefix-broken-$(date +%Y%m%d-%H%M%S)-$$"
+  prefix_stop
+  mkdir -p "$bk"
+  [ ! -e "$DRIVE_C/windows" ] || mv "$DRIVE_C/windows" "$bk/windows" || return 1
+  local f; for f in system.reg userdef.reg .update-timestamp; do [ ! -e "$PREFIX/$f" ] || mv "$PREFIX/$f" "$bk/" || return 1; done
+  rm -f "$APPLIED"
+  echo "prefix_broken_moved=$bk"
+}
 cmd_init_prefix() {
   need_wine; mkdir -p "$LOG_DIR"
-  if [ ! -d "$DRIVE_C" ]; then
+  if [ -d "$DRIVE_C" ] && ! prefix_ok; then
+    warn "Windows 환경이 덜 만들어져 있어서 다시 만들어요."
+    prefix_set_aside || die "덜 만들어진 Windows 환경을 비켜 두지 못했어요."
+  fi
+  if ! prefix_ok; then
     say "Windows 환경 만들기 (1~2분)"
     WINEDLLOVERRIDES="mscoree,mshtml=" w wineboot -i >"$LOG_DIR/wineboot.log" 2>&1 || true
     wserver -w || true
   fi
-  [ -d "$DRIVE_C" ] || die "Windows 환경을 만들지 못했어요. 로그: %s/wineboot.log" "$LOG_DIR"
+  if ! prefix_ok; then
+    tail -n 15 "$LOG_DIR/wineboot.log" 2>/dev/null | tr -d '\r' | sed 's/^/wineboot: /' >&2 || true
+    die "Windows 환경을 만들지 못했어요. 로그: %s/wineboot.log" "$LOG_DIR"
+  fi
   reg_add 'HKCU\Software\Wine' /v Version /t REG_SZ /d win10
   apply_settings
   mkdir -p "$GAME_ROOT"
@@ -845,6 +865,7 @@ installer_find() {
 }
 cmd_install_launcher() { # [설치 프로그램 .exe]
   need_prefix
+  prefix_ok || cmd_init_prefix   # 덜 만들어진 환경이면 먼저 다시 만들어요 (이슈 #17)
   local exe log; log="$LOG_DIR/install-$(date +%Y%m%d-%H%M%S).log"
   exe="${1:-$(installer_find)}"
   [ -n "$exe" ] || die "설치 파일을 찾지 못했어요. 받은 .exe를 직접 골라 주세요."
@@ -869,6 +890,10 @@ cmd_install_launcher() { # [설치 프로그램 .exe]
   if ! kill -0 "$pid" 2>/dev/null; then
     wait "$pid" || rc=$?
     [ "$rc" = 0 ] || warn "설치 프로그램이 오류로 끝났어요. 로그: %s" "$log"
+  fi
+  # Wine이 Windows 프로그램을 하나도 못 켜는 상태 (이슈 #17: kernel32.dll을 못 읽음). 설치 창이 안 떠서 2단계에서 멈춘 것처럼 보였어요.
+  if grep -q 'could not load kernel32.dll' "$log" 2>/dev/null; then
+    die "Wine이 설치 프로그램을 켜지 못했어요 (kernel32.dll). 고치기를 누른 뒤 다시 해 주세요. 로그: %s" "$log"
   fi
   # 실행기가 떠 있지 않을 때만 남은 Wine 프로세스를 기다려요 (최대 60초)
   if ! launcher_ours; then
@@ -1277,7 +1302,7 @@ cmd_repair() {
     cmd_install_runtime
   fi
   say "Windows 환경 다시 맞추기"
-  if [ -d "$DRIVE_C" ]; then
+  if prefix_ok; then
     rm -f "$APPLIED"   # 적어 둔 값과 상관없이 설정을 모두 다시 써요
     reg_add 'HKCU\Software\Wine' /v Version /t REG_SZ /d win10
     apply_settings
@@ -1945,7 +1970,7 @@ cmd_status() {
   echo "disk_free=$([ "$need" -gt 0 ] && free_bytes "$(game_dir)")"   # 더 받을 게 있을 때만 재요
   echo "runtime_update=$(runtime_outdated && echo 1 || echo 0)"
   echo "runtime_custom=$(runtime_custom && echo 1 || echo 0)"
-  echo "prefix=$([ -d "$DRIVE_C" ] && echo 있음 || echo 없음)"
+  echo "prefix=$(prefix_ok && echo 있음 || echo 없음)"   # drive_c만 있고 시스템 파일이 없으면 없음: 준비 시작이 다시 만들어요 (이슈 #17)
   if [ -f "$APP_HOME/exes.conf" ]; then grep -E '^(game|launcher)=' "$APP_HOME/exes.conf"; else echo "game="; echo "launcher="; fi
   echo "installer=$(installer_find)"
   echo "game_running=$(game_up && echo 1 || echo 0)"
@@ -1995,7 +2020,7 @@ cmd_diagnose() {
   if [ ! -x "$WINE_DIR/bin/wine" ]; then diag runtime fail ""
   elif runtime_outdated; then diag runtime warn "$(runtime_active)"
   else diag runtime ok "$(runtime_active)"; fi
-  if [ -d "$DRIVE_C" ]; then diag prefix ok ""; else diag prefix fail ""; fi
+  if prefix_ok; then diag prefix ok ""; else diag prefix fail ""; fi
   if rosetta_ok; then diag rosetta ok ""; else diag rosetta fail ""; fi
   if macos_old || macos_below_recommended; then diag macos warn "$(macos_version)"; else diag macos ok "$(macos_version)"; fi
   if [ "$(mac_memory_mb)" -lt 16384 ]; then diag memory warn "$(mac_memory_mb)"; else diag memory ok "$(mac_memory_mb)"; fi   # 게임 권장 16GB
