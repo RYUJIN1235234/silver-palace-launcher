@@ -1851,8 +1851,8 @@ cmd_dl_govern() {
     if [ $stopped = 0 ] && [ $((now - pt)) -ge 30 ]; then
       pids="$(for p in $(launcher_pids); do pid_ours "$p" && echo "$p"; done | tr '\n' ' ')"; pt=$now
     fi
-    # 숨김 지기가 멈춰 둔 실행기, 게임 중, 게임시작 중에는 손대지 않아요
-    if [ -f "$PAUSED_FLAG" ] || game_up || play_starting || [ ! -d "$dl" ]; then gov_cont; rm -f "$DL_HELD"; sleep 3; continue; fi
+    # 숨김 지기가 멈춰 둔 실행기, 사용자가 보고 있는 실행기 창(멈추면 창이 굳어요), 게임 중, 게임시작 중에는 손대지 않아요
+    if [ -f "$PAUSED_FLAG" ] || [ -f "$SHOW_FLAG" ] || game_up || play_starting || [ ! -d "$dl" ]; then gov_cont; rm -f "$DL_HELD"; sleep 3; continue; fi
     if ! dl_hours_open; then
       if [ -f "$DL_HELD" ]; then gov_stop; sleep 5; continue; fi
       b0="$(dl_kb "$dl")"; sleep 3; b1="$(dl_kb "$dl")"
