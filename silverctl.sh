@@ -2817,7 +2817,7 @@ cmd_game_check() {
   gc_line exe ok "$(basename "$g")"
   dir="$(game_dir)"
   progress 20 "게임 데이터 폴더를 찾는 중"
-  paks="$(find "$dir" -maxdepth 4 -type d -name Paks 2>/dev/null | head -n 1)"
+  paks="$(find "$dir" -maxdepth 4 -type d -name Paks 2>/dev/null | head -n 1 || true)"
   if [ -z "$paks" ]; then gc_line paks fail none; echo "gc_result=$res"; return 0; fi
   n="$(find "$paks" -type f \( -name '*.pak' -o -name '*.utoc' -o -name '*.ucas' \) 2>/dev/null | wc -l | tr -d ' ')"
   if [ "${n:-0}" -gt 0 ]; then gc_line paks ok "$n"; else gc_line paks fail 0; fi
@@ -2826,7 +2826,7 @@ cmd_game_check() {
   z="$(printf '%s' "$zl" | grep -c . || true)"
   if [ "${z:-0}" -gt 0 ]; then gc_line empty fail "$z $(printf '%s\n' "$zl" | head -n 3 | xargs -I{} basename "{}" | tr '\n' ' ')"; else gc_line empty ok 0; fi
   progress 75 "받다 만 파일을 찾는 중"
-  dl="$dir/Downloading"; parts="$(find "$dl" -type f 2>/dev/null | wc -l | tr -d ' ')"
+  dl="$dir/Downloading"; parts="$(find "$dl" -type f 2>/dev/null | wc -l | tr -d ' ' || true)"   # Downloading 폴더가 없으면 find가 1로 끝나요 (pipefail)
   if [ "${parts:-0}" -gt 0 ]; then
     if launcher_downloading; then gc_line partial ok "$parts"; else gc_line partial warn "$parts"; fi
   else gc_line partial ok 0; fi
@@ -2861,7 +2861,7 @@ cmd_mac_check() { # [--apply]
   [ "${1:-}" = --apply ] && apply=1
   chip="$(sysctl -n machdep.cpu.brand_string 2>/dev/null || echo "?")"
   mem=$(( $(mac_memory_mb) / 1024 ))
-  gc="$(ioreg -rc AGXAccelerator -d 1 2>/dev/null | awk -F'= ' '/"gpu-core-count"/ {gsub(/[^0-9]/, "", $2); print $2; exit}')"
+  gc="$(ioreg -rc AGXAccelerator -d 1 2>/dev/null | awk -F'= ' '/"gpu-core-count"/ {gsub(/[^0-9]/, "", $2); print $2; exit}' || true)"   # awk가 먼저 끝나면 ioreg가 SIGPIPE로 끝나요 (pipefail)
   [[ "$gc" =~ ^[0-9]+$ ]] || gc=0
   pc="$(sysctl -n hw.perflevel0.physicalcpu 2>/dev/null || echo 0)"
   if mac_air; then air=1; fi
