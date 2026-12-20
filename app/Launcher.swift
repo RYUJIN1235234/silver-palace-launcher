@@ -1311,7 +1311,7 @@ final class Runner: ObservableObject {
             if bad("space")?.state == "fail" { manual.append(String(localized: "저장 공간을 비우거나 설정 > 고급 > 데이터 폴더에서 외장 디스크로 옮겨 주세요.")) }
             if bad("macos") != nil { manual.append(String(localized: "macOS를 최신으로 업데이트하면 더 잘 돌아요.")) }
             let noGame = bad("game") != nil && bad("launcher") != nil
-            func finish() {
+            let finish = {
                 self.diagnose()
                 self.fixing = false; self.warmBlocked = false
                 self.warmTried = .distantPast   // 고치느라 꺼 둔 공식 실행기를 바로 다시 미리 켜요
@@ -1324,13 +1324,15 @@ final class Runner: ObservableObject {
                     self.showNotice(text + " " + String(localized: "그래도 안 되면 ‘문제 보고…’로 알려 주세요."))
                 }
             }
-            func next(_ i: Int) {
-                guard i < steps.count else { return finish() }
-                steps[i] { ok in
-                    if ok { next(i + 1) } else { self.fixing = false; self.warmBlocked = false }   // 오류 줄과 그 해결 단추가 남아요
-                }
-            }
-            next(0)
+            self.autoFixStep(steps, 0, finish: finish)
+        }
+    }
+    /// 자동으로 고치기의 단계를 차례로 돌려요. 하나가 실패하면 멈춰요 (그 오류 줄과 해결 단추가 남아요)
+    private func autoFixStep(_ steps: [(@escaping (Bool) -> Void) -> Void], _ i: Int, finish: @escaping () -> Void) {
+        guard i < steps.count else { return finish() }
+        let step = steps[i]
+        step { ok in
+            if ok { self.autoFixStep(steps, i + 1, finish: finish) } else { self.fixing = false; self.warmBlocked = false }
         }
     }
     /// 게임을 처음 받는 데 더 필요한 공간과 게임이 놓일 볼륨의 남은 공간 (바이트, silverctl status). 게임이 깔려 있거나
