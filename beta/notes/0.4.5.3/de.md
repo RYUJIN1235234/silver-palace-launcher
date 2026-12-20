@@ -6,4 +6,5 @@
 - Download-Tempolimit und Zeitplan: Unter Einstellungen > Spiel kannst du ein Tempolimit (MB/s) und Download-Zeiten festlegen, etwa nachts von 1 bis 7 Uhr. Außerhalb davon wartet er, oder du klickst auf „Jetzt laden“.
 - Das Warnfenster des offiziellen Launchers wegen zu schwacher Hardware wird jetzt automatisch geschlossen (versteckter Launcher, Installation, erster Download).
 - Hänger durch D3DMetal-Fehler mit Raytracing werden auch erkannt, mit dem Angebot, Raytracing auszuschalten.
+- Beta-Wine ist jetzt sp16-beta2, arm64 ist a6-beta2. Beide haben nur Tests außerhalb des Spiels bestanden und liefen noch nicht im Spiel. Lass Raytracing aus: der Hänger vom 12/20 mit Raytracing ist mit diesem Build nicht behoben.
 - Alles aus 0.4.5.2 ist weiterhin drin.

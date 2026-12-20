@@ -6,4 +6,5 @@
 - Batas kecepatan dan jadwal unduhan: di Pengaturan > Game kamu bisa atur batas kecepatan (MB/s) dan jam unduh, misalnya jam 1 sampai 7 pagi. Di luar jam itu unduhan menunggu, atau klik "Unduh sekarang".
 - Popup peringatan spesifikasi rendah dari launcher resmi sekarang ditutup otomatis (launcher tersembunyi, instalasi, unduhan pertama).
 - Macet karena error D3DMetal saat ray tracing menyala juga terdeteksi, dengan tawaran untuk mematikan ray tracing.
+- Wine beta sekarang sp16-beta2, dan arm64 a6-beta2. Keduanya baru lolos cek di luar game dan belum dicoba di dalam game. Biarkan ray tracing mati: macet 12/20 saat ray tracing menyala belum diperbaiki di build ini.
 - Semua isi 0.4.5.2 masih ada.

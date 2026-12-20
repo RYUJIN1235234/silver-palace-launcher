@@ -6,4 +6,5 @@
 - Límite de velocidad y horario de descarga: en Ajustes > Juego puedes poner un tope de velocidad (MB/s) y un horario, por ejemplo de 1 a 7 de la madrugada. Fuera de ese horario espera, o puedes pulsar "Descargar ahora".
 - La ventana de aviso de equipo poco potente del launcher oficial ahora se cierra sola (launcher oculto, instalación, primera descarga).
 - También detecta los cuelgues por errores de D3DMetal con el trazado de rayos activado y te ofrece apagarlo.
+- El Wine beta pasa a sp16-beta2 y el de arm64 a a6-beta2. Los dos solo pasaron pruebas fuera del juego y todavía no se han probado jugando. Deja el trazado de rayos apagado: el cuelgue del 12/20 con trazado de rayos no está arreglado en esta versión.
 - Todo lo de la 0.4.5.2 sigue incluido.

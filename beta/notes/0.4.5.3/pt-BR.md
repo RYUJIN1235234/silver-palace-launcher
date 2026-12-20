@@ -6,4 +6,5 @@
 - Limite de velocidade e horário de download: em Configurações > Jogo dá para definir velocidade máxima (MB/s) e horário de download, tipo da 1 às 7 da manhã. Fora do horário ele espera, ou você clica em "Baixar agora".
 - O aviso de PC fraco do launcher oficial agora é fechado automaticamente (launcher oculto, instalação, primeiro download).
 - Travamentos por erros do D3DMetal com ray tracing ligado também são detectados, com a opção de desligar o ray tracing.
+- O Wine beta agora é sp16-beta2, e o arm64 é a6-beta2. Os dois só passaram em testes fora do jogo e ainda não rodaram no jogo. Deixe o ray tracing desligado: o travamento de 12/20 com ray tracing ligado não foi corrigido nesta versão.
 - Tudo da 0.4.5.2 continua aqui.

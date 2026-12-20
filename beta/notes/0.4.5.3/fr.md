@@ -6,4 +6,5 @@
 - Limite de vitesse et horaires de téléchargement : Réglages > Jeu permet de fixer une vitesse max (Mo/s) et des heures de téléchargement, par exemple de 1 h à 7 h. En dehors, ça attend, ou tu peux cliquer sur « Télécharger maintenant ».
 - La fenêtre d'avertissement de config trop faible du launcher officiel est maintenant fermée automatiquement (launcher caché, installation, premier téléchargement).
 - Les blocages dus à des erreurs D3DMetal avec le ray tracing activé sont aussi détectés, avec la proposition de couper le ray tracing.
+- Le Wine bêta passe en sp16-beta2, et arm64 en a6-beta2. Les deux n'ont passé que des tests hors jeu et n'ont pas encore tourné en jeu. Laisse le ray tracing coupé : le blocage du 12/20 avec le ray tracing activé n'est pas corrigé par ce build.
 - Tout ce qu'il y avait dans la 0.4.5.2 est toujours là.

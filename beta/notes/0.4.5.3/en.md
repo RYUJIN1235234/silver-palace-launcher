@@ -6,4 +6,5 @@
 - Download speed cap and schedule: Settings > Game lets you set a speed cap (MB/s) and download hours, like 1 to 7 at night. Outside those hours it waits, or you can press "Download now".
 - the official launcher's low spec warning popup now gets closed automatically (hidden launcher, install, first download)
 - Freezes from D3DMetal errors with ray tracing on are caught too, with an offer to turn ray tracing off.
+- Beta Wine is now sp16-beta2, and arm64 is a6-beta2. Both only passed checks outside the game and haven't been run in the game yet. Keep ray tracing off: the 12/20 freeze with ray tracing on isn't fixed by this build.
 - Everything from 0.4.5.2 is still in.
