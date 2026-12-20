@@ -8,7 +8,7 @@ SPML é um projeto de fãs não oficial para rodar Silver Palace no Mac. Não é
 
 **3. Pesquise antes de perguntar.**
 - Leia o FAQ primeiro: <https://github.com/SELCORE/silver-palace-launcher/blob/main/docs/FAQ.pt-BR.md>
-- Pesquise em #support-posts e nas issues do GitHub. A maioria dos problemas já tem resposta.
+- Pesquise em <#1582001781083471943> e nas issues do GitHub. A maioria dos problemas já tem resposta.
 - Atualize para o launcher mais recente antes de reportar qualquer coisa.
 - **Perguntas já respondidas no FAQ, nos fixados ou em posts recentes podem ser ignoradas. Repetir perguntas sem esforço ou ignorar respostas pode render timeout ou ban.**
 
@@ -29,7 +29,7 @@ SPML é um projeto de fãs não oficial para rodar Silver Palace no Mac. Não é
 
 **9. Conteúdo.** Nada de NSFW, gore, conteúdo chocante ou ilegal em lugar nenhum, inclusive nomes, avatares e status. Use tags de spoiler para conteúdo novo da história. Mantenha cada canal no tema.
 
-**10. Bugs e ideias.** Bugs confirmados: <https://github.com/SELCORE/silver-palace-launcher/issues> (em inglês, uma issue por bug, use o modelo). Ideias vão em #suggestions. Reaja em vez de postar de novo.
+**10. Bugs e ideias.** Bugs confirmados: <https://github.com/SELCORE/silver-palace-launcher/issues> (em inglês, uma issue por bug, use o modelo). Ideias vão em <#1582001828118266046>. Reaja em vez de postar de novo.
 
 **11. Beta.** Versões novas saem primeiro no beta. Pegue o cargo Beta Tester em <#1582051544574988400> para participar. Os arquivos beta ficam nos canais beta. Reenviar em outro lugar tira o cargo na hora. Leia #beta-rules antes de testar. Seu código beta é pessoal: nunca compartilhe nem poste ele, nem o link de download que contém o código.
 

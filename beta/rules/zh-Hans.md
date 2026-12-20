@@ -8,7 +8,7 @@ SPML 是一个让 Silver Palace 在 Mac 上运行的非官方粉丝项目，不�
 
 **3. 提问前先自己查。**
 - 先看 FAQ：<https://github.com/SELCORE/silver-palace-launcher/blob/main/docs/FAQ.zh-Hans.md>
-- 搜索 #support-posts 和 GitHub issues，大部分问题已经有答案了。
+- 搜索 <#1582001781083471943> 和 GitHub issues，大部分问题已经有答案了。
 - 报告问题前先把启动器更新到最新版。
 - **FAQ、置顶消息或最近帖子里已经回答过的问题可能会被忽略。反复提低质量问题或无视回答，可能会被禁言或封禁。**
 
@@ -29,7 +29,7 @@ SPML 是一个让 Silver Palace 在 Mac 上运行的非官方粉丝项目，不�
 
 **9. 内容。** 任何地方都不能发 NSFW、血腥、惊悚或违法内容，包括名字、头像和状态。新剧情内容请用剧透标签。每个频道请保持话题。
 
-**10. Bug 和建议。** 确认的 bug：<https://github.com/SELCORE/silver-palace-launcher/issues>（用英文，一个 bug 一个 issue，使用模板）。建议发在 #suggestions，不要重复发帖，点表情回应即可。
+**10. Bug 和建议。** 确认的 bug：<https://github.com/SELCORE/silver-palace-launcher/issues>（用英文，一个 bug 一个 issue，使用模板）。建议发在 <#1582001828118266046>，不要重复发帖，点表情回应即可。
 
 **11. 测试版。** 新版本会先在测试版发布。想参加的话，在 <#1582051544574988400> 领取 Beta Tester 身份组。测试版文件只能留在测试版频道，转发到其他地方会立刻被移除身份组。测试前请先看 #beta-rules。测试版代码和含有代码的下载链接不要给别人，也不要发出来。
 

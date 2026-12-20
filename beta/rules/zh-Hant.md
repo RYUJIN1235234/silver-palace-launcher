@@ -8,7 +8,7 @@ SPML 是讓 Silver Palace 在 Mac 上執行的非官方粉絲專案，不是遊�
 
 **3. 發問前先自己查。**
 - 先看 FAQ：<https://github.com/SELCORE/silver-palace-launcher/blob/main/docs/FAQ.zh-Hant.md>
-- 搜尋 #support-posts 和 GitHub issues，大部分問題已經有答案了。
+- 搜尋 <#1582001781083471943> 和 GitHub issues，大部分問題已經有答案了。
 - 回報問題前先把啟動器更新到最新版。
 - **FAQ、釘選訊息或最近貼文已經回答過的問題可能會被忽略。反覆提出低品質問題或無視回答，可能會被禁言或封鎖。**
 
@@ -29,7 +29,7 @@ SPML 是讓 Silver Palace 在 Mac 上執行的非官方粉絲專案，不是遊�
 
 **9. 內容。** 任何地方都不能發 NSFW、血腥、驚悚或違法內容，包括名稱、頭像和狀態。新劇情內容請用暴雷標籤。每個頻道請維持主題。
 
-**10. Bug 和建議。** 確認的 bug：<https://github.com/SELCORE/silver-palace-launcher/issues>（用英文，一個 bug 一個 issue，使用範本）。建議發在 #suggestions，不要重複發文，按表情回應就好。
+**10. Bug 和建議。** 確認的 bug：<https://github.com/SELCORE/silver-palace-launcher/issues>（用英文，一個 bug 一個 issue，使用範本）。建議發在 <#1582001828118266046>，不要重複發文，按表情回應就好。
 
 **11. 測試版。** 新版本會先在測試版推出。想參加的話，在 <#1582051544574988400> 領取 Beta Tester 身分組。測試版檔案只能留在測試版頻道，轉傳到其他地方會立刻被移除身分組。測試前請先看 #beta-rules。測試版代碼和含有代碼的下載連結不要給別人，也不要貼出來。
 
