@@ -144,6 +144,7 @@ silver_volume_root dlls/kernelbase/volume.c|kernelbase: GetVolumeInformationW ac
 silver_audio_cushion dlls/winecoreaudio.drv|winecoreaudio: shared-mode playback gets a buffer of at least WINE_SILVER_AUDIO_MIN_MS (default 60, 0 = off), float sound fades out and in around a gap instead of clicking, gaps are logged (silver-audio:, WINE_SILVER_AUDIO_LOG=0 off)
 silver_spawn dlls/ntdll/unix|ntdll: a new process's loader starts with posix_spawn instead of a double fork(), which held up the whole parent (a game's picture and sound) for tens of ms per GB of its memory (WINE_SILVER_SPAWN=0 turns it off)
 silver_native_fullscreen dlls/winemac.drv|winemac.drv: the game's window can go into a full-screen Space of its own (green button, Window > Enter Full Screen, Ctrl+Cmd+F), windowed or full screen (WINE_SILVER_NATIVE_FULLSCREEN=0 turns it off)
+silver_wine_patches .|Wine: speed-ups from Endfield_FineWine at 1731f43 (runtime/patches/wine-cx26.3, see its README.md): displays re-read on activation only when changed, InternetGetConnectedState cache, msync skips wakes without waiters
 "
 # This script's edits of the DXMT source, run by the base's dxmt step after its own patches:
 # "function|line for SOURCES.txt".
@@ -1773,6 +1774,27 @@ PY
 # away anyway).
 # Fixes other people made for DXMT, as patch files in runtime/patches/dxmt-$DXMT_VER (one folder per DXMT
 # version they apply to, in name order, before this script's own DXMT edits). No folder: nothing to do.
+# Patch files kept in runtime/patches/wine-cx26.3 (Endfield_FineWine ones that fit this tree as they
+# are). They go in after the edits above; $src/.silver-wine-patches says which are in.
+silver_wine_patches() { # <Wine source directory>
+  local dir f n=0
+  dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/patches/wine-cx26.3"
+  [ -d "$dir" ] || { echo "no Wine patch files"; return 0; }
+  for f in "$dir"/*.patch; do
+    [ -f "$f" ] || continue
+    if grep -qxF "$(basename "$f")" "$1/.silver-wine-patches" 2>/dev/null; then
+      echo "already $(basename "$f")"
+    else
+      patch -d "$1" -p1 -s -f -N --dry-run < "$f" >/dev/null 2>&1 ||
+        die "Wine patch $(basename "$f") does not fit $1 (nothing of it applied)"
+      patch -d "$1" -p1 -s -f -N --no-backup-if-mismatch < "$f" || die "Wine patch $(basename "$f") failed in $1"
+      basename "$f" >> "$1/.silver-wine-patches"
+      n=$((n + 1))
+    fi
+  done
+  echo "applied $n Wine patches from $(basename "$dir")"
+}
+
 silver_dxmt_patches() { # <DXMT source directory>
   local dir f n=0
   dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/patches/dxmt-${DXMT_VER:-v0.80}"
