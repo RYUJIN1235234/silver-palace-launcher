@@ -73,23 +73,23 @@ GFX_BK="$WINE_DIR/.silver/dxmt-backup"
 # 기본 런타임: 실버 팰리스용으로 빌드한 실버 와인 (맥에서 runtime/build-wine.sh로 빌드하고 runtime/release-wine-mac.sh가
 # 이 저장소 릴리스에 올려요).
 # ACE 패치가 처음부터 들어 있어요 (wine/.silver-wine에 ace=builtin).
-RUNTIME_TAG="wine-sp14"
-RUNTIME_NAME="silver-wine-cx26.3.0-dxmt0.80-sp14"
+RUNTIME_TAG="wine-sp15"
+RUNTIME_NAME="silver-wine-cx26.3.0-dxmt0.80-sp15"
 RUNTIME_URL="https://github.com/SELCORE/silver-palace-launcher/releases/download/$RUNTIME_TAG/$RUNTIME_NAME.tar.xz"
-RUNTIME_SHA256="62fec7e722e8273c3282d1b916daf13df6f24a689ee69ed27638c26ec445ce7b"
+RUNTIME_SHA256="d0e434c18689c6ea2e5e0b268dfa9e1bb1031130b8f9843ce205812375335a72"
 RUNTIME_MB=295   # 받는 크기 (안내 글용)
 # 저사양 런타임: 같은 실버 와인에서 덜 쓰는 부분을 덜어 낸 가벼운 판 (설정 runtime_flavor=lite). 체크섬이 비어 있으면
 # 아직 없는 거예요. 고르면 Wine 하나를 그 자리에서 바꿔 끼우고, 받은 압축 파일은 cache/에 남아 다시 바꿀 때 써요.
-LITE_TAG="wine-sp14-lite"
-LITE_NAME="silver-wine-cx26.3.0-dxmt0.80-sp14-lite"
-LITE_SHA256="49fdb73c12d7e90d6376002bad230d383dfb8468c111963d7b276a51486dea69"
+LITE_TAG="wine-sp15-lite"
+LITE_NAME="silver-wine-cx26.3.0-dxmt0.80-sp15-lite"
+LITE_SHA256="da8e96d7b4df18e88d2ccfc22a92b422a09a22a8b2ad189d3d4b8b452e1ad858"
 LITE_MB=56
 # arm64 런타임 (시험판, 설정 runtime_flavor=arm64): Wine과 그래픽이 로제타 없이 돌고 게임 코드만 FEX가 옮겨요 (silver-wine 저장소의
 # runtime/build-wine-arm64.sh). D3DMetal은 x86_64뿐이라 못 쓰고, 안에 든 DXMT(DX11)와 vkd3d-proton(DX12)으로 그려요.
 # 안의 파일이 모두 macOS 27용이라 그보다 낮은 macOS에서는 고를 수 없어요.
-ARM64_TAG="wine-arm64-a2"
-ARM64_NAME="silver-wine-arm64-mach9-0.8.0-a2"
-ARM64_SHA256="8c6386ec5a602588e5d6a616d2e47b658a3c4e559d411a4283bdbd7ca0842f0a"   # 비어 있으면 아직 준비 중이에요
+ARM64_TAG="wine-arm64-a5"
+ARM64_NAME="silver-wine-arm64-mach9-0.8.0-a5"
+ARM64_SHA256="77372309327eac6c9ac0e1f0e91aa26db8ec9fadaafeb63c96380ac240ecb4da"   # 비어 있으면 아직 준비 중이에요
 ARM64_MB=100
 ARM64_MACOS_MIN=27
 # D3DMetal (Apple GPTK의 redist 폴더를 고치지 않고 묶은 것 + Apple 사용권). Apple 사용권 2A(iii)/2C가 돈을 받지 않는 배포를
@@ -232,11 +232,13 @@ cmd_set() { # <이름> <값>
         ( preset_restore "$(cat "$POWER_MARK")" ) >/dev/null 2>&1 || true
         rm -f "$POWER_MARK"
       fi ;;
-    metalfx|metal4|raytracing|vram_cap|fsr_metalfx|tpshell|metal_hud|record|engine|wine_log|retina|env_vars|proxy|dxmt_fps|fsr_fps|refresh_hz|pad_sdl)
+    dx|metalfx|metal4|raytracing|vram_cap|fsr_metalfx|tpshell|metal_hud|record|engine|wine_log|retina|env_vars|proxy|dxmt_fps|fsr_fps|refresh_hz|pad_sdl)
+      # dx는 arm64 Wine에서만: 그때 MetalFX(nvext) 값이 dx를 따라가고, 게임은 그걸 공식 실행기한테서 물려받아요
+      if [ "$k" = dx ] && ! runtime_arm64; then :; else
       rm -f "$LAUNCHER_STALE"
       if launcher_up; then
         if launcher_in_use; then touch "$LAUNCHER_STALE"; else cmd_launcher_quit >/dev/null 2>&1 || true; fi
-      fi ;;
+      fi; fi ;;
   esac
   echo "$k=$v"
 }
@@ -333,6 +335,12 @@ wine_env() {
   # Windows 사용자 이름: 기본 Wine(CrossOver 소스)은 늘 crossover인데 arm64 Wine은 맥 계정 이름($USER)을 써요. 그러면 실행기와 게임이
   # 저장해 둔 것(C:\users\crossover)을 못 찾아 새 기기처럼 로그인부터 다시 해야 해서, 같은 이름을 쓰게 해요.
   if runtime_arm64; then extra+=(USER=crossover); fi
+  # arm64 Wine의 DX12(vkd3d -> KosmicKrisp): 셰이더를 Metal용으로 바꾼 결과를 디스크에 둬요 (a4부터, 그 전 판은 이 값을 안 봐요).
+  # 안 두면 켤 때마다 전부 다시 바꾸느라 1분쯤 코어를 다 써요. 폴더는 드라이버가 만들어요. 크기 제한은 사실상 없게 뒀고(1024G), 설정의 셰이더 캐시 > 지우기로 비워요
+  if runtime_arm64; then extra+=("MESA_SHADER_CACHE_DIR=$KK_CACHE" MESA_SHADER_CACHE_MAX_SIZE=1024G); fi
+  # arm64 Wine의 MetalFX: compatdb 규칙으로 게임에만 DXMT의 NVIDIA 확장(nvext)을 켜요. 사용자가 준 규칙은 뒤에 붙여서 그쪽이 이겨요
+  local nv; nv="$(arm64_nvext_rule)"
+  if [ -n "$nv" ]; then extra+=("WINE_COMPATDB=$nv${WINE_COMPATDB:+$'\n'$WINE_COMPATDB}"); fi
   # 사용자가 고급 탭에 넣은 환경 변수는 맨 끝에: 같은 이름이면 위 값보다 이겨요
   # DXMT_CONFIG를 직접 넣었으면 프레임 제한 값을 앞에 붙여 합쳐요 (사용자가 직접 프레임 제한을 적었으면 그 값만 둬요)
   while IFS= read -r uv; do
@@ -340,6 +348,7 @@ wine_env() {
     if [ "$fc" -gt 0 ] && [[ "$uv" == DXMT_CONFIG=* ]] && [[ "$uv" != *preferredMaxFrameRate* ]]; then uv="DXMT_CONFIG=d3d11.preferredMaxFrameRate=$fc;${uv#DXMT_CONFIG=}"; fi
     # WINEDLLOVERRIDES는 합쳐요: 사용자 값 뒤에 런처 값(wineboot의 mscoree,mshtml=, FSR 다리)을 둬서 그게 이겨요
     if [[ "$uv" == WINEDLLOVERRIDES=* ]] && [ -n "$ov" ]; then uv="$uv;$ov"; fi
+    if [ -n "$nv" ] && [[ "$uv" == WINE_COMPATDB=* ]]; then uv="WINE_COMPATDB=$nv"$'\n'"${uv#WINE_COMPATDB=}"; fi
     extra+=("$uv")
     # Metal HUD를 직접 켰으면 기록용 투명 HUD 값(MTL_HUD_OPACITY=0)을 덮어서 보이게 해요
     if [ "$uv" = MTL_HUD_ENABLED=1 ]; then extra+=(MTL_HUD_OPACITY=1); fi
@@ -452,7 +461,7 @@ cmd_install_runtime() { # [--from <tar.xz>]   Wine을 실버 와인 최신판으
     prefix_restore || { rm -rf "$tmp"; die "Wine을 바꾸지 못했어요."; }
   fi
   runtime_swap "$tmp/x/wine"
-  rm -rf "$tmp"
+  rm -rf "$tmp" "$KK_CACHE"   # 드라이버가 바뀌면 예전 셰이더 저장분은 못 읽어서 자리만 차지해요
   runtime_activated
   runtime_arm64 || rm -rf "$ARM64_BK"   # 기본 Wine으로 다 돌아왔으면 떠 둔 건 필요 없어요
 }
@@ -468,6 +477,7 @@ runtime_migrate() { # 예전 판은 그래픽 백업을 engines/ 아래에 뒀�
 # arm64 Wine은 Windows 환경(prefix)의 시스템 DLL을 arm64로 바꿔요. 그대로 두면 기본 Wine은 kernel32.dll을 못 읽어서 wineboot조차
 # 못 켜요. 그래서 arm64로 바꾸기 전에 windows 폴더와 레지스트리를 떠 두고, 돌아올 때 되돌려요. APFS에서는 복제라 자리를 거의 안 써요.
 ARM64_BK="$APP_HOME/prefix-before-arm64"
+KK_CACHE="$APP_HOME/cache/kosmickrisp"   # arm64 Wine DX12 셰이더 저장분 (지워도 돼요, 다시 만들어요)
 prefix_arm64() { # Windows 환경의 시스템 DLL이 arm64인가요 (PE 머리의 machine 값, aa64)
   local f="$DRIVE_C/windows/system32/kernel32.dll" off
   [ -f "$f" ] || return 1
@@ -2344,7 +2354,7 @@ fsr_fg_apply() {
 DX_MARK="$APP_HOME/.dx-applied"
 DX_CHOSEN="$APP_HOME/.dx-chosen"
 dx_apply() {
-  local f want; f="$(gus_file)"
+  local f want cur was; f="$(gus_file)"
   [ -f "$f" ] || return 0
   # 0.3.26까지는 DirectX 선택이 평소 게임시작에 안 먹었어요. 그때 골라 둔 값이 갑자기 적용되지 않게 한 번 자동으로 돌려요
   # (DX11은 게임 안 로그인 창이 까맣게 나올 수 있어요). 0.3.27부터 고른 값은 cmd_set이 표시해 둬서 그대로 써요.
@@ -2352,13 +2362,19 @@ dx_apply() {
     [ "$(setting dx)" = auto ] || cmd_set dx auto >/dev/null
     touch "$DX_CHOSEN"
   fi
+  # arm64 Wine도 자동이면 아무것도 안 써요 (게임 기본 = DX12). 타이틀 화면은 DX11(DXMT)이 가볍지만 DX11은 그래픽 문제가 있어서 고르는 건 사용자 몫이에요
   case "$(setting dx)" in 11) want=dx11 ;; 12) want=dx12 ;; *) want="" ;; esac
   runtime_arm64 || [ "$(setting engine)" != dxmt ] || [ "$want" != dx12 ] || want=dx11   # DXMT는 DX11만 돼요 (arm64 Wine은 vkd3d로 DX12도 돼요). 자동이면 전처럼 아무것도 안 써요
   if [ -n "$want" ]; then
-    [ "$(ini_get "$f" D3DRHIPreference PreferredRHI)" = "$want" ] || ini_set "$f" D3DRHIPreference PreferredRHI "$want"
-    echo "$want" > "$DX_MARK"
+    # 표시 파일: "<우리가 넣은 값> <넣기 전에 있던 값>". 자동으로 돌아가면 전에 있던 값을 돌려놔요 (없었으면 지워요)
+    cur="$(ini_get "$f" D3DRHIPreference PreferredRHI)"
+    if [ -f "$DX_MARK" ]; then was="$(awk 'NR==1 {print $2}' "$DX_MARK")"; else was="$cur"; fi
+    [ "$cur" = "$want" ] || ini_set "$f" D3DRHIPreference PreferredRHI "$want"
+    echo "$want${was:+ $was}" > "$DX_MARK"
   elif [ -f "$DX_MARK" ]; then
-    ini_del "$f" D3DRHIPreference PreferredRHI; rm -f "$DX_MARK"
+    was="$(awk 'NR==1 {print $2}' "$DX_MARK")"
+    if [ -n "$was" ]; then ini_set "$f" D3DRHIPreference PreferredRHI "$was"; else ini_del "$f" D3DRHIPreference PreferredRHI; fi
+    rm -f "$DX_MARK"
   fi
 }
 # 게임 HDR: 맥에서는 HDR로 켜면 화면이 하얗게 뜬 것처럼 뿌옇게 보일 수 있어요 (DXMT는 화면을 HDR10이라고 알려 줘요).
@@ -2525,6 +2541,12 @@ ue_crash_globs() { # UE 크래시 폴더들 (정리의 crashes 항목도 써요)
   ls -d "$(game_dir)"/SilverPalace/Saved/Crashes/* "$DRIVE_C"/users/*/AppData/Local/SilverPalace/Saved/Crashes/* 2>/dev/null || true
 }
 metalfx_active() { [ "$(setting metalfx)" = 1 ] && [ "$(engine_current)" = d3dmetal ]; }
+# arm64 Wine에서 DLSS를 MetalFX로 돌리는 compatdb 규칙 (안 쓰면 빈 줄). DXMT의 nvngx.dll은 DX11만 돼서, DX11을 직접 골랐을 때만 켜요 (자동은 DX12).
+# 이 확장이 켜진 프로그램은 그래픽 카드를 NVIDIA로 알아서, 게임 실행 파일에만 걸어요
+arm64_nvext_rule() {
+  runtime_arm64 && [ "$(setting metalfx)" = 1 ] && [ "$(setting dx)" = 11 ] || return 0
+  echo 'exe=SilverPalaceClient-Win64-Shipping.exe;nvext=true'
+}
 # FSR 프레임 생성 다리를 쓸 수 있으면 그 폴더(안에 x86_64-windows/)를 찍어요: 설정이 켜져 있고, MetalFX가 켜진 D3DMetal이고,
 # D3DMetal이 4 이상(MetalFX 프레임 보간은 GPTK 4부터)이고, 앱에 DLL이 들어 있을 때만
 fsr_metalfx_dir() {
@@ -3401,12 +3423,13 @@ shader_archive_ok() { # <tar.gz>
   done < <(tar -tzf "$1" 2>/dev/null)
   return 0
 }
-cmd_shader_cache() { # info | backup [--to <파일>] | restore [<파일>] | import <파일>
+cmd_shader_cache() { # info | backup [--to <파일>] | restore [<파일>] | import <파일> | clear
   local c f rels r tmp n
   c="$(shader_cache_root)"; [ -n "$c" ] && [ -d "$c" ] || die "macOS 캐시 폴더를 찾지 못했어요."
   case "${1:-info}" in
     info)
       for r in $SHADER_RELS; do [ -d "$c/$r" ] && echo "shader_cache=${r%%/*}|$(( $(kb_of "$c/$r") * 1024 ))"; done
+      [ ! -d "$KK_CACHE" ] || echo "shader_cache=kosmickrisp|$(( $(kb_of "$KK_CACHE") * 1024 ))"
       f="$(ls -1t "$SHADER_BK_DIR"/*.tar.gz 2>/dev/null | head -1 || true)"
       [ -z "$f" ] || echo "shader_backup=$(basename "$f")|$(wc -c < "$f" | tr -d ' ')"
       echo "shader_tag=$(shader_tag)"
@@ -3448,7 +3471,12 @@ cmd_shader_cache() { # info | backup [--to <파일>] | restore [<파일>] | impo
       rm -rf "$tmp"
       [ "$n" -gt 0 ] || die "묶음 안에 게임 셰이더 캐시가 없어요."
       echo "shader_restored=$n" ;;
-    *) die "shader-cache 뒤에 info, backup, restore, import 가운데 하나를 주세요." ;;
+    clear)   # 지금 캐시를 다 지워요 (런처 안 백업은 그대로). 다음 게임시작부터 다시 만들어져요
+      game_up && die "게임을 끈 뒤에 해 주세요. 게임이 캐시 파일을 쓰는 중이에요."
+      for r in $SHADER_RELS; do rm -rf "${c:?}/$r"; done
+      rm -rf "$KK_CACHE"
+      echo "shader_cleared=1" ;;
+    *) die "shader-cache 뒤에 info, backup, restore, import, clear 가운데 하나를 주세요." ;;
   esac
 }
 kb_of() { du -sk "$@" 2>/dev/null | awk '{s += $1} END {print s + 0}'; }

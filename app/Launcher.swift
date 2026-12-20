@@ -1088,17 +1088,18 @@ final class Runner: ObservableObject {
 
     // MARK: 셰이더 캐시 (D3DMetal, DXMT가 번역해 둔 게임 셰이더, macOS 캐시 폴더)
     @Published var shaderBytes: Int64 = 0
+    @Published var shaderBackupBytes: Int64 = 0   // 백업과 내보내기에 들어가는 몫 (arm64 DX12 저장분은 빼요: 크고, 드라이버가 바뀌면 못 써요)
     @Published var shaderBackup: String?   // 런처 안에 있는 가장 최근 백업 파일 이름
     private var shaderTag = ""               // 내보낼 파일 이름에 붙는 게임 버전과 칩 (v1.0.0.17_M5Pro)
     func loadShaderInfo() {
         run(["shader-cache", "info"], quiet: true) { out, _ in
-            var total: Int64 = 0, backup: String?
+            var total: Int64 = 0, base: Int64 = 0, backup: String?
             if let t = Runner.parse(out)["shader_tag"] { self.shaderTag = t }
             for l in out.split(separator: "\n") {
-                if l.hasPrefix("shader_cache="), let n = l.split(separator: "|").last.flatMap({ Int64($0) }) { total += n }
+                if l.hasPrefix("shader_cache="), let n = l.split(separator: "|").last.flatMap({ Int64($0) }) { total += n; if !l.hasPrefix("shader_cache=kosmickrisp|") { base += n } }
                 if l.hasPrefix("shader_backup=") { backup = l.dropFirst("shader_backup=".count).split(separator: "|").first.map(String.init) }
             }
-            self.shaderBytes = total; self.shaderBackup = backup
+            self.shaderBytes = total; self.shaderBackupBytes = base; self.shaderBackup = backup
         }
     }
     func shaderCache(_ args: [String], done: String) {
@@ -2249,6 +2250,7 @@ struct SettingsPanel: View {
     @State var envVars = ""
     @State var proxy = ""
     @State var askRollback = false
+    @State var askClearShaders = false
     @State var showD3DMetalLicense = false
     @State var askRaytracing = false
     @State var accountName = ""
@@ -2453,7 +2455,7 @@ struct SettingsPanel: View {
                 } else if r.settings["dx"] == "11" {
                     Text("DX11은 게임 안 로그인 창이 까맣게 나올 수 있어요.").font(.caption).foregroundStyle(Ink.waiting)
                 }
-                if isD3DMetal { Toggle("MetalFX 업스케일러 (DLSS)", isOn: r.toggle("metalfx")) }
+                if isD3DMetal || r.arm64Wine { Toggle("MetalFX 업스케일러 (DLSS)", isOn: r.toggle("metalfx")) }   // arm64 Wine은 DXMT로 MetalFX를 써요
                 // D3DMetal: 판과 바꾸기 메뉴 한 줄. 아직 없으면 받기 단추를 바로 보여요
                 LabeledContent("D3DMetal") {
                     HStack {
@@ -2694,11 +2696,18 @@ struct SettingsPanel: View {
                 }
                 HStack {
                     Button("백업") { r.shaderCache(["backup"], done: String(localized: "셰이더 캐시를 백업했어요.")) }
-                        .disabled(r.shaderBytes == 0)
+                        .disabled(r.shaderBackupBytes == 0)
                     Button("백업으로 되돌리기") { r.shaderCache(["restore"], done: String(localized: "셰이더 캐시를 백업으로 되돌렸어요.")) }
                         .disabled(r.shaderBackup == nil)
-                    Button("내보내기…") { r.exportShaders() }.disabled(r.shaderBytes == 0)
+                    Button("내보내기…") { r.exportShaders() }.disabled(r.shaderBackupBytes == 0)
                     Button("가져오기…") { r.importShaders() }
+                    Button("지우기…") { askClearShaders = true }.disabled(r.shaderBytes == 0)
+                        .confirmationDialog("셰이더 캐시를 지울까요?", isPresented: $askClearShaders) {
+                            Button("지우기", role: .destructive) { r.shaderCache(["clear"], done: String(localized: "셰이더 캐시를 지웠어요.")) }
+                            Button("취소", role: .cancel) {}
+                        } message: {
+                            Text("지금 캐시를 모두 지워요. 백업은 그대로 둬요. 다음 몇 판은 캐시를 다시 만드느라 끊길 수 있어요.")
+                        }
                 }
                 .disabled(r.busy || r.gameRunning)
             } header: {
@@ -2823,7 +2832,7 @@ struct SettingsPanel: View {
                 Toggle("arm64 Wine (로제타 없이)", isOn: Binding(get: { r.arm64Wine },
                                                              set: { r.setRuntimeFlavor($0 ? "arm64" : "standard") }))
                     .disabled(r.maintenanceBlocked || (!r.arm64Wine && r.status["runtime_arm64"] != "1"))
-                Text("Wine과 그래픽을 로제타 없이 돌리는 시험판이에요. 게임 창이 뜨고 잠깐 도는 것까지만 확인했어요. D3DMetal과 MetalFX 대신 다른 변환기로 그리고, 끄면 기본 Wine으로 돌아가요. 안티치트가 어떻게 볼지 몰라서 계정이 정지될 수도 있어요. 처음 켜면 로그인을 다시 해야 할 수도 있어요.")
+                Text("Wine과 그래픽을 로제타 없이 돌리는 시험판이에요. 게임 창이 뜨고 잠깐 도는 것까지만 확인했어요. D3DMetal 대신 다른 변환기로 그리고, 끄면 기본 Wine으로 돌아가요. MetalFX는 DirectX 11을 골랐을 때만 돼요. 안티치트가 어떻게 볼지 몰라서 계정이 정지될 수도 있어요. 처음 켜면 로그인을 다시 해야 할 수도 있어요.")
                     .font(.caption).foregroundStyle(Ink.waiting)
                     .fixedSize(horizontal: false, vertical: true)
                 if let a = r.status["runtime_arm64"], a != "1" {

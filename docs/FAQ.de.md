@@ -174,7 +174,7 @@ Wähl **Grafik > Spielgrafik > Leise** (60 FPS, niedrigere Qualität) und schalt
 
 ### 40. Was ist arm64-Wine?
 
-**Experimentell > Wine > arm64-Wine (ohne Rosetta)** lässt Wine und Grafik ohne Rosetta laufen. Braucht macOS 27 oder neuer. Es ist experimentell: nur bis zum Spielfenster geprüft, es zeichnet mit einem anderen Übersetzer statt D3DMetal und MetalFX, und wie das Anti-Cheat es sieht, weiß noch niemand. Ausschalten geht zurück zum normalen Wine.
+**Experimentell > Wine > arm64-Wine (ohne Rosetta)** lässt Wine und Grafik ohne Rosetta laufen. Braucht macOS 27 oder neuer. Es ist experimentell: nur bis zum Spielfenster geprüft, es zeichnet mit einem anderen Übersetzer statt D3DMetal (MetalFX nur, wenn du DirectX 11 wählst), und wie das Anti-Cheat es sieht, weiß noch niemand. Ausschalten geht zurück zum normalen Wine.
 
 ### 41. Eigene Umgebungsvariablen
 
