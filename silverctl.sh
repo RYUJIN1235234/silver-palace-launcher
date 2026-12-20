@@ -474,6 +474,20 @@ runtime_migrate() { # 예전 판은 그래픽 백업을 engines/ 아래에 뒀�
   if [ -d "$ENGINE_DIR/dxmt-backup" ] && [ ! -d "$GFX_BK" ]; then mkdir -p "$WINE_DIR/.silver"; mv "$ENGINE_DIR/dxmt-backup" "$GFX_BK"; fi
   return 0
 }
+# Metal 4는 0.4.2부터 기본 꺼짐인데, 그 전에 켜 둔 사람(예전 기본값이 켜짐)은 settings.conf에 metal4=1이 남아 계속 켜져 있어요.
+# 이 맥의 GPU 멈춤 네 번(12/15-12/19)이 전부 Metal 4의 명령 시간 초과였고, #16(프레임 생성이 멈춤)도 Metal 4를 끄니 나았어요.
+# 그래서 한 번만 꺼요: 표시 파일에 그때 시각과 원래 값을 남기고, 그 뒤에 사용자가 다시 켜면 그대로 둬요.
+METAL4_RESET="$APP_HOME/.metal4-reset"   # "<때> <원래 값 1|0>"
+settings_migrate() {
+  [ -f "$METAL4_RESET" ] || [ ! -d "$APP_HOME" ] && return 0
+  if [ -f "$SETTINGS" ] && grep -qx 'metal4=1' "$SETTINGS" 2>/dev/null; then
+    ( cmd_set metal4 0 ) >/dev/null 2>&1 || return 0
+    echo "$(date +%s) 1" > "$METAL4_RESET" 2>/dev/null || true
+  else
+    echo "$(date +%s) 0" > "$METAL4_RESET" 2>/dev/null || true
+  fi
+  return 0
+}
 # arm64 Wine은 Windows 환경(prefix)의 시스템 DLL을 arm64로 바꿔요. 그대로 두면 기본 Wine은 kernel32.dll을 못 읽어서 wineboot조차
 # 못 켜요. 그래서 arm64로 바꾸기 전에 windows 폴더와 레지스트리를 떠 두고, 돌아올 때 되돌려요. APFS에서는 복제라 자리를 거의 안 써요.
 ARM64_BK="$APP_HOME/prefix-before-arm64"
@@ -1970,6 +1984,7 @@ cmd_status() {
   local gct="" gcm="" gc4=""
   if [ -f "$GPUCRASH_FLAG" ]; then read -r gct gcm gc4 _ < "$GPUCRASH_FLAG" || true; fi
   echo "gpu_crash=${gct:+$gct $gcm $gc4}"   # "<때> <그때 MetalFX 0/1> <그때 Metal 4 0/1>"
+  echo "metal4_reset=$(awk '$2 == 1 {print $1}' "$METAL4_RESET" 2>/dev/null || true)"   # "<때>": 켜 두었던 Metal 4를 한 번 끈 때 (없으면 빈칸)
   local crt=""
   if [ -f "$CRASH_FLAG" ]; then read -r crt _ < "$CRASH_FLAG" || true; fi
   echo "crash=${crt}"   # "<때>": 마지막으로 크래시 기록이 남은 판
@@ -3913,6 +3928,7 @@ main() {
     esac
   fi
   runtime_migrate
+  settings_migrate
   case "$c" in
     setup) cmd_setup ;; install-runtime) cmd_install_runtime "$@" ;; init-prefix) cmd_init_prefix ;;
     gptk-import) cmd_gptk_import "$@" ;; d3dmetal-license) cmd_d3dmetal_license "$@" ;; get-d3dmetal) cmd_get_d3dmetal "$@" ;; engine) cmd_engine "$@" ;;
