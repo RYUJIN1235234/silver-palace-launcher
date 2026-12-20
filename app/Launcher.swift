@@ -1222,9 +1222,10 @@ struct Ornament: View {
 
 /// silverctl 오류 틀(번역 전 한국어 문장)의 한 조각으로 고르는 해결 방법
 enum ErrorFix {
-    case stop, showLauncher, log, moveDisk, graphics, retry
+    case stop, showLauncher, log, moveDisk, graphics, retry, repair
     init?(key k: String) {
-        if k.contains("끈 뒤에") { self = .stop }                                        // l10n: ignore
+        if k.contains("kernel32") || k.hasPrefix("Windows 환경을 만들지") { self = .repair }   // l10n: ignore (이슈 #17)
+        else if k.contains("끈 뒤에") { self = .stop }                                        // l10n: ignore
         else if k.contains("‘실행기 보기’") { self = .showLauncher }                      // l10n: ignore
         else if k.contains("‘기록’") { self = .log }                                     // l10n: ignore
         else if k.hasPrefix("공간이 모자라요") { self = .moveDisk }                        // l10n: ignore
@@ -1819,6 +1820,7 @@ struct ContentView: View {
         case .retry:
             if r.lastCommand == nil { return nil }
             return ("다시 시도", { r.retryLast() })
+        case .repair: return ("고치기", { r.repair() })
         }
     }
 

@@ -774,3 +774,6 @@
 "베타 코드를 넣어 주세요" = "Masukkan kode beta kamu";
 "디스코드에서 /betacode로 받은 코드예요. 코드가 있어야 베타 업데이트와 베타 Wine을 받아요." = "Ini kode yang kamu dapat lewat /betacode di Discord. Kode ini dibutuhkan untuk menerima pembaruan beta dan Wine beta.";
 "이 앱이 응용 프로그램 폴더 밖에서 열려 있어요. 앱을 끄고 응용 프로그램 폴더로 옮긴 뒤 다시 열어 주세요. 이대로면 런처 업데이트가 안 돼요." = "Aplikasi ini berjalan di luar folder Applications. Tutup, pindahkan ke Applications, lalu buka lagi. Kalau tidak, pembaruan launcher tidak akan berjalan.";
+"Windows 환경이 덜 만들어져 있어서 다시 만들어요." = "Lingkungan Windows belum lengkap, jadi dibuat ulang.";
+"덜 만들어진 Windows 환경을 비켜 두지 못했어요." = "Tidak dapat memindahkan lingkungan Windows yang belum lengkap.";
+"Wine이 설치 프로그램을 켜지 못했어요 (kernel32.dll). 고치기를 누른 뒤 다시 해 주세요. 로그: %@" = "Wine tidak dapat menjalankan penginstal (kernel32.dll). Tekan Perbaiki, lalu coba lagi. Log: %@";
