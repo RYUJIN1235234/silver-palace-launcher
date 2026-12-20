@@ -17,6 +17,16 @@ nothing goes to github.
 
 only the sha256 of each code is kept (kv + `~/.silver-beta/codes.tsv`), so a lost code can't be shown again, just make a new one.
 
+## discord bot (optional)
+
+`/betacode` in the server gives a member with the beta tester role their own code plus a download link for the beta app,
+only they see it. running it again swaps the code. every hour members who left or lost the role get switched off.
+
+1. discord developer portal > New Application. Bot tab: no special intents needed. OAuth2 > URL Generator: scopes
+   `bot` + `applications.commands`, no permissions, open the url and add it to the server
+2. `beta/discord.sh` asks for application id, public key, server id, role id and the bot token (hidden)
+3. paste the url it prints into General Information > Interactions Endpoint URL and save
+
 ## files
 
 - `CHANNEL=beta VERSION=0.4.4.1 ./build-app.sh && CHANNEL=beta ./make-dmg.sh` then
