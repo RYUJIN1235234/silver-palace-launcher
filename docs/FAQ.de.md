@@ -36,7 +36,7 @@ Der Launcher hat das Spiel aus den Augen verloren. Solange er offen ist, sucht e
 
 ### 8. Wie prüfe oder repariere ich die Spieldateien?
 
-Der Launcher fasst Spieldateien nie an. **Erweitert > Spiel finden und prüfen > Spielordner prüfen** prüft nur, was das Spiel braucht (Engine, DX11/DX12, Anti-Cheat). Herunterladen, patchen und reparieren macht der offizielle Launcher; um ihn zu sehen, drück **Launcher anzeigen** auf dem Hauptbildschirm.
+Der Launcher fasst Spieldateien nie an. Herunterladen, patchen und reparieren macht der offizielle Launcher; um ihn zu sehen, drück **Launcher anzeigen** auf dem Hauptbildschirm.
 
 ### 9. Kann der Launcher das nächste Update vorab laden?
 
@@ -50,7 +50,7 @@ Dem offiziellen Launcher fehlt nach einem Engine-Wechsel eine Datei (d3d9.dll). 
 
 ### 11. Das Spielfenster erscheint nie und der Speicher wächst immer weiter
 
-Das passiert unter macOS 26.2 und älter (auch 15). Ein Update auf macOS 27 hat es bei allen behoben, die es probiert haben. **Erweitert > Fehlerbehebung > Speicherüberwachung (bevor das Spielfenster erscheint)** stoppt das Spiel, bevor es den ganzen Speicher frisst.
+Das passiert unter macOS 26.2 und älter (auch 15). Ein Update auf macOS 27 hat es bei allen behoben, die es probiert haben. Die Speicherüberwachung des Launchers (immer an) stoppt das Spiel, bevor es den ganzen Speicher frisst.
 
 ### 12. Das Spiel ist eingefroren, oder Wine läuft nach dem Beenden weiter
 
@@ -88,7 +88,7 @@ Das ist DX11. Stell **Grafik > Grafik-Engine** > DirectX auf **Automatisch** ode
 
 ### 20. Die Anmeldung scheitert mit Fehler -21001, oder die Anmeldeseite lädt endlos
 
-Das Spiel erreicht seine Config- oder Login-Server nicht. Windows-Spieler haben das auch, also liegt es am Netz, nicht an Wine. Prüf, ob `login.elementagames.com` im Browser aufgeht, und probier ein anderes Netz (ein Handy-Hotspot hat bei einem Spieler geklappt) oder ein VPN nach Singapur oder Japan. Wenn du einen Proxy nutzt, trag ihn unter **Erweitert > Umgebungsvariablen > Proxy** als `host:port` oder `socks5://host:port` ein. Downloads und Login laufen darüber; ob das Spiel selbst ihm folgt, ist noch nicht bestätigt. Leer lassen schaltet ihn aus.
+Das Spiel erreicht seine Config- oder Login-Server nicht. Windows-Spieler haben das auch, also liegt es am Netz, nicht an Wine. Prüf, ob `login.elementagames.com` im Browser aufgeht, und probier ein anderes Netz (ein Handy-Hotspot hat bei einem Spieler geklappt) oder ein VPN nach Singapur oder Japan. Wenn du einen Proxy nutzt, trag ihn unter **Erweitert > Umgebungsvariablen > Proxy** als `host:port` oder `socks5://host:port` ein. Er wird an den offiziellen Launcher, das Spiel und seine Login-Seite übergeben, aber welche davon ihn wirklich nutzen, ist noch nicht bestätigt. Leer lassen schaltet ihn aus.
 
 ### 21. Ich spiele mit mehreren Konten. Kann ich schnell wechseln?
 
@@ -114,7 +114,7 @@ Schalte **Grafik > Anzeige > Retina-Auflösung (schärfer, aber aufwendiger)** a
 
 ### 26. Das Spiel friert komplett ein (GPU-Hänger), manchmal mit dem Hinweis „Metal 4 ausschalten“
 
-Alle GPU-Hänger, die wir bisher gesehen haben, passierten mit Metal 4. Es ist jetzt standardmäßig aus; wenn du es eingeschaltet hast, schalte **Erweitert > Grafik > Mit Metal 4 rendern** aus oder drück **Metal 4 ausschalten** im Hinweis. Friert es in schweren Szenen weiter ein, schalte auch **Grafik > Grafik-Engine > MetalFX-Upscaler (DLSS)** aus und senk im Spiel volumetrischen Nebel und Beleuchtung.
+Alle GPU-Hänger, die wir bisher gesehen haben, passierten mit Metal 4. Es ist jetzt standardmäßig aus; wenn du es eingeschaltet hast, schalte **Experimentell > Grafik > Mit Metal 4 rendern** aus oder drück **Metal 4 ausschalten** im Hinweis. Friert es in schweren Szenen weiter ein, schalte auch **Grafik > Grafik-Engine > MetalFX-Upscaler (DLSS)** aus und senk im Spiel volumetrischen Nebel und Beleuchtung.
 
 ### 27. Hänger in Zwischensequenzen, kaputte Grafik oder ein schwächerer Mac
 
@@ -126,7 +126,7 @@ Ja, **Grafik > Anzeige > DX11-Framelimit** (30/40/60/90/120 oder Auto). Das wirk
 
 ### 29. Wie sehe ich die FPS?
 
-Schalte **Grafik > Anzeige > Metal HUD (zeigt FPS und GPU-Zeit)** ein. Der Hauptbildschirm zeigt auch deine Durchschnitts-FPS, wenn **Erweitert > Grafik > Spielaufzeichnung** nicht auf Minimum steht.
+Schalte **Grafik > Anzeige > Metal HUD (zeigt FPS und GPU-Zeit)** ein.
 
 ### 30. Die ersten Runden ruckeln stark
 
@@ -174,7 +174,7 @@ Wähl **Grafik > Spielgrafik > Leise** (60 FPS, niedrigere Qualität) und schalt
 
 ### 40. Was ist arm64-Wine?
 
-**Experimentell > Wine > arm64-Wine (ohne Rosetta)** lässt Wine und Grafik ohne Rosetta laufen. Braucht macOS 27 oder neuer. Es ist experimentell: nur bis zum Spielfenster geprüft, es zeichnet mit einem anderen Übersetzer statt D3DMetal und MetalFX, und wie das Anti-Cheat es sieht, weiß noch niemand. Ausschalten geht zurück zum normalen Wine.
+**Experimentell > Wine > arm64-Wine (ohne Rosetta)** lässt Wine und Grafik ohne Rosetta laufen. Braucht macOS 27 oder neuer. Es ist experimentell: nur bis zum Spielfenster geprüft, es zeichnet mit einem anderen Übersetzer statt D3DMetal (MetalFX nur, wenn du DirectX 11 wählst), und wie das Anti-Cheat es sieht, weiß noch niemand. Ausschalten geht zurück zum normalen Wine.
 
 ### 41. Eigene Umgebungsvariablen
 

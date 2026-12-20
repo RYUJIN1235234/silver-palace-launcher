@@ -123,6 +123,7 @@ wine runtime for silver palace launcher (macOS, apple silicon), built on my mac 
 crossover $cx source + the azur runtime patches, DXMT $dxmt, ACE kernel support built in (no separate ACE module), silver palace engine defaults.
 
 what's in it (newest first):
+- sp15: DXMT (dx11) burned two cpu cores just waiting: the game's RHI thread polled "is the gpu done" 5.6 million times a second and the render thread called yield 2.1 million times a second. now the first waits on metal's event and the second naps 50 us once it has spun for half a ms. title screen on my mac: 325% -> 165% cpu, same 120 fps. nothing changes on D3DMetal. WINE_SILVER_DXMT_POLL_WAIT_MS=0 / WINE_SILVER_YIELD_SLEEP_US=0 = off
 - sp14: in a fullscreen game the pointer stays 2 pt inside the screen edges so hot corners don't fire anymore (#14). WINE_SILVER_EDGE_INSET sets the points, 0 = off
 - sp14: new processes start with posix_spawn instead of a double fork. the fork froze the whole game for 0.1-0.25 s every time it started a web helper (3x at launch, once ~3 min in), which made the sound pop and the game hitch. WINE_SILVER_SPAWN=0 = off
 - sp14: the game's shared audio buffer is at least 60 ms (wine gave it 42.7), and if it ever runs dry it fades out instead of clicking. "silver-audio:" lines show up in the game log only when something goes wrong. WINE_SILVER_AUDIO_MIN_MS sets the size (0 = off), WINE_SILVER_AUDIO_LOG=0 = no log lines

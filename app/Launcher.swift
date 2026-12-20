@@ -55,7 +55,6 @@ final class Runner: ObservableObject {
     @Published var settingsTabRequest: Int?   // 이 칸으로 설정 창을 열어 달라는 요청 (알림·오류 단추에서)
     @Published var status: [String: String] = [:]
     @Published var settings: [String: String] = [:]
-    @Published var verdict: String?        // probe verdict=ok|ace|maybe|blocked
     @Published var newVersion: String?     // GitHub 릴리스에 있는 새 런처 버전
     @Published var notice: String?         // 알림 창에 띄울 한 줄
     @Published var noticeActions: [(title: String, run: () -> Void)] = []
@@ -963,7 +962,7 @@ final class Runner: ObservableObject {
             let n = (Runner.parse(out)["space_short"] ?? "").split(separator: "|").map(String.init)
             guard n.count == 3 else { return }
             self.showNotice(String(localized: "저장 공간이 모자라요. 남은 공간은 \(Fmt.bytes(n[0]))인데 게임을 받으려면 \(Fmt.bytes(n[1]))가 필요해요 (공식 PC 요구 사양 \(n[2])GiB). 공간을 비우거나 설정 > 고급 > 데이터 폴더에서 외장 디스크로 옮겨 주세요."),
-                            actions: [(String(localized: "다른 디스크로 옮기기…"), { self.settingsTabRequest = SettingsPanel.advanced }),
+                            actions: [(String(localized: "다른 디스크로 옮기기…"), { self.settingsTabRequest = SettingsPanel.game }),
                                       (String(localized: "그래도 받기"), { self.runDownload(args + ["--force"], then: then) })])
         }
     }
@@ -1044,14 +1043,6 @@ final class Runner: ObservableObject {
             run(["gptk-import", p])
         }
     }
-    func probe() {
-        run(["probe"]) { out, _ in
-            if let line = out.split(separator: "\n").last(where: { $0.hasPrefix("probe verdict=") }),
-               let v = line.split(separator: " ").first(where: { $0.hasPrefix("verdict=") }) {
-                self.verdict = String(v.dropFirst("verdict=".count))
-            }
-        }
-    }
     /// quiet면 바쁨 표시 없이 바꾸고, 실패하면 설정을 다시 읽어요. then은 끝난 뒤에 불러요
     func binding(_ k: String, quiet: Bool = false, then: (() -> Void)? = nil) -> Binding<String> {
         Binding(get: { self.settings[k] ?? "" },
@@ -1099,17 +1090,18 @@ final class Runner: ObservableObject {
 
     // MARK: 셰이더 캐시 (D3DMetal, DXMT가 번역해 둔 게임 셰이더, macOS 캐시 폴더)
     @Published var shaderBytes: Int64 = 0
+    @Published var shaderBackupBytes: Int64 = 0   // 백업과 내보내기에 들어가는 몫 (arm64 DX12 저장분은 빼요: 크고, 드라이버가 바뀌면 못 써요)
     @Published var shaderBackup: String?   // 런처 안에 있는 가장 최근 백업 파일 이름
     private var shaderTag = ""               // 내보낼 파일 이름에 붙는 게임 버전과 칩 (v1.0.0.17_M5Pro)
     func loadShaderInfo() {
         run(["shader-cache", "info"], quiet: true) { out, _ in
-            var total: Int64 = 0, backup: String?
+            var total: Int64 = 0, base: Int64 = 0, backup: String?
             if let t = Runner.parse(out)["shader_tag"] { self.shaderTag = t }
             for l in out.split(separator: "\n") {
-                if l.hasPrefix("shader_cache="), let n = l.split(separator: "|").last.flatMap({ Int64($0) }) { total += n }
+                if l.hasPrefix("shader_cache="), let n = l.split(separator: "|").last.flatMap({ Int64($0) }) { total += n; if !l.hasPrefix("shader_cache=kosmickrisp|") { base += n } }
                 if l.hasPrefix("shader_backup=") { backup = l.dropFirst("shader_backup=".count).split(separator: "|").first.map(String.init) }
             }
-            self.shaderBytes = total; self.shaderBackup = backup
+            self.shaderBytes = total; self.shaderBackupBytes = base; self.shaderBackup = backup
         }
     }
     func shaderCache(_ args: [String], done: String) {
@@ -1209,9 +1201,10 @@ struct Ornament: View {
 
 /// silverctl 오류 틀(번역 전 한국어 문장)의 한 조각으로 고르는 해결 방법
 enum ErrorFix {
-    case stop, showLauncher, log, moveDisk, graphics, retry
+    case stop, showLauncher, log, moveDisk, graphics, retry, repair
     init?(key k: String) {
-        if k.contains("끈 뒤에") { self = .stop }                                        // l10n: ignore
+        if k.contains("kernel32") || k.hasPrefix("Windows 환경을 만들지") { self = .repair }   // l10n: ignore (이슈 #17)
+        else if k.contains("끈 뒤에") { self = .stop }                                        // l10n: ignore
         else if k.contains("‘실행기 보기’") { self = .showLauncher }                      // l10n: ignore
         else if k.contains("‘기록’") { self = .log }                                     // l10n: ignore
         else if k.hasPrefix("공간이 모자라요") { self = .moveDisk }                        // l10n: ignore
@@ -1795,11 +1788,12 @@ struct ContentView: View {
         case .stop: return ("종료", { r.stopWine() })
         case .showLauncher: return ("실행기 보기", { r.launcherWindow(true) })
         case .log: return ("기록", { showLog = true })
-        case .moveDisk: return ("다른 디스크로 옮기기…", { openSettings(tab: SettingsPanel.advanced) })
+        case .moveDisk: return ("다른 디스크로 옮기기…", { openSettings(tab: SettingsPanel.game) })
         case .graphics: return ("그래픽 설정 열기", { openSettings(tab: SettingsPanel.graphics) })
         case .retry:
             if r.lastCommand == nil { return nil }
             return ("다시 시도", { r.retryLast() })
+        case .repair: return ("고치기", { r.repair() })
         }
     }
 
@@ -1974,7 +1968,7 @@ struct ContentView: View {
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(verbatim: "—").font(.system(size: 16, weight: .semibold))
-                    Text(r.settings["record"] == "light" ? "최소 기록 중이에요" : "한 판 하면 보여요")
+                    Text("한 판 하면 보여요")
                         .font(.system(size: 11)).foregroundStyle(Ink.faint)
                         .lineLimit(1).minimumScaleFactor(0.7)
                 }
@@ -2268,6 +2262,7 @@ struct SettingsPanel: View {
     @State var envVars = ""
     @State var proxy = ""
     @State var askRollback = false
+    @State var askClearShaders = false
     @State var showD3DMetalLicense = false
     @State var askRaytracing = false
     @State var accountName = ""
@@ -2425,6 +2420,17 @@ struct SettingsPanel: View {
                 FoldNote(lines: ["GitHub 릴리스에서 새 런처를 받아 체크섬과 서명을 확인한 뒤 바꾸고 다시 열어요. 바꾸기 전 버전은 하나 남겨 둬서 문제가 생기면 되돌릴 수 있어요. 게임 업데이트는 공식 실행기가 해요.",
                                  "켤 때와 3시간마다 확인해요. 알아서 설치하면 런처 창을 열 때 바로 바꿔요. 게임 중이거나 다른 일을 하는 중이면 기다려요."])
             }
+            Section {
+                Toggle("단축키 쓰기", isOn: $hotkeys)
+                    .onChange(of: hotkeys) { _, _ in HotKeys.shared.apply() }
+                LabeledContent("게임 스크린샷") { Text(verbatim: "⌘⇧9").foregroundStyle(.secondary) }
+                LabeledContent("게임 강제 종료") { Text(verbatim: "⌃⌥⌘G").foregroundStyle(.secondary) }
+                Button("스크린샷 폴더 열기") { Screenshot.openFolder() }
+            } header: {
+                Text("단축키")
+            } footer: {
+                FoldNote(lines: ["스크린샷은 게임 창만 찍어 사진 > Silver Palace 폴더에 저장해요. 처음 한 번 화면 녹화 권한을 물어봐요."])
+            }
         }
         .formStyle(.grouped)
         .onAppear { r.checkRollback() }
@@ -2461,7 +2467,7 @@ struct SettingsPanel: View {
                 } else if r.settings["dx"] == "11" {
                     Text("DX11은 게임 안 로그인 창이 까맣게 나올 수 있어요.").font(.caption).foregroundStyle(Ink.waiting)
                 }
-                Toggle("MetalFX 업스케일러 (DLSS)", isOn: r.toggle("metalfx")).disabled(!isD3DMetal)
+                if isD3DMetal || r.arm64Wine { Toggle("MetalFX 업스케일러 (DLSS)", isOn: r.toggle("metalfx")) }   // arm64 Wine은 DXMT로 MetalFX를 써요
                 // D3DMetal: 판과 바꾸기 메뉴 한 줄. 아직 없으면 받기 단추를 바로 보여요
                 LabeledContent("D3DMetal") {
                     HStack {
@@ -2509,6 +2515,19 @@ struct SettingsPanel: View {
                     presetButton("성능", "performance")
                 }
                 Toggle("배터리일 때는 ‘조용히’로 켜기", isOn: r.toggle("power_preset"))
+                HStack {
+                    Text("게임 설정 백업")
+                    Spacer()
+                    Button("지금 백업") { r.backupConfig() }
+                    Menu("되돌리기") {
+                        ForEach(r.configBackups, id: \.self) { id in
+                            Button(Runner.backupLabel(id)) { r.restoreConfig(id) }
+                        }
+                    }
+                    .disabled(r.configBackups.isEmpty || r.gameRunning)
+                    .fixedSize()
+                }
+                .disabled(r.busy || r.game.isEmpty)
             } header: {
                 Text("게임 그래픽")
             } footer: {
@@ -2518,21 +2537,31 @@ struct SettingsPanel: View {
             Section {
                 Toggle("Retina 해상도 (선명하지만 더 무거워요)", isOn: r.toggle("retina"))
                 Toggle("Metal HUD (FPS와 GPU 시간 표시)", isOn: r.toggle("metal_hud"))
-                LabeledContent("DX11 프레임 제한") {
-                    Picker("DX11 프레임 제한", selection: r.binding("dxmt_fps", quiet: true)) {
-                        Text("끔").tag("off"); Text("화면에 맞춤").tag("auto")
-                        ForEach(["30", "40", "60", "90", "120"], id: \.self) { Text(verbatim: "\($0) FPS").tag($0) }
-                    }.labelsHidden().fixedSize()
+                if (r.settings["engine"] ?? "d3dmetal") == "dxmt" || r.arm64Wine {   // arm64 Wine은 늘 DXMT예요
+                    LabeledContent("DX11 프레임 제한") {
+                        Picker("DX11 프레임 제한", selection: r.binding("dxmt_fps", quiet: true)) {
+                            Text("끔").tag("off"); Text("화면에 맞춤").tag("auto")
+                            ForEach(["30", "40", "60", "90", "120"], id: \.self) { Text(verbatim: "\($0) FPS").tag($0) }
+                        }.labelsHidden().fixedSize()
+                    }
+                    // 맥이 알려 주는 주사율이 틀려 FPS가 60 아래(144Hz에서 48 등)에 묶일 때 직접 고르는 주사율 (YAAGL과 같은 설정)
+                    LabeledContent("모니터 주사율") {
+                        Picker("모니터 주사율", selection: r.binding("refresh_hz", quiet: true)) {
+                            Text("자동 (\(NSScreen.main?.maximumFramesPerSecond ?? 60)Hz)").tag("0")
+                            ForEach(["60", "75", "90", "100", "120", "144", "165", "240"], id: \.self) { Text(verbatim: "\($0)Hz").tag($0) }
+                        }.labelsHidden().fixedSize()
+                    }
                 }
-                .disabled((r.settings["engine"] ?? "d3dmetal") != "dxmt" && !r.arm64Wine)   // arm64 Wine은 늘 DXMT예요
             } header: {
                 Text("화면")
             } footer: {
                 FoldNote(lines: ["macOS 화면 배율이 1배면(4K 모니터를 3840x2160으로 쓸 때 등) 게임이 8K로 커지지 않게 저절로 꺼져요.",
-                                 "DX11 프레임 제한은 DXMT(DX11)로 켤 때만 쓰여요. 화면에 맞춤은 120Hz 화면이면 60, 144Hz면 72처럼 주사율을 고르게 나눠요. 게임 안 프레임 제한과 따로 걸려요. 다음 게임시작부터 적용돼요."])
+                                 "DX11 프레임 제한은 DXMT(DX11)로 켤 때만 쓰여요. 화면에 맞춤은 120Hz 화면이면 60, 144Hz면 72처럼 주사율을 고르게 나눠요. 게임 안 프레임 제한과 따로 걸려요. 다음 게임시작부터 적용돼요.",
+                                 "FPS가 60 아래로 묶이면 (예: 144Hz 모니터에서 48 FPS) 모니터 주사율을 직접 골라 보세요. 고르면 그 주사율로 화면에 맞춤 제한을 걸어요."])
             }
         }
         .formStyle(.grouped)
+        .onAppear { r.loadBackups() }
         .disabled(r.busy)
     }
 
@@ -2546,12 +2575,7 @@ struct SettingsPanel: View {
                     Button("설치 파일로 설치…") { close(); r.install(nil) { askExe = true } }
                     Button("게임 폴더 가져오기…") { r.linkGame() }
                 }
-                HStack {
-                    Button("게임 폴더 열기") { r.run(["open-game"], quiet: true) }
-                    // 게임을 외장 SSD에 두려면 데이터 폴더째 옮겨요 (고급 > 데이터 폴더와 같은 기능)
-                    Button("다른 디스크로 옮기기…") { tab = Self.advanced }
-                        .help("데이터 폴더를 옮길 곳 (외장 SSD 등)")
-                }
+                Button("게임 폴더 열기") { r.run(["open-game"], quiet: true) }
                 if !r.installer.isEmpty {
                     Text(verbatim: String(localized: "받아 둔 실버 팰리스 설치 파일(.exe)") + ": " + short(r.installer))
                         .font(.caption).foregroundStyle(.secondary)
@@ -2579,31 +2603,13 @@ struct SettingsPanel: View {
                 FoldNote(lines: ["컨트롤러 호환은 패드를 SDL로만 읽어요. 패드가 안 잡히거나 버튼이 엉뚱하게 눌릴 때 켜 보세요. 다음 게임시작부터 적용돼요.",
                                  "게임은 듀얼센스도 Xbox 컨트롤러로 알아봐서 Y A X 버튼을 보여 줘요. PlayStation을 고르면 게임에 든 PS5 버튼 그림(✕ ○ □ △)을 쓰게 해요. 게임이 꺼져 있을 때 바뀌어요."])
             }
-            Section {
-                Toggle("단축키 쓰기", isOn: $hotkeys)
-                    .onChange(of: hotkeys) { _, _ in HotKeys.shared.apply() }
-                LabeledContent("게임 스크린샷") { Text(verbatim: "⌘⇧9").foregroundStyle(.secondary) }
-                LabeledContent("게임 강제 종료") { Text(verbatim: "⌃⌥⌘G").foregroundStyle(.secondary) }
-                Button("스크린샷 폴더 열기") { Screenshot.openFolder() }
-            } header: {
-                Text("단축키")
-            } footer: {
-                FoldNote(lines: ["스크린샷은 게임 창만 찍어 사진 > Silver Palace 폴더에 저장해요. 처음 한 번 화면 녹화 권한을 물어봐요."])
-            }
+            StorageSections(r: r, part: .storage)
         }
         .formStyle(.grouped)
+        .onAppear { r.loadStorage() }
     }
 
     // 고급 (문제 해결용): Wine, 게임 찾기, 점검, 공식 실행기, 그래픽 세부, 데이터 폴더
-    var verdictLine: String {
-        switch r.verdict {
-        case "ok": String(localized: "막는 요소는 안 보여요")
-        case "ace": String(localized: "텐센트 ACE가 있어요. ACE 패치가 든 실버 와인이 필요해요")
-        case "maybe": String(localized: "EAC/BattlEye가 있어요. 켜 봐야 알 수 있어요")
-        case "blocked": String(localized: "커널 안티치트가 있어서 Wine으로는 어려워요")
-        default: String(localized: "엔진, DX11/DX12, 안티치트를 확인해요")
-        }
-    }
     /// 환경 변수 칸의 추천 값 (누르면 칸에 더해요, 같은 이름이 있으면 바꿔요)
     static let envSuggestions: [(title: LocalizedStringKey, value: String)] = [
         ("Metal 성능 표시 (HUD)", "MTL_HUD_ENABLED=1"),
@@ -2620,7 +2626,6 @@ struct SettingsPanel: View {
                 Toggle("저사양 호환", isOn: Binding(get: { r.status["low_spec"] == "1" }, set: { r.setLowSpec($0) }))
                     .disabled(r.busy || r.gameRunning)
                 Toggle("멈춘 게임 자동 종료", isOn: r.toggle("auto_quit"))
-                Toggle("메모리 감시 (게임 창이 뜨기 전)", isOn: r.toggle("mem_guard"))
                 Toggle("진단 기록 (게임이 느려져요)", isOn: r.toggle("wine_log"))
                 HStack {
                     Button("런처 고치기") { r.repair() }.disabled(r.busy || r.gameRunning)
@@ -2672,10 +2677,6 @@ struct SettingsPanel: View {
                     }
                     if !r.wineReady { Button("Wine 준비하기") { r.run(["setup"]) }.disabled(r.busy) }
                     Menu("도구") {
-                        Button("winecfg") { r.run(["winecfg"], quiet: true) }.disabled(!r.wineReady)
-                        Button("Wine 터미널") { r.run(["wine-terminal"], quiet: true) }.disabled(!r.wineReady)
-                        Button("C 드라이브") { r.run(["open-c"], quiet: true) }.disabled(!r.wineReady)
-                        Divider()
                         Button("모든 Wine 끄기") { r.stopWine() }
                         Button("로그 폴더") { r.run(["logs"], quiet: true) }
                     }
@@ -2696,12 +2697,6 @@ struct SettingsPanel: View {
                     Button("다시 찾기") { r.run(["find-exes"]) }
                 }
                 .disabled(r.busy || !r.wineReady)
-                LabeledContent("게임 폴더 검사") {
-                    HStack {
-                        Text(verbatim: verdictLine).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
-                        Button(r.verdict == nil ? "검사하기" : "다시 검사") { r.probe() }.disabled(r.busy || !r.hasGame)
-                    }
-                }
             } header: {
                 Text("게임 찾기와 검사")
             } footer: {
@@ -2713,11 +2708,18 @@ struct SettingsPanel: View {
                 }
                 HStack {
                     Button("백업") { r.shaderCache(["backup"], done: String(localized: "셰이더 캐시를 백업했어요.")) }
-                        .disabled(r.shaderBytes == 0)
+                        .disabled(r.shaderBackupBytes == 0)
                     Button("백업으로 되돌리기") { r.shaderCache(["restore"], done: String(localized: "셰이더 캐시를 백업으로 되돌렸어요.")) }
                         .disabled(r.shaderBackup == nil)
-                    Button("내보내기…") { r.exportShaders() }.disabled(r.shaderBytes == 0)
+                    Button("내보내기…") { r.exportShaders() }.disabled(r.shaderBackupBytes == 0)
                     Button("가져오기…") { r.importShaders() }
+                    Button("지우기…") { askClearShaders = true }.disabled(r.shaderBytes == 0)
+                        .confirmationDialog("셰이더 캐시를 지울까요?", isPresented: $askClearShaders) {
+                            Button("지우기", role: .destructive) { r.shaderCache(["clear"], done: String(localized: "셰이더 캐시를 지웠어요.")) }
+                            Button("취소", role: .cancel) {}
+                        } message: {
+                            Text("지금 캐시를 모두 지워요. 백업은 그대로 둬요. 다음 몇 판은 캐시를 다시 만드느라 끊길 수 있어요.")
+                        }
                 }
                 .disabled(r.busy || r.gameRunning)
             } header: {
@@ -2751,7 +2753,7 @@ struct SettingsPanel: View {
             } footer: {
                 FoldNote(lines: ["이름=값을 띄어 써서 넣고 Return을 누르세요. Wine, 공식 실행기, 게임이 모두 받고, 런처가 넣는 값과 이름이 같으면 이 값을 써요. 다음 게임시작부터 적용돼요.",
                                  "DYLD_, WINEPREFIX처럼 Wine이 켜지는 데 필요한 이름은 넣을 수 없어요. 게임이 안 켜지면 칸을 비우세요.",
-                                 "프록시는 주소:포트(socks5://도 돼요)를 넣고 Return을 누르세요. 공식 실행기의 다운로드와 게임 로그인 쪽 연결이 그쪽으로 가요 (게임 서버 접속까지는 안 갈 수 있어요). 로그인이 안 되는 지역에서 써 보세요. 게임이 이 값을 따르는지는 아직 확인 중이에요. 비우면 꺼져요."])
+                                 "프록시는 주소:포트(socks5://도 돼요)를 넣고 Return을 누르세요. 공식 실행기, 게임, 로그인 페이지에 넘기지만 그중 실제로 어느 쪽이 쓰는지는 아직 확인 중이에요. 로그인이 안 되는 지역에서 써 보세요. 비우면 꺼져요."])
             }
             Section {
                 Toggle("런처를 열면 공식 실행기 미리 켜 두기", isOn: r.toggle("launcher_warm"))
@@ -2759,8 +2761,9 @@ struct SettingsPanel: View {
                 Toggle("게임 패치 자동 확인", isOn: $autoPatchCheck)
                 Toggle("게임시작이 안 되면 다시 시도", isOn: $autoPlayRetry)
                     .onChange(of: autoPlayRetry) { _, on in if !on { r.cancelPlayRetry() } }
-                Toggle("게임하는 동안 macOS 게임 모드 켜기", isOn: r.toggle("game_mode_force"))
-                    .disabled(r.settings["game_mode_tool"] != "1")
+                if r.settings["game_mode_tool"] == "1" {   // Xcode의 gamepolicyctl이 있어야 해요
+                    Toggle("게임하는 동안 macOS 게임 모드 켜기", isOn: r.toggle("game_mode_force"))
+                }
             } header: {
                 Text("게임시작과 공식 실행기")
             } footer: {
@@ -2768,45 +2771,21 @@ struct SettingsPanel: View {
                                  "공식 실행기를 끄지 않으면 게임하는 동안 CPU 코어 하나를 계속 써요.",
                                  "패치 자동 확인: 런처 창을 닫고 메뉴 막대에만 있을 때 6시간마다, 전원이 연결되어 있으면 공식 실행기를 창 없이 잠깐 켜서 패치가 있으면 받아요.",
                                  "다시 시도: 공식 실행기나 게임이 뜨지 않으면 5초, 10초, 20초 뒤에 세 번까지 게임시작을 다시 눌러요. 서버 접속 대기는 게임 안에서 해요.",
-                                 r.settings["game_mode_tool"] == "1"
-                                     ? "게임 모드는 CPU와 GPU를 게임에 먼저 주고 컨트롤러와 에어팟의 지연을 줄여요. Wine 게임은 macOS가 알아보지 못할 때가 많아서 게임하는 동안만 강제로 켜고, 끝나면 원래대로 돌려놔요."
-                                     : "게임 모드를 강제로 켜려면 Xcode가 있어야 해요 (Xcode에 든 gamepolicyctl을 써요)."])
+                                 "게임 모드는 CPU와 GPU를 게임에 먼저 주고 컨트롤러와 에어팟의 지연을 줄여요. Wine 게임은 macOS가 알아보지 못할 때가 많아서 게임하는 동안만 강제로 켜고, 끝나면 원래대로 돌려놔요."])
             }
-            Section {
-                if r.d3dmetalMajor >= 4 {   // D3DMetal 3에는 Metal 4 방식이 없어요
-                    Toggle("Metal 4로 그리기", isOn: r.toggle("metal4")).disabled(!isD3DMetal)
+            if ProcessInfo.processInfo.physicalMemory <= 16 << 30 {   // 16GB 이하 맥에서만 걸려요
+                Section {
+                    Toggle("16GB 맥 그래픽 메모리 줄이기", isOn: r.toggle("vram_cap")).disabled(!isD3DMetal)
+                } header: {
+                    Text("그래픽")
+                } footer: {
+                    FoldNote(lines: ["메모리가 16GB 이하인 맥에서만 걸려요. D3DMetal이 게임에 알려 주는 그래픽 메모리를 맥 메모리의 절반으로 줄여서 (16GB 맥은 8GB) macOS와 Wine이 쓸 메모리를 남겨요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요."])
                 }
-                Toggle("16GB 맥 그래픽 메모리 줄이기", isOn: r.toggle("vram_cap")).disabled(!isD3DMetal)
-                Picker("게임 기록", selection: r.binding("record")) {
-                    Text("전체 (플레이 시간, FPS, 성능)").tag("full")
-                    Text("최소 (플레이 시간만)").tag("light")
-                }
-                HStack {
-                    Text("게임 그래픽")
-                    Spacer()
-                    Button("지금 백업") { r.backupConfig() }
-                    Menu("되돌리기") {
-                        ForEach(r.configBackups, id: \.self) { id in
-                            Button(Runner.backupLabel(id)) { r.restoreConfig(id) }
-                        }
-                    }
-                    .disabled(r.configBackups.isEmpty || r.gameRunning)
-                    .fixedSize()
-                }
-                .disabled(r.busy || r.game.isEmpty)
-            } header: {
-                Text("그래픽")
-            } footer: {
-                FoldNote(lines: ["기본은 꺼져 있어요. 켜면 D3DMetal 4가 DX12를 Metal 4 방식으로 그리는데, 지금까지 확인된 GPU 멈춤은 모두 이때였어요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요.",
-                                 "메모리가 16GB 이하인 맥에서만 걸려요. D3DMetal이 게임에 알려 주는 그래픽 메모리를 맥 메모리의 절반으로 줄여서 (16GB 맥은 8GB) macOS와 Wine이 쓸 메모리를 남겨요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요.",
-                                 r.settings["record"] == "light"
-                                     ? "게임하는 동안 플레이 시간만 적어요. 메인 화면의 평균 FPS와 문제 보고의 성능 기록이 비어요."
-                                     : "1분마다 FPS(화면에 보이지 않는 Metal HUD로), CPU, 메모리를 적어요. 성능에는 거의 영향이 없지만, 신경 쓰이면 최소로 바꿔 주세요."])
             }
-            StorageSections(r: r)
+            StorageSections(r: r, part: .upkeep)
         }
         .formStyle(.grouped)
-        .onAppear { r.loadStorage(); r.loadBackups() }
+        .onAppear { r.loadStorage() }
     }
 
     // 실험: 계정 정지 위험이 있거나 아직 검증이 덜 된 것만 (다른 브랜치의 실험 스위치도 여기에 둬요)
@@ -2827,6 +2806,11 @@ struct SettingsPanel: View {
                 Text("안티치트")
             }
             Section {
+                if r.d3dmetalMajor >= 4 {   // D3DMetal 3에는 Metal 4 방식이 없어요
+                    Toggle("Metal 4로 그리기", isOn: r.toggle("metal4")).disabled(!isD3DMetal)
+                    Text("기본은 꺼져 있어요. 켜면 D3DMetal 4가 DX12를 Metal 4 방식으로 그리는데, 지금까지 확인된 GPU 멈춤은 모두 이때였어요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요.")
+                        .font(.caption).foregroundStyle(Ink.waiting).fixedSize(horizontal: false, vertical: true)
+                }
                 Toggle("레이 트레이싱", isOn: Binding(get: { r.settings["raytracing"] == "1" },
                                                   set: { on in if on { askRaytracing = true } else { r.toggle("raytracing").wrappedValue = false } }))
                     .disabled((r.settings["engine"] ?? "d3dmetal") != "d3dmetal")
@@ -2843,6 +2827,15 @@ struct SettingsPanel: View {
                         .disabled((r.settings["engine"] ?? "d3dmetal") != "d3dmetal" || r.settings["metalfx"] != "1")
                     Text("켜면 게임시작 때 게임의 FSR 프레임 생성을 켜고, 끼워 넣는 프레임을 Apple의 MetalFX가 만들어요. 끄면 원래대로 돌려요. MetalFX 업스케일러가 켜져 있어야 해요. 게임 파일은 그대로지만 게임 안에서 AMD의 서명된 파일 대신 런처의 파일이 쓰여서, 안티치트(ACE)가 이를 문제 삼으면 계정이 정지될 수 있어요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요.")
                         .font(.caption).foregroundStyle(Ink.waiting).fixedSize(horizontal: false, vertical: true)
+                    LabeledContent("프레임 생성 프레임 제한") {
+                        Picker("프레임 생성 프레임 제한", selection: r.binding("fsr_fps", quiet: true)) {
+                            Text("끔").tag("off")
+                            ForEach(["30", "40", "60", "90", "120"], id: \.self) { Text(verbatim: "\($0) FPS").tag($0) }
+                        }.labelsHidden().fixedSize()
+                    }
+                    .disabled(r.settings["fsr_metalfx"] != "1")
+                    Text("프레임 생성을 켜면 게임 안 프레임 제한이 잠겨요. 위 스위치를 켰을 때 화면에 보이는 프레임을 여기서 묶을 수 있어요. 실제로 그리는 프레임은 그 절반이에요. 다음 게임시작부터 적용돼요.")
+                        .font(.caption).foregroundStyle(Ink.waiting).fixedSize(horizontal: false, vertical: true)
                 }
             } header: {
                 Text("그래픽")
@@ -2851,7 +2844,7 @@ struct SettingsPanel: View {
                 Toggle("arm64 Wine (로제타 없이)", isOn: Binding(get: { r.arm64Wine },
                                                              set: { r.setRuntimeFlavor($0 ? "arm64" : "standard") }))
                     .disabled(r.maintenanceBlocked || (!r.arm64Wine && r.status["runtime_arm64"] != "1"))
-                Text("Wine과 그래픽을 로제타 없이 돌리는 시험판이에요. 게임 창이 뜨고 잠깐 도는 것까지만 확인했어요. D3DMetal과 MetalFX 대신 다른 변환기로 그리고, 끄면 기본 Wine으로 돌아가요. 안티치트가 어떻게 볼지 몰라서 계정이 정지될 수도 있어요. 처음 켜면 로그인을 다시 해야 할 수도 있어요.")
+                Text("Wine과 그래픽을 로제타 없이 돌리는 시험판이에요. 게임 창이 뜨고 잠깐 도는 것까지만 확인했어요. D3DMetal 대신 다른 변환기로 그리고, 끄면 기본 Wine으로 돌아가요. MetalFX는 DirectX 11을 골랐을 때만 돼요. 안티치트가 어떻게 볼지 몰라서 계정이 정지될 수도 있어요. 처음 켜면 로그인을 다시 해야 할 수도 있어요.")
                     .font(.caption).foregroundStyle(Ink.waiting)
                     .fixedSize(horizontal: false, vertical: true)
                 if let a = r.status["runtime_arm64"], a != "1" {
