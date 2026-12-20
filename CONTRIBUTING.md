@@ -57,7 +57,7 @@ the app keeps its data (wine, the windows environment, the game) in `~/Library/A
 - `silverctl.sh` - does the actual work (wine, setup, download, play, diagnostics). the app runs it and reads its `key=value` lines. most features can be tried from terminal, see [command line](README.md#command-line)
 - `app/spwin.c`, `app/spgfx.c` - windows helpers built with mingw-w64 that run inside wine (hide the official launcher window, graphics check-up)
 - `app/Localization/` - translations and `check-strings.py`
-- `runtime/` - how silver wine gets built (`build-wine.sh`) and released, plus small test programs in `runtime/test/`
+- `runtime/` - how silver wine gets built (`build-wine.sh`) and released. test programs live in the silver-wine repo (`runtime/test/`)
 - `docs/` - translated user guides, faq pages and release notes (`docs/releases/<tag>.md`)
 - `.github/workflows/` - CI (`build.yml`), the wine build and the release workflows
 

@@ -543,7 +543,7 @@ PY
 # start mode, nor is any mode of a display attached after the wineserver started (nothing stored for
 # it), and running processes are still not told when Retina mode goes off. Cocoa's own comparison
 # (mode:matchesMode: in cocoa_app.m) still tells rates apart, so a program can ask for another rate.
-# Test tools: runtime/test (sp-cliptest.exe while sp-display toggle switches the rate).
+# Test tools: runtime/test in SELCORE/silver-wine (sp-cliptest.exe while sp-display toggle switches the rate).
 silver_retina_refresh() { # <dlls/winemac.drv>
   python3 -I - "$1" <<'PY'
 import sys
@@ -893,7 +893,7 @@ PY
 # by 45 s. With the loop left alone until the game's start (the launcher starts SilverPalaceClient.exe,
 # which starts the engine's program) the game's process and window come as soon as before, and the
 # launcher uses 15 to 18 s of CPU in those 130 s instead of 74 to 77. The game's process is never touched. WINE_SILVER_TZPOLL=0 turns it off. A tree that has an
-# earlier version of the edit gets it replaced. Test tool: runtime/test/sp-tzspin.c.
+# earlier version of the edit gets it replaced. Test tool: runtime/test/sp-tzspin.c in SELCORE/silver-wine.
 silver_tzpoll() { # <dlls/ntdll/unix>
   python3 -I - "$1" <<'PY'
 import re
@@ -1573,7 +1573,7 @@ PY
 # ERROR_DIR_NOT_ROOT. Qt's QStorageInfo calls the two in that order and leaves the free space at -1 when
 # the second fails: the official installer then shows "Storage available: -1B" for any install folder
 # on an external disk that has no drive letter (Mac 2026-12-15, a 300 GB APFS disk image with
-# runtime/test/sp-volprobe.c; GetDiskFreeSpaceExW on the same folder works). Windows accepts a
+# runtime/test/sp-volprobe.c in silver-wine; GetDiskFreeSpaceExW on the same folder works). Windows accepts a
 # mounted folder there, so this edit lets GetVolumeInformationW open a folder that GetVolumePathNameW
 # names as its own volume root. GetVolumePathNameW also returned the mount folder itself without the
 # trailing backslash Windows always adds; it adds it now.

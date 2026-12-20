@@ -3,7 +3,7 @@
  * their memory, the outputs, how many display modes each has, what a D3D11 device supports, and whether the GPU clock
  * answers the way Unreal Engine asks it at start. A line that starts with "ZERO" marks a value a game may divide by
  * or wait for. It opens no window, changes nothing, and stops by itself after 25 seconds at the latest.
- * Same checks as runtime/test/sp-dxgiprobe.c (Silver Wine's test), without the list of every display mode.
+ * Same checks as runtime/test/sp-dxgiprobe.c in SELCORE/silver-wine (Silver Wine's test), without the list of every display mode.
  *   x86_64-w64-mingw32-gcc -O1 -Wall -mconsole -s -o spgfx.exe app/spgfx.c -ldxgi -ld3d11 -ldxguid -luuid */
 #define COBJMACROS
 #define _WIN32_WINNT 0x0A00
