@@ -58,8 +58,8 @@
 set -euo pipefail
 
 # 베타 앱(Beta Silver Palace Launcher.app, build-app.sh CHANNEL=beta)은 이 스크립트 옆에 channel 파일(beta)이 있어요.
-# 정식 앱과 섞이지 않게 데이터 폴더도 따로 쓰고(처음 켤 때 정식 앱 폴더를 APFS로 복제해요, beta_home_seed), 업데이트는 베타 릴리스
-# (GitHub 사전 출시, 태그 beta-X.Y.Z.N, BetaSilverPalaceLauncher.zip)끼리만 해요. 정식 앱은 releases/latest만 봐서 베타를 못 봐요.
+# 정식 앱과 섞이지 않게 데이터 폴더도 따로 쓰고(처음 켤 때 정식 앱 폴더를 APFS로 복제해요, beta_home_seed), 베타 파일(앱 업데이트와
+# 베타 Wine)은 GitHub이 아니라 비공개 베타 서버(beta/worker.js, Cloudflare R2)에서 베타 코드를 보여 주고 받아요 (beta_*).
 CHANNEL="$(cat "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/channel" 2>/dev/null | tr -cd 'a-z' || true)"
 [ "$CHANNEL" = beta ] || CHANNEL=stable
 STABLE_HOME_NAME="Silver Palace Launcher"
@@ -152,10 +152,11 @@ hdr_total() { awk '/^HTTP\// {c = $2; v = 0; r = 0} tolower($1) == "content-leng
   END {gsub("\r", "", v); gsub("\r", "", r); print (c + 0 == 206) ? r + 0 : (c ~ /^2/) ? v + 0 : 0}' "$1" 2>/dev/null || echo 0; }
 # 크기는 받는 요청의 응답 머리(-D)에서 읽어요. GitHub 파일 서버는 크기만 묻는 요청(HEAD)에 401로 답해서,
 # 따로 물으면 진행률이 0에서 안 움직였어요.
-download() {
-  local url="$1" out="$2" label="$3" hdr total=0 pid sz last=-1 pct rc=0
+download() { # <주소> <파일> <이름> [보낼 머리줄 파일 (베타 코드)]
+  local url="$1" out="$2" label="$3" auth="${4:-}" hdr total=0 pid sz last=-1 pct rc=0
   hdr="$(mktemp "${TMPDIR:-/tmp}/silver-dl.XXXXXX")"
-  curl -fsL --proto '=https' --proto-redir '=https' --retry 3 --connect-timeout 20 --speed-limit 1024 --speed-time 120 -A "Mozilla/5.0" -D "$hdr" -o "$out" "$url" & pid=$!
+  curl -fsL --proto '=https' --proto-redir '=https' --retry 3 --connect-timeout 20 --speed-limit 1024 --speed-time 120 -A "Mozilla/5.0" \
+    ${auth:+-H "@$auth"} -D "$hdr" -o "$out" "$url" & pid=$!
   while kill -0 "$pid" 2>/dev/null; do
     sleep 1
     [ "$total" -gt 0 ] || total="$(hdr_length "$hdr")"
@@ -446,7 +447,9 @@ cmd_install_runtime() { # [--from <tar.xz>]   Wine을 실버 와인 최신판으
   else
     runtime_sha_ready || { rm -rf "$tmp"; die "이 런처 판에는 Wine 런타임 체크섬이 아직 없어서 받을 수 없어요."; }
     say "Wine 런타임 받기 (약 %sMB)" "$RUNTIME_MB"
-    download "$RUNTIME_URL" "$tmp/rt.tar.xz" "Wine 런타임" || { rm -rf "$tmp"; die "런타임을 받지 못했어요."; }
+    local auth=""; [ "$RUNTIME_AUTH" = 1 ] && { auth="$(beta_auth_file)" || { rm -rf "$tmp"; die "베타 코드가 없어요. 설정 > 일반에서 넣어 주세요."; }; }
+    download "$RUNTIME_URL" "$tmp/rt.tar.xz" "Wine 런타임" "$auth" || { rm -f "$auth"; rm -rf "$tmp"; die "런타임을 받지 못했어요."; }
+    rm -f "$auth"
     [ "$(sha_of "$tmp/rt.tar.xz")" = "$RUNTIME_SHA256" ] || { rm -rf "$tmp"; die "런타임 체크섬이 맞지 않아요."; }
     cp "$tmp/rt.tar.xz" "$cached"
   fi
@@ -3751,7 +3754,6 @@ cmd_move_home() { # <옮길 곳(폴더)> | --internal
 # --wait-pid가 있으면 런처가 꺼질 때까지 기다렸다가 바꾸고 다시 열어요. 결과는 update-result로 읽어요.
 UPDATE_REPO="SELCORE/silver-palace-launcher"
 UPDATE_ASSET="SilverPalaceLauncher.zip"; [ "$CHANNEL" = beta ] && UPDATE_ASSET="BetaSilverPalaceLauncher.zip"
-UPDATE_TAG_PREFIX="v"; [ "$CHANNEL" = beta ] && UPDATE_TAG_PREFIX="beta-"
 APP_BUNDLE="$APP_HOME_NAME.app"   # 런처 앱 꾸러미 이름 (zip 맨 위, 되돌리기용 보관)
 LAUNCHER_ID="io.github.selcore.silverpalace-launcher"; [ "$CHANNEL" = beta ] && LAUNCHER_ID="$LAUNCHER_ID.beta"
 UPDATE_DIR="$HOME/Library/Caches/$LAUNCHER_ID/update"
@@ -3769,34 +3771,22 @@ version_newer() { # <a> <b>: a가 b보다 새 버전이면 참
 }
 plist_get() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist" 2>/dev/null || true; }
 latest_release() { # → "<버전> <sha256> <주소>"
-  local j tag i=0 n d="" u="" r="" k=0 best="" t
+  local j tag i=0 n d="" u=""
+  if [ "$CHANNEL" = beta ]; then beta_app_release; return; fi   # 베타 앱은 베타 서버의 목록만 봐요
   j="$(mktemp)"
-  if [ "$CHANNEL" = beta ]; then
-    # 베타: 최근 릴리스 목록에서 사전 출시이고 태그가 beta-로 시작하는 것 중 가장 높은 버전
-    curl -fsSL --retry 2 --connect-timeout 10 --max-time 30 -A "Mozilla/5.0" -H 'Accept: application/vnd.github+json' \
-      "https://api.github.com/repos/$UPDATE_REPO/releases?per_page=50" -o "$j" || { rm -f "$j"; return 1; }
-    while t="$(plutil -extract "$k.tag_name" raw -o - "$j" 2>/dev/null)"; do
-      if [[ "$t" == beta-* ]] && [ "$(plutil -extract "$k.prerelease" raw -o - "$j" 2>/dev/null)" = true ] &&
-         [ "$(plutil -extract "$k.draft" raw -o - "$j" 2>/dev/null)" != true ] &&
-         { [ -z "$best" ] || version_newer "${t#beta-}" "${best#beta-}"; }; then best="$t"; r="$k."; fi
-      k=$((k + 1))
-    done
-    [ -n "$best" ] || { rm -f "$j"; return 1; }
-  else
-    curl -fsSL --retry 2 --connect-timeout 10 --max-time 30 -A "Mozilla/5.0" -H 'Accept: application/vnd.github+json' \
-      "https://api.github.com/repos/$UPDATE_REPO/releases/latest" -o "$j" || { rm -f "$j"; return 1; }
-  fi
-  tag="$(plutil -extract "${r}tag_name" raw -o - "$j" 2>/dev/null)" || { rm -f "$j"; return 1; }
-  while n="$(plutil -extract "${r}assets.$i.name" raw -o - "$j" 2>/dev/null)"; do
+  curl -fsSL --retry 2 --connect-timeout 10 --max-time 30 -A "Mozilla/5.0" -H 'Accept: application/vnd.github+json' \
+    "https://api.github.com/repos/$UPDATE_REPO/releases/latest" -o "$j" || { rm -f "$j"; return 1; }
+  tag="$(plutil -extract tag_name raw -o - "$j" 2>/dev/null)" || { rm -f "$j"; return 1; }
+  while n="$(plutil -extract "assets.$i.name" raw -o - "$j" 2>/dev/null)"; do
     if [ "$n" = "$UPDATE_ASSET" ]; then
-      d="$(plutil -extract "${r}assets.$i.digest" raw -o - "$j" 2>/dev/null || true)"
-      u="$(plutil -extract "${r}assets.$i.browser_download_url" raw -o - "$j" 2>/dev/null || true)"; break
+      d="$(plutil -extract "assets.$i.digest" raw -o - "$j" 2>/dev/null || true)"
+      u="$(plutil -extract "assets.$i.browser_download_url" raw -o - "$j" 2>/dev/null || true)"; break
     fi
     i=$((i + 1))
   done
   rm -f "$j"
   [ -n "$u" ] && [[ "$d" == sha256:* ]] || return 1
-  echo "${tag#"$UPDATE_TAG_PREFIX"} ${d#sha256:} $u"
+  echo "${tag#v} ${d#sha256:} $u"
 }
 cmd_check_update() { # [--app <앱>]
   local app="" cur info ver sha url
@@ -3870,12 +3860,15 @@ cmd_self_update() { # --app <앱> [--wait-pid <pid>]
   info="$(latest_release)" || die "GitHub에서 새 런처를 찾지 못했어요. 잠시 뒤에 다시 해 보세요."
   read -r ver sha url <<< "$info"
   [[ "$ver" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]] && [[ "$sha" =~ ^[0-9a-f]{64}$ ]] &&
-    [ "$url" = "https://github.com/$UPDATE_REPO/releases/download/$UPDATE_TAG_PREFIX$ver/$UPDATE_ASSET" ] || die "GitHub 릴리스 정보가 예상과 달라요."
+    { [ "$url" = "https://github.com/$UPDATE_REPO/releases/download/v$ver/$UPDATE_ASSET" ] ||
+      { [ "$CHANNEL" = beta ] && [ "$url" = "$BETA_API/v1/file/BetaSilverPalaceLauncher-$ver.zip" ]; }; } || die "GitHub 릴리스 정보가 예상과 달라요."
   version_newer "$ver" "${cur:-0}" || { echo "이미 최신이에요 (v$cur)."; return 0; }
 
   say "v%s 받기 (지금 v%s)" "$ver" "$cur"
   rm -rf "$UPDATE_DIR"; mkdir -p "$UPDATE_DIR"; zip="$UPDATE_DIR/$UPDATE_ASSET"
-  download "$url" "$zip" "새 런처" || die "새 런처를 받지 못했어요."
+  local auth=""; [ "$CHANNEL" = beta ] && { auth="$(beta_auth_file)" || die "베타 코드가 없어요. 설정 > 일반에서 넣어 주세요."; }
+  download "$url" "$zip" "새 런처" "$auth" || { rm -f "$auth"; die "새 런처를 받지 못했어요."; }
+  rm -f "$auth"
   got="$(sha_of "$zip")"
   [ "$got" = "$sha" ] || die "받은 파일이 GitHub에 올라간 파일과 달라요 (sha256)."
 
@@ -3936,7 +3929,65 @@ runtime_select() {
     RUNTIME_TAG="$ARM64_TAG"; RUNTIME_NAME="$ARM64_NAME"; RUNTIME_SHA256="$ARM64_SHA256"; RUNTIME_MB="$ARM64_MB"
   fi
   RUNTIME_URL="https://github.com/SELCORE/silver-palace-launcher/releases/download/$RUNTIME_TAG/$RUNTIME_NAME.tar.xz"
+  RUNTIME_AUTH=0
+  beta_runtime_select
   return 0
+}
+
+# ---------- 베타 서버 (베타 앱만) ----------
+# 주소는 앱에 든 beta-url 파일(build-app.sh CHANNEL=beta BETA_URL=…), 베타 코드는 데이터 폴더의 .beta-code(600, 앱의 설정 > 일반에서 넣어요).
+# 코드는 명령줄에 싣지 않고(ps에 보여서) 머리줄 파일(600)로 curl에 넘겨요. 목록(v1/manifest)은 cache/beta-manifest.json에 받아 두고,
+# Wine을 고를 때는 그 받아 둔 목록만 봐요 (명령마다 네트워크를 타지 않게). 목록 꼴은 beta/README.md.
+BETA_API="$(tr -d ' \r\n' 2>/dev/null < "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/beta-url" || true)"
+BETA_API="${BETA_API%/}"
+BETA_CODE_FILE="$APP_HOME/.beta-code"
+BETA_MANIFEST="$CACHE_DIR/beta-manifest.json"
+beta_auth_file() { # 베타 코드가 든 curl 머리줄 파일을 만들어 찍어요 (쓴 쪽이 지워요)
+  local c f
+  [ "$CHANNEL" = beta ] && [ -n "$BETA_API" ] || return 1
+  c="$(tr -cd 'A-Za-z0-9_-' < "$BETA_CODE_FILE" 2>/dev/null || true)"; [ -n "$c" ] || return 1
+  f="$(mktemp "${TMPDIR:-/tmp}/silver-beta.XXXXXX")" && chmod 600 "$f" && printf 'Authorization: Bearer %s\n' "$c" > "$f" && echo "$f"
+}
+beta_fetch_manifest() { # 목록을 새로 받아요. 0 받음, 2 코드 없음/틀림, 1 네트워크
+  local a rc=0 code
+  a="$(beta_auth_file)" || return 2
+  mkdir -p "$CACHE_DIR"
+  code="$(curl -sS --proto '=https' --retry 2 --connect-timeout 10 --max-time 30 -A "Mozilla/5.0" -H "@$a" \
+    -o "$BETA_MANIFEST.new" -w '%{http_code}' "$BETA_API/v1/manifest" 2>/dev/null)" || rc=1
+  rm -f "$a"
+  if [ $rc = 0 ] && [ "$code" = 200 ] && plutil -extract app.version raw -o - "$BETA_MANIFEST.new" >/dev/null 2>&1; then
+    mv "$BETA_MANIFEST.new" "$BETA_MANIFEST"; return 0
+  fi
+  rm -f "$BETA_MANIFEST.new"
+  case "$code" in 401|403) rm -f "$BETA_MANIFEST"; return 2 ;; esac
+  return 1
+}
+beta_get() { plutil -extract "$1" raw -o - "$BETA_MANIFEST" 2>/dev/null || true; }
+beta_app_release() { # latest_release의 베타판: "<버전> <sha256> <주소>"
+  local v h
+  beta_fetch_manifest || return 1
+  v="$(beta_get app.version)"; h="$(beta_get app.sha256)"
+  [[ "$v" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]] && [[ "$h" =~ ^[0-9a-f]{64}$ ]] || return 1
+  echo "$v $h $BETA_API/v1/file/BetaSilverPalaceLauncher-$v.zip"
+}
+beta_runtime_select() { # 받아 둔 목록에 이 종류(standard, lite, arm64)의 베타 Wine이 있으면 그걸로 해요
+  [ "$CHANNEL" = beta ] && [ -f "$BETA_MANIFEST" ] || return 0
+  local k n h m
+  k="$(setting runtime_flavor)"; case "$k" in standard|lite|arm64) ;; *) return 0 ;; esac
+  [ "$k" != arm64 ] || arm64_ready || return 0
+  n="$(beta_get "wine.$k.name")"; h="$(beta_get "wine.$k.sha256")"; m="$(beta_get "wine.$k.mb")"
+  [[ "$n" =~ ^silver-wine-[A-Za-z0-9._-]+$ ]] && [[ "$h" =~ ^[0-9a-f]{64}$ ]] || return 0
+  RUNTIME_TAG="beta"; RUNTIME_NAME="$n"; RUNTIME_SHA256="$h"; [[ "$m" =~ ^[0-9]+$ ]] && RUNTIME_MB="$m"
+  RUNTIME_URL="$BETA_API/v1/file/$n.tar.xz"; RUNTIME_AUTH=1
+}
+cmd_beta_code() { # [check]  베타 코드가 맞는지 서버에 물어봐요: beta_code=ok|missing|bad|offline|none(베타 앱 아님)
+  [ "$CHANNEL" = beta ] && [ -n "$BETA_API" ] || { echo "beta_code=none"; return 0; }
+  local rc=0; beta_fetch_manifest || rc=$?
+  case $rc in
+    0) echo "beta_code=ok"; echo "beta_app=$(beta_get app.version)"; echo "beta_wine=$(beta_get wine.standard.name) $(beta_get wine.lite.name) $(beta_get wine.arm64.name)" ;;
+    2) if [ -s "$BETA_CODE_FILE" ]; then echo "beta_code=bad"; else echo "beta_code=missing"; fi ;;
+    *) echo "beta_code=offline" ;;
+  esac
 }
 
 # 베타 앱의 데이터 폴더가 아직 없으면 정식 앱의 데이터 폴더를 APFS로 복제해요 (같은 디스크에서는 자리를 거의 안 써요, 정식 앱 폴더는
@@ -3988,7 +4039,7 @@ main() {
     check-update) cmd_check_update "$@" ;; self-update) cmd_self_update "$@" ;; update-result) cmd_update_result ;;
     self-rollback) cmd_self_rollback "$@" ;; link-game) cmd_link_game "$@" ;; find-exes) need_prefix; EXES_WHY=find-exes find_exes ;;
     preset) cmd_preset "$@" ;; low-spec) cmd_low_spec "$@" ;; config-backup) cmd_config_backup "$@" ;; config-backups) cmd_config_backups ;; config-restore) cmd_config_restore "$@" ;;
-    shader-cache) cmd_shader_cache "$@" ;; account) cmd_account "$@" ;;
+    shader-cache) cmd_shader_cache "$@" ;; account) cmd_account "$@" ;; beta-code) cmd_beta_code "$@" ;;
     probe) cmd_probe "$@" ;; play) cmd_play "$@" ;; stop) cmd_stop ;; repair) cmd_repair ;; status) cmd_status ;; logs) cmd_logs ;;
     download-status) cmd_download_status ;; download-resume) cmd_download_resume ;; game-update) cmd_game_update "$@" ;; launcher-keeper) cmd_launcher_keeper ;;
     launcher-window) cmd_launcher_window "$@" ;; launcher-quit) cmd_launcher_quit "$@" ;;

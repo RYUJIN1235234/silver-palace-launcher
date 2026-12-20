@@ -757,3 +757,14 @@
 "지금 캐시를 모두 지워요. 백업은 그대로 둬요. 다음 몇 판은 캐시를 다시 만드느라 끊길 수 있어요." = "Supprime tout le cache actuel. Les sauvegardes restent. Les prochaines parties peuvent saccader pendant que le cache est recréé.";
 "정식 앱(Silver Palace Launcher)의 게임이나 공식 실행기를 먼저 꺼 주세요. 그 폴더를 베타용으로 복제해요." = "Quittez d'abord le jeu ou le lanceur officiel dans l'app normale (Silver Palace Launcher). Son dossier sera copié pour la bêta.";
 "정식 앱 데이터 폴더를 복제하지 못했어요 (APFS 디스크가 아니거나 자리가 모자라요)." = "Impossible de copier le dossier de données de l'app normale (disque non APFS ou espace insuffisant).";
+
+/* beta server code */
+"베타 코드" = "Code bêta";
+"저장하고 확인" = "Enregistrer et vérifier";
+"확인만" = "Vérifier seulement";
+"맞는 코드예요" = "Code accepté";
+"서버가 이 코드를 받지 않아요" = "Le serveur n'accepte pas ce code";
+"코드를 넣어 주세요" = "Saisis ton code";
+"베타 서버에 닿지 않아요" = "Serveur bêta injoignable";
+"베타 앱은 베타 서버에서만 업데이트와 Wine을 받아요. 받은 코드는 이 맥에만 저장돼요." = "L'app bêta reçoit les mises à jour et Wine uniquement depuis le serveur bêta. Ton code reste sur ce Mac.";
+"베타 코드가 없어요. 설정 > 일반에서 넣어 주세요." = "Pas encore de code bêta. Saisis-le dans Réglages > Général.";

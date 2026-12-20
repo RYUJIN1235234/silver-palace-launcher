@@ -1,0 +1,43 @@
+#!/bin/bash
+# put beta files on the beta server and update the list the beta app reads (manifest.json).
+#   beta/upload.sh app <BetaSilverPalaceLauncher.zip> <version>     the beta app's in-app update (zip from make-dmg.sh)
+#   beta/upload.sh wine <standard|lite|arm64> <silver-wine-....tar.xz>
+#   beta/upload.sh show                                              print the manifest
+# the beta app takes the newest version listed; a beta wine listed here replaces the normal one in the beta app
+# for that kind of wine. nothing goes to github.
+source "$(dirname "$0")/common.sh"
+M="$STATE/manifest.json"
+[ -f "$M" ] || echo '{"app": {}, "wine": {}}' > "$M"
+put_file() { # <local file> <name on the server>
+  local sz; sz="$(stat -f%z "$1")"
+  [ "$sz" -le $((300 * 1048576)) ] || die "$(basename "$1") is over 300 MiB, wrangler can't upload it in one go"
+  wr r2 object put "$BUCKET/files/$2" --file "$1" --remote
+}
+put_manifest() { wr r2 object put "$BUCKET/manifest.json" --file "$M" --content-type application/json --remote; }
+edit() { python3 -I - "$M" "$@" <<'PY'
+import json, sys
+path, part, key = sys.argv[1], sys.argv[2], sys.argv[3]
+fields = dict(a.split('=', 1) for a in sys.argv[4:])
+m = json.load(open(path))
+if part == 'app':
+    m['app'] = fields
+else:
+    m.setdefault('wine', {})[key] = fields
+json.dump(m, open(path, 'w'), indent=2)
+PY
+}
+case "${1:-}" in
+  app)
+    f="${2:-}"; v="${3:-}"; [ -f "$f" ] && [[ "$v" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]] || die "usage: upload.sh app <zip> <version>"
+    unzip -l "$f" | grep -q "Beta Silver Palace Launcher.app/Contents/Info.plist" || die "that zip has no Beta Silver Palace Launcher.app at the top"
+    put_file "$f" "BetaSilverPalaceLauncher-$v.zip"
+    edit app - version="$v" sha256="$(sha256 "$f")"; put_manifest ;;
+  wine)
+    k="${2:-}"; f="${3:-}"; case "$k" in standard|lite|arm64) ;; *) die "kind: standard, lite or arm64" ;; esac
+    [ -f "$f" ] || die "usage: upload.sh wine <kind> <tar.xz>"
+    n="$(basename "$f" .tar.xz)"; [[ "$n" =~ ^silver-wine-[A-Za-z0-9._-]+$ ]] || die "file name must be silver-wine-....tar.xz"
+    put_file "$f" "$n.tar.xz"
+    edit wine "$k" name="$n" sha256="$(sha256 "$f")" mb="$(( $(stat -f%z "$f") / 1000000 ))"; put_manifest ;;
+  show) cat "$M" ;;
+  *) sed -n '2,8p' "$0"; exit 1 ;;
+esac

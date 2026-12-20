@@ -1,7 +1,8 @@
 #!/bin/bash
 # Builds the launcher app: ./build-app.sh  ->  build/Silver Palace Launcher.app
 # CHANNEL=beta ./build-app.sh  ->  build/Beta Silver Palace Launcher.app: own bundle id (.beta), own data folder
-#   (a copy of the normal app's on first start), never updates itself. Both apps can sit side by side.
+#   (a copy of the normal app's on first start), updates only from the private beta server (beta/README.md).
+#   BETA_URL=https://... sets the server; default is the url beta/setup.sh saved in ~/.silver-beta/url.
 set -euo pipefail
 cd "$(dirname "$0")"
 VERSION="${VERSION:-0.2.0}"
@@ -16,7 +17,12 @@ rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 swiftc -O -parse-as-library -target arm64-apple-macos14.0 \
   -o "$APP/Contents/MacOS/SilverPalaceLauncher" app/*.swift
 cp silverctl.sh "$APP/Contents/Resources/silverctl.sh"; chmod +x "$APP/Contents/Resources/silverctl.sh"
-if [ "$CHANNEL" = beta ]; then echo beta > "$APP/Contents/Resources/channel"; fi
+if [ "$CHANNEL" = beta ]; then
+  echo beta > "$APP/Contents/Resources/channel"
+  BETA_URL="${BETA_URL:-$(cat "$HOME/.silver-beta/url" 2>/dev/null || true)}"
+  if [ -n "$BETA_URL" ]; then echo "${BETA_URL%/}" > "$APP/Contents/Resources/beta-url"
+  else echo "warning: no BETA_URL (run beta/setup.sh first), the beta app won't find updates" >&2; fi
+fi
 # spvram.dylib: loaded into Wine on Macs with 16 GB or less so D3DMetal tells the game a smaller graphics memory budget
 clang -O2 -Wall -fno-objc-arc -dynamiclib -arch x86_64 -arch arm64 -mmacosx-version-min=14.0 -lobjc \
   -o "$APP/Contents/Resources/spvram.dylib" app/spvram.m

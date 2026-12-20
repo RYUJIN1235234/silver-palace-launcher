@@ -2350,6 +2350,7 @@ struct SettingsPanel: View {
 
     var generalTab: some View {
         Form {
+            if AppChannel.isBeta { BetaCodeSection(r: r) }
             Section {
                 LanguageSettingRow()
                 Toggle("게임 언어도 같이 바꾸기", isOn: $gameLanguageFollows)
@@ -2880,6 +2881,55 @@ struct SettingsPanel: View {
         Text(verbatim: p.isEmpty ? String(localized: "없음") : (p as NSString).lastPathComponent)
             .font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
             .lineLimit(1).truncationMode(.middle).textSelection(.enabled).help(p)
+    }
+}
+
+/// 베타 앱만: 베타 서버(Cloudflare)에서 베타 런처와 베타 Wine을 받을 때 쓰는 개인 코드. 데이터 폴더의 .beta-code에 나만 읽게 저장하고
+/// silverctl beta-code로 서버에 맞는지 물어봐요. 코드는 화면과 기록에 다시 보이지 않아요.
+struct BetaCodeSection: View {
+    @ObservedObject var r: Runner
+    @State var code = ""
+    @State var state = ""   // ok, missing, bad, offline
+    var file: URL { AppChannel.home.appendingPathComponent(".beta-code") }
+
+    var body: some View {
+        Section {
+            SecureField("베타 코드", text: $code)
+            HStack {
+                Button("저장하고 확인") { save() }.disabled(code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || r.busy)
+                Button("확인만") { check() }.disabled(r.busy)
+                Spacer()
+                switch state {
+                case "ok": Text("맞는 코드예요").foregroundStyle(.green)
+                case "bad": Text("서버가 이 코드를 받지 않아요").foregroundStyle(.red)
+                case "missing": Text("코드를 넣어 주세요").foregroundStyle(.secondary)
+                case "offline": Text("베타 서버에 닿지 않아요").foregroundStyle(.orange)
+                default: EmptyView()
+                }
+            }
+        } header: {
+            Text("베타 코드")
+        } footer: {
+            FoldNote(lines: ["베타 앱은 베타 서버에서만 업데이트와 Wine을 받아요. 받은 코드는 이 맥에만 저장돼요."])
+        }
+        .onAppear { check() }
+    }
+
+    func save() {
+        let c = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fm = FileManager.default
+        try? fm.createDirectory(at: AppChannel.home, withIntermediateDirectories: true)
+        fm.createFile(atPath: file.path, contents: Data((c + "\n").utf8), attributes: [.posixPermissions: 0o600])
+        try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        code = ""
+        check()
+    }
+
+    func check() {
+        r.run(["beta-code"], quiet: true) { out, _ in
+            let v = Runner.parse(out)["beta_code"] ?? ""
+            DispatchQueue.main.async { state = v }
+        }
     }
 }
 
