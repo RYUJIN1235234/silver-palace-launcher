@@ -3945,7 +3945,7 @@ BETA_MANIFEST="$CACHE_DIR/beta-manifest.json"
 beta_auth_file() { # 베타 코드가 든 curl 머리줄 파일을 만들어 찍어요 (쓴 쪽이 지워요)
   local c f
   [ "$CHANNEL" = beta ] && [ -n "$BETA_API" ] || return 1
-  c="$(tr -cd 'A-Za-z0-9_-' < "$BETA_CODE_FILE" 2>/dev/null || true)"; [ -n "$c" ] || return 1
+  c="$(tr -cd 'A-Za-z0-9_-' 2>/dev/null < "$BETA_CODE_FILE" || true)"; [ -n "$c" ] || return 1
   f="$(mktemp "${TMPDIR:-/tmp}/silver-beta.XXXXXX")" && chmod 600 "$f" && printf 'Authorization: Bearer %s\n' "$c" > "$f" && echo "$f"
 }
 beta_fetch_manifest() { # 목록을 새로 받아요. 0 받음, 2 코드 없음/틀림, 1 네트워크
