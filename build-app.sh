@@ -11,6 +11,9 @@ cp silverctl.sh "$APP/Contents/Resources/silverctl.sh"; chmod +x "$APP/Contents/
 # spvram.dylib: loaded into Wine on Macs with 16 GB or less so D3DMetal tells the game a smaller graphics memory budget
 clang -O2 -Wall -fno-objc-arc -dynamiclib -arch x86_64 -arch arm64 -mmacosx-version-min=14.0 -lobjc \
   -o "$APP/Contents/Resources/spvram.dylib" app/spvram.m
+# spgpu.dylib: setting launcher_gpu, shows an RTX 5070 to the official launcher and installer only, never to the game
+clang -O2 -Wall -dynamiclib -arch x86_64 -arch arm64 -mmacosx-version-min=14.0 \
+  -o "$APP/Contents/Resources/spgpu.dylib" app/spgpu.c
 # Translations: app/Localization/<code>.lproj (Localizable.strings for the UI; the app name stays English)
 for d in app/Localization/*.lproj; do [ -d "$d" ] && ditto "$d" "$APP/Contents/Resources/$(basename "$d")"; done
 # spwin.exe: Win32 helper run inside Wine that hides the official launcher window (needs mingw-w64: brew install mingw-w64)
