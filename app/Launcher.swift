@@ -85,6 +85,7 @@ final class Runner: ObservableObject {
     private var statusLoaded = false
     private var autoPlayChecked = false
     private var runtimeUpdateTried = false
+    private var runtimeUpdateRetried = false   // 자동 시도가 막 켜진 공식 실행기에 막히면 한 번만 조용히 다시 해요
 
     /// 앱이 켜질 때 한 번: 상태를 읽고, 3초마다 받기 상태, 6초마다 전체 상태를 봐요 (창을 닫아도 메뉴 막대를 위해 계속).
     func start() {
@@ -481,7 +482,7 @@ final class Runner: ObservableObject {
         // right after. Tried once per app launch; Settings > Wine can retry.
         if runtimeUpdate && !runtimeUpdateTried && !busy && !wineBusy && !downloading {
             runtimeUpdateTried = true
-            updateRuntime()
+            updateRuntime(auto: true)
         }
         tryWarm()
     }
@@ -569,15 +570,22 @@ final class Runner: ObservableObject {
         }
     }
     /// Installs this version's Silver Wine in place of the current Wine (download, checksum, swap).
-    func updateRuntime(then: ((Bool) -> Void)? = nil) {
+    func updateRuntime(auto: Bool = false, then: ((Bool) -> Void)? = nil) {
         let expected = runtimeLatest
         run(["install-runtime"]) { out, ok in
+            // 실행기가 막 켜지던 참이라 못 바꿨으면(12/20 베타 앱): 자동 시도는 알리지 않고 다음 새로고침 때 한 번 더 해요
+            if !ok, auto, !self.runtimeUpdateRetried, self.lastErrorKey == "게임과 공식 실행기를 끈 뒤에 Wine을 바꿔 주세요." {
+                self.runtimeUpdateRetried = true; self.runtimeUpdateTried = false; self.lastError = nil; self.lastErrorKey = nil
+                then?(false); return
+            }
             // 종류를 막 바꿨으면 상태의 이름이 아직 예전 것이라, 실제로 깔린 이름("Wine: <이름> (<버전>)")을 읽어요
             let line = out.split(separator: "\n").last { $0.hasPrefix("Wine: ") }
             let latest = line.flatMap { $0.dropFirst("Wine: ".count).split(separator: " ").first.map(String.init) } ?? expected
             self.warmTried = .distantPast   // 바꾸려고 꺼 둔 공식 실행기를 바로 다시 미리 켜요
+            // 실패하면 silverctl이 말한 진짜 이유를 같이 보여 줘요 (받기 말고도 실행기가 켜져 있거나 체크섬이 틀려도 실패해요)
+            let why = self.lastError.map { String(localized: "Wine을 바꾸지 못했어요: \($0)") + " " + String(localized: "설정 > 고급에서 다시 해 볼 수 있어요.") }
             self.showNotice(ok ? String(localized: "Wine을 새 실버 와인으로 바꿨어요: \(latest)")
-                               : String(localized: "새 Wine을 받지 못했어요. 설정 > 고급에서 다시 해 볼 수 있어요."))
+                               : why ?? String(localized: "새 Wine을 받지 못했어요. 설정 > 고급에서 다시 해 볼 수 있어요."))
             then?(ok)
         }
     }
@@ -1495,6 +1503,9 @@ struct ContentView: View {
     /// 배경으로 공식 사이트 영상을 틀지 (기본은 공식 실행기 그림)
     @AppStorage("backgroundVideo") var motionBackground = false
     @Environment(\.openWindow) private var openWindow
+    @State var askBetaCode = false
+    @State var betaCodeState = ""
+    @State var startChecked = false   // 켤 때 한 번: 베타 코드, 앱 위치
 
     static let width: CGFloat = 960
     /// 창 전체(제목 막대 28pt + 내용)가 그림(960x540)보다 artTop만큼만 길게 맞춘 높이예요. 그림이 창 위아래 끝까지 닿아요.
@@ -1571,6 +1582,20 @@ struct ContentView: View {
             guard let t else { return }
             r.settingsTabRequest = nil
             openSettings(tab: t)
+        }
+        .sheet(isPresented: $askBetaCode) { BetaCodeSheet(r: r, isPresented: $askBetaCode, state: betaCodeState) }
+        // 데이터 폴더가 준비된 뒤(첫 상태 읽기가 끝난 뒤)에만 물어봐요: 베타 앱은 그때 정식 앱 폴더 복제를 마쳐요
+        .onChange(of: r.loaded) { _, loaded in
+            guard loaded, !startChecked else { return }
+            startChecked = true
+            if AppChannel.isBeta {
+                BetaCode.check(r) { v in
+                    if v == "missing" || v == "bad" { betaCodeState = v; askBetaCode = true }
+                    else if AppChannel.translocated { r.showNotice(String(localized: "이 앱이 응용 프로그램 폴더 밖에서 열려 있어요. 앱을 끄고 응용 프로그램 폴더로 옮긴 뒤 다시 열어 주세요. 이대로면 런처 업데이트가 안 돼요.")) }
+                }
+            } else if AppChannel.translocated {
+                r.showNotice(String(localized: "이 앱이 응용 프로그램 폴더 밖에서 열려 있어요. 앱을 끄고 응용 프로그램 폴더로 옮긴 뒤 다시 열어 주세요. 이대로면 런처 업데이트가 안 돼요."))
+            }
         }
         .sheet(isPresented: $showLog) { LogSheet(r: r) }
         .sheet(isPresented: $r.showUpdate) { UpdateSheet(r: r, art: official.background) }
@@ -2901,11 +2926,38 @@ struct SettingsPanel: View {
 
 /// 베타 앱만: 베타 서버(Cloudflare)에서 베타 런처와 베타 Wine을 받을 때 쓰는 개인 코드. 데이터 폴더의 .beta-code에 나만 읽게 저장하고
 /// silverctl beta-code로 서버에 맞는지 물어봐요. 코드는 화면과 기록에 다시 보이지 않아요.
+/// 베타 코드 저장과 확인 (설정 > 일반 칸과 처음 켤 때 뜨는 창이 같이 써요). 코드는 데이터 폴더의 .beta-code(600)에만 둬요.
+@MainActor enum BetaCode {
+    static var file: URL { AppChannel.home.appendingPathComponent(".beta-code") }
+    static func save(_ code: String) {
+        let c = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fm = FileManager.default
+        try? fm.createDirectory(at: AppChannel.home, withIntermediateDirectories: true)
+        fm.createFile(atPath: file.path, contents: Data((c + "\n").utf8), attributes: [.posixPermissions: 0o600])
+        try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+    }
+    /// ok, missing, bad, offline, none(베타 앱 아님)
+    static func check(_ r: Runner, then: @escaping (String) -> Void) {
+        r.run(["beta-code"], quiet: true) { out, _ in
+            let v = Runner.parse(out)["beta_code"] ?? ""
+            DispatchQueue.main.async { then(v) }
+        }
+    }
+    @ViewBuilder static func stateText(_ state: String) -> some View {
+        switch state {
+        case "ok": Text("맞는 코드예요").foregroundStyle(.green)
+        case "bad": Text("서버가 이 코드를 받지 않아요").foregroundStyle(.red)
+        case "missing": Text("코드를 넣어 주세요").foregroundStyle(.secondary)
+        case "offline": Text("베타 서버에 닿지 않아요").foregroundStyle(.orange)
+        default: EmptyView()
+        }
+    }
+}
+
 struct BetaCodeSection: View {
     @ObservedObject var r: Runner
     @State var code = ""
     @State var state = ""   // ok, missing, bad, offline
-    var file: URL { AppChannel.home.appendingPathComponent(".beta-code") }
 
     var body: some View {
         Section {
@@ -2914,13 +2966,7 @@ struct BetaCodeSection: View {
                 Button("저장하고 확인") { save() }.disabled(code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || r.busy)
                 Button("확인만") { check() }.disabled(r.busy)
                 Spacer()
-                switch state {
-                case "ok": Text("맞는 코드예요").foregroundStyle(.green)
-                case "bad": Text("서버가 이 코드를 받지 않아요").foregroundStyle(.red)
-                case "missing": Text("코드를 넣어 주세요").foregroundStyle(.secondary)
-                case "offline": Text("베타 서버에 닿지 않아요").foregroundStyle(.orange)
-                default: EmptyView()
-                }
+                BetaCode.stateText(state)
             }
         } header: {
             Text("베타 코드")
@@ -2930,20 +2976,49 @@ struct BetaCodeSection: View {
         .onAppear { check() }
     }
 
-    func save() {
-        let c = code.trimmingCharacters(in: .whitespacesAndNewlines)
-        let fm = FileManager.default
-        try? fm.createDirectory(at: AppChannel.home, withIntermediateDirectories: true)
-        fm.createFile(atPath: file.path, contents: Data((c + "\n").utf8), attributes: [.posixPermissions: 0o600])
-        try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-        code = ""
-        check()
+    func save() { BetaCode.save(code); code = ""; check() }
+    func check() { BetaCode.check(r) { state = $0 } }
+}
+
+/// 베타 앱을 켰는데 코드가 없거나 틀리면 창 가운데에 뜨는 입력 창 (오프라인이면 띄우지 않아요). ‘나중에’를 누르면 이번에는 닫혀요.
+struct BetaCodeSheet: View {
+    @ObservedObject var r: Runner
+    @Binding var isPresented: Bool
+    @State var code = ""
+    @State var state: String
+    @State var checking = false
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "key.fill").font(.system(size: 30)).foregroundStyle(.secondary)
+            Text("베타 코드를 넣어 주세요").font(.title3.weight(.semibold))
+            Text("디스코드에서 /betacode로 받은 코드예요. 코드가 있어야 베타 업데이트와 베타 Wine을 받아요.")
+                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            SecureField("베타 코드", text: $code).textFieldStyle(.roundedBorder).frame(width: 300).onSubmit { save() }
+            HStack(spacing: 6) {
+                if checking { ProgressView().controlSize(.small) }
+                BetaCode.stateText(state == "missing" ? "" : state)
+            }.frame(height: 18)
+            if AppChannel.translocated {
+                Text("이 앱이 응용 프로그램 폴더 밖에서 열려 있어요. 앱을 끄고 응용 프로그램 폴더로 옮긴 뒤 다시 열어 주세요. 이대로면 런처 업데이트가 안 돼요.")
+                    .font(.caption).foregroundStyle(.orange).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Button("나중에") { isPresented = false }.keyboardShortcut(.cancelAction)
+                Button("확인") { save() }.keyboardShortcut(.defaultAction)
+                    .disabled(code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || checking)
+            }
+        }
+        .padding(28)
+        .frame(width: 420)
     }
 
-    func check() {
-        r.run(["beta-code"], quiet: true) { out, _ in
-            let v = Runner.parse(out)["beta_code"] ?? ""
-            DispatchQueue.main.async { state = v }
+    func save() {
+        guard !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !checking else { return }
+        BetaCode.save(code); code = ""; checking = true
+        BetaCode.check(r) { v in
+            checking = false; state = v
+            if v == "ok" { isPresented = false; r.checkUpdate(force: true) }
         }
     }
 }
@@ -2954,6 +3029,8 @@ enum AppChannel {
     static let stableID = "io.github.selcore.silverpalace-launcher"
     static let isBeta = Bundle.main.bundleIdentifier?.hasSuffix(".beta") ?? false
     static let name = isBeta ? "Beta Silver Palace Launcher" : "Silver Palace Launcher"
+    /// 내려받은 앱을 응용 프로그램 폴더로 옮기지 않고 열면 macOS가 읽기 전용 임시 경로(AppTranslocation)에서 켜요. 그러면 런처 업데이트가 앱을 못 바꿔요.
+    static let translocated = Bundle.main.bundlePath.contains("/AppTranslocation/")
     static var home: URL {
         ProcessInfo.processInfo.environment["SILVER_HOME"].map { URL(fileURLWithPath: $0) }
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/\(name)")

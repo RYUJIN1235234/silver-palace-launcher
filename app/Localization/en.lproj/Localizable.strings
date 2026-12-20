@@ -769,3 +769,8 @@
 "베타 앱은 베타 서버에서만 업데이트와 Wine을 받아요. 받은 코드는 이 맥에만 저장돼요." = "The beta app gets updates and Wine only from the beta server. Your code is stored on this Mac only.";
 "베타 코드가 없어요. 설정 > 일반에서 넣어 주세요." = "No beta code yet. Enter it in Settings > General.";
 "베타 데이터 폴더를 준비하는 중이에요. 잠시 뒤에 다시 해 보세요." = "Getting the beta data folder ready. Try again in a moment.";
+"Wine을 바꾸지 못했어요: %@" = "Couldn't replace Wine: %@";
+"설정 > 고급에서 다시 해 볼 수 있어요." = "You can try again in Settings > Advanced.";
+"베타 코드를 넣어 주세요" = "Enter your beta code";
+"디스코드에서 /betacode로 받은 코드예요. 코드가 있어야 베타 업데이트와 베타 Wine을 받아요." = "It's the code you got with /betacode on Discord. You need it to get beta updates and beta Wine.";
+"이 앱이 응용 프로그램 폴더 밖에서 열려 있어요. 앱을 끄고 응용 프로그램 폴더로 옮긴 뒤 다시 열어 주세요. 이대로면 런처 업데이트가 안 돼요." = "This app is running from outside the Applications folder. Quit it, move it to Applications, then open it again. Otherwise launcher updates won't work.";
