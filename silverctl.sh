@@ -4039,7 +4039,8 @@ profile_payload() {
 profile_decode() { # <코드>  확인한 키=값 줄을 찍어요 (틀리면 die)
   local c="${1:-}" body sum txt
   c="$(printf '%s' "$c" | tr -d ' \t\r\n')"
-  [[ "$c" =~ ^SPP1-([A-Za-z0-9_-]{8,3000})-([0-9a-f]{8})$ ]] || die "설정 코드가 아니에요. SPP1-로 시작하는 코드를 통째로 붙여 넣어 주세요."
+  # 맥 기본 bash 3.2는 정규식 반복 횟수가 255까지라 길이는 따로 재요
+  [ "${#c}" -le 3020 ] && [[ "$c" =~ ^SPP1-([A-Za-z0-9_-]{8}[A-Za-z0-9_-]*)-([0-9a-f]{8})$ ]] || die "설정 코드가 아니에요. SPP1-로 시작하는 코드를 통째로 붙여 넣어 주세요."
   body="${BASH_REMATCH[1]}"; sum="${BASH_REMATCH[2]}"
   [ "$(profile_sum "$body")" = "$sum" ] || die "코드가 잘렸거나 바뀌었어요. 다시 복사해 주세요."
   txt="$(printf '%s' "$body" | b64url_d)" || die "코드를 읽지 못했어요."
