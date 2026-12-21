@@ -10,13 +10,13 @@ struct SetupModePicker: View {
     @State private var custom = false
     @State private var pickCustom = false
     @State private var showAdvanced = false   // 커스텀 설정의 고급 칸은 접힌 채로 시작해요
-    @AppStorage("autoUpdateInstall") private var autoUpdateInstall = true   // Runner.autoInstallKey
+    @AppStorage("autoUpdateInstall") private var autoUpdateInstall = false   // Runner.autoInstallKey
     @AppStorage("menuBarIcon") private var menuBarIcon = true
     // 아래 값과 기본값은 설정 창(SettingsPanel)과 같아요
     @AppStorage("afterGame") private var afterGame = "restore"
     @AppStorage("autoPlay") private var autoPlay = false
     @AppStorage("hotkeys") private var hotkeys = true
-    @AppStorage("autoUpdateCheck") private var autoUpdateCheck = true
+    @AppStorage("autoUpdateCheck") private var autoUpdateCheck = false
     @AppStorage("autoPlayRetry") private var autoPlayRetry = true   // Runner.playRetryKey
     @AppStorage("autoPatchCheck") private var autoPatchCheck = true   // Runner.patchCheckKey
 
@@ -157,8 +157,9 @@ struct SetupModePicker: View {
                     Toggle("게임 패치 자동 확인", isOn: $autoPatchCheck)
                     Toggle("게임시작이 안 되면 다시 시도", isOn: $autoPlayRetry)
                         .onChange(of: autoPlayRetry) { _, on in if !on { r.cancelPlayRetry() } }
-                    // 설정 > 일반과 같이 두 값을 스위치 하나로 (켜면 둘 다 켜고, 끄면 둘 다 꺼요)
-                    Toggle("런처 자동 업데이트", isOn: Binding(get: { autoUpdateCheck }, set: { autoUpdateCheck = $0; autoUpdateInstall = $0 }))
+                    // 공급망 보안 정책: 자동 업데이트는 비활성화 상태로 고정해요
+                    Toggle("런처 자동 업데이트", isOn: Binding(get: { false }, set: { _ in autoUpdateCheck = false; autoUpdateInstall = false }))
+                        .disabled(true)
                     Toggle("메뉴 막대에 아이콘 보이기", isOn: $menuBarIcon)
                     Toggle("단축키 쓰기", isOn: $hotkeys)
                         .onChange(of: hotkeys) { _, _ in HotKeys.shared.apply() }

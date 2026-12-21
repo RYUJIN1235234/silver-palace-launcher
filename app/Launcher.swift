@@ -84,7 +84,6 @@ final class Runner: ObservableObject {
     private var tick = 0
     private var statusLoaded = false
     private var autoPlayChecked = false
-    private var runtimeUpdateTried = false
 
     /// 앱이 켜질 때 한 번: 상태를 읽고, 3초마다 받기 상태, 6초마다 전체 상태를 봐요 (창을 닫아도 메뉴 막대를 위해 계속).
     func start() {
@@ -97,9 +96,9 @@ final class Runner: ObservableObject {
         HotKeys.shared.apply()
     }
 
-    /// 켤 때마다 GitHub 릴리스에 새 런처가 있는지 봐요 (설정에서 끌 수 있어요). force면 결과를 알려 줘요.
+    /// GitHub 릴리스에 새 런처가 있는지 수동으로만 확인해요 (자동 확인/설치는 공급망 보안상 비활성화).
     func checkUpdate(force: Bool = false) {
-        if !force && !(UserDefaults.standard.object(forKey: "autoUpdateCheck") as? Bool ?? true) { return }
+        guard force else { return }
         lastUpdateCheck = Date()
         run(["check-update", "--app", appPath], quiet: true) { out, _ in
             let u = Runner.parse(out)["update"] ?? "unknown"
@@ -109,7 +108,6 @@ final class Runner: ObservableObject {
                 // 되돌린 버전과 이번에 ‘나중에’를 누른 버전은 저절로 다시 권하지 않아요 (설정에서 직접 확인하면 보여요)
                 if !force, let x = v, x == UserDefaults.standard.string(forKey: "skippedUpdate") || x == self.dismissedUpdate { v = nil }
                 self.newVersion = v
-                if !force { self.tryAutoUpdate() }
             }
             if force {
                 if u == "none" { self.showNotice(String(localized: "최신 버전이에요 (v\(self.appVersion)).")) }
@@ -117,24 +115,16 @@ final class Runner: ObservableObject {
             }
         }
     }
-    // MARK: 런처 자동 업데이트
+    // MARK: 런처 자동 업데이트 (공급망 보안상 비활성화)
     static let autoInstallKey = "autoUpdateInstall"
     static let updateCheckInterval: TimeInterval = 3 * 3600
     private var lastUpdateCheck = Date.distantPast
     private var dismissedUpdate: String?   // 배너에서 ‘나중에’를 누른 버전 (이번 실행 동안 다시 띄우지 않아요)
     func dismissUpdate() { dismissedUpdate = newVersion; newVersion = nil }
     private var windowOpenedAt = Date.distantPast
-    /// Installs a new launcher by itself, only right after the window opens (at app start, or when the user opens it
-    /// from the menu bar), so it never restarts under the user's hands, and only while nothing runs: no game, no Game
-    /// Start, no download, no launcher window, no command. Otherwise the banner keeps a one-click Update button.
+    /// 공급망 보안 정책: 자동 자가 업데이트는 실행하지 않아요.
     private func tryAutoUpdate() {
-        let d = UserDefaults.standard
-        // 알아서 설치하려던 버전은 한 번만 해요 (실패하면 다음부터는 배너의 업데이트 단추로)
-        guard let v = newVersion, v != d.string(forKey: "autoUpdateTried"), v != d.string(forKey: "skippedUpdate"), windowOpen, windowOpenedAt.timeIntervalSinceNow > -60,
-              d.object(forKey: "autoUpdateCheck") as? Bool ?? true, d.object(forKey: Self.autoInstallKey) as? Bool ?? true,
-              !busy, !gameRunning, !downloading, !launcherShown, playRetry == nil else { return }
-        d.set(v, forKey: "autoUpdateTried")
-        startUpdate()
+        return
     }
     /// Every 3 hours (poll): look for a new launcher again, so a fix released while the app stays open shows up.
     private func tryUpdateCheck() {
@@ -142,13 +132,9 @@ final class Runner: ObservableObject {
         checkUpdate()
     }
 
-    /// 새 런처를 받아 검사하고, 이 런처가 꺼지면 바꿔서 다시 열어요.
+    /// 공급망 보안 정책: 자가 업데이트는 비활성화되어 있어요.
     func startUpdate() {
-        let pid = String(ProcessInfo.processInfo.processIdentifier)
-        UserDefaults.standard.removeObject(forKey: "skippedUpdate")
-        run(["self-update", "--app", appPath, "--wait-pid", pid]) { out, _ in
-            if out.contains("update-ready=") { NSApp.terminate(nil) }
-        }
+        showNotice(String(localized: "자가 업데이트는 비활성화되어 있어요. 새 버전은 소스를 확인한 뒤 로컬에서 직접 빌드해 주세요."))
     }
     /// 지난 업데이트나 되돌리기 결과 (새로 켜진 런처가 읽어요)
     func readUpdateResult(then: (() -> Void)? = nil) {
@@ -461,13 +447,8 @@ final class Runner: ObservableObject {
             autoPlayChecked = true
             if UserDefaults.standard.bool(forKey: "autoPlay") && canPlay { play() }
         }
-        // A new Silver Wine replaces the old one in place, but only while nothing needs Wine: no task, game, game
-        // start, download or official launcher window. An idle hidden launcher is closed for it and pre-started again
-        // right after. Tried once per app launch; Settings > Wine can retry.
-        if runtimeUpdate && !runtimeUpdateTried && !busy && !wineBusy && !downloading {
-            runtimeUpdateTried = true
-            updateRuntime()
-        }
+        // Supply-chain policy: a new Silver Wine is never downloaded or swapped in on its own.
+        // Settings > Wine shows it (runtimeUpdate) with a manual button.
         tryWarm()
     }
 
@@ -486,11 +467,11 @@ final class Runner: ObservableObject {
         // Only with the game fully there ("done"): a half-finished download left behind would keep the launcher busy
         // and Game Start greyed out.
         guard windowOpen, !warmBlocked, playRetry == nil, canPlay, !launcherRunning, dlState == "done", settings["launcher_warm"] != "0",
-              !(runtimeUpdate && !runtimeUpdateTried), warmTried.timeIntervalSinceNow < -60 else { return }
+              warmTried.timeIntervalSinceNow < -60 else { return }
         warmTried = Date()
         run(["launcher-warm", String(ProcessInfo.processInfo.processIdentifier)], quiet: true) { _, _ in self.poll() }
     }
-    func windowOpened() { windowOpen = true; windowOpenedAt = Date(); warmBlocked = false; tryWarm(); tryAutoUpdate() }
+    func windowOpened() { windowOpen = true; windowOpenedAt = Date(); warmBlocked = false; tryWarm() }
     private var windowClosedAt: Date?   // 창을 닫은 때 (메뉴 막대에만 있는 동안의 패치 확인에 써요)
 
     // MARK: 게임 패치 자동 확인
@@ -2343,14 +2324,14 @@ struct SettingsPanel: View {
     @AppStorage("autoPlay") var autoPlay = false
     @AppStorage("menuBarIcon") var menuBarIcon = true
     @AppStorage("hotkeys") var hotkeys = true
-    @AppStorage("autoUpdateCheck") var autoUpdateCheck = true
-    @AppStorage("autoUpdateInstall") var autoUpdateInstall = true   // Runner.autoInstallKey
+    @AppStorage("autoUpdateCheck") var autoUpdateCheck = false
+    @AppStorage("autoUpdateInstall") var autoUpdateInstall = false   // Runner.autoInstallKey
     @AppStorage("autoPlayRetry") var autoPlayRetry = true   // Runner.playRetryKey
     @AppStorage("autoPatchCheck") var autoPatchCheck = true   // Runner.patchCheckKey
     @AppStorage("gameLanguageFollows") var gameLanguageFollows = true   // AppLanguage.followGameKey
-    /// '새 버전 자동 확인'과 '알아서 설치'를 스위치 하나로: 켜면 둘 다 켜고, 끄면 둘 다 꺼요 (확인만 켠 예전 값은 켜진 것으로 보여요)
+    /// 공급망 보안 정책: 자동 업데이트는 비활성화 상태로 고정해요
     var autoUpdate: Binding<Bool> {
-        Binding(get: { autoUpdateCheck }, set: { autoUpdateCheck = $0; autoUpdateInstall = $0 })
+        Binding(get: { false }, set: { _ in autoUpdateCheck = false; autoUpdateInstall = false })
     }
 
     var generalTab: some View {
@@ -2388,6 +2369,7 @@ struct SettingsPanel: View {
             Section {
                 LabeledContent("지금 버전") { Text(verbatim: "v\(r.appVersion)").foregroundStyle(.secondary) }
                 Toggle("런처 자동 업데이트", isOn: autoUpdate)
+                    .disabled(true)
                 HStack {
                     Button("지금 확인") { r.checkUpdate(force: true) }.disabled(r.busy)
                     if let v = r.newVersion {

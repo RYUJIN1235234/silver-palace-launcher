@@ -3801,41 +3801,7 @@ update_args() { # self-update/self-rollback의 --app, --wait-pid를 읽고 확�
   return 0
 }
 cmd_self_update() { # --app <앱> [--wait-pid <pid>]
-  local cur info ver sha url got new zip
-  update_args "$@"
-  cur="$(plist_get "$UA_APP" CFBundleShortVersionString)"
-
-  say "새 런처 찾기"
-  info="$(latest_release)" || die "GitHub에서 새 런처를 찾지 못했어요. 잠시 뒤에 다시 해 보세요."
-  read -r ver sha url <<< "$info"
-  [[ "$ver" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]] && [[ "$sha" =~ ^[0-9a-f]{64}$ ]] &&
-    [ "$url" = "https://github.com/$UPDATE_REPO/releases/download/v$ver/$UPDATE_ASSET" ] || die "GitHub 릴리스 정보가 예상과 달라요."
-  version_newer "$ver" "${cur:-0}" || { echo "이미 최신이에요 (v$cur)."; return 0; }
-
-  say "v%s 받기 (지금 v%s)" "$ver" "$cur"
-  rm -rf "$UPDATE_DIR"; mkdir -p "$UPDATE_DIR"; zip="$UPDATE_DIR/$UPDATE_ASSET"
-  download "$url" "$zip" "새 런처" || die "새 런처를 받지 못했어요."
-  got="$(sha_of "$zip")"
-  [ "$got" = "$sha" ] || die "받은 파일이 GitHub에 올라간 파일과 달라요 (sha256)."
-
-  say "새 런처 검사"
-  ditto -x -k "$zip" "$UPDATE_DIR/new" || die "zip을 풀지 못했어요."
-  rm -f "$zip"
-  new="$UPDATE_DIR/new/Silver Palace Launcher.app"
-  [ -f "$new/Contents/Info.plist" ] || die "zip 안에 런처 앱이 없어요."
-  [ "$(plist_get "$new" CFBundleIdentifier)" = "$LAUNCHER_ID" ] && [ "$(plist_get "$new" CFBundleShortVersionString)" = "$ver" ] ||
-    die "zip 안의 앱이 v%s 런처가 아니에요." "$ver"
-  codesign --verify --deep --strict "$new" 2>/dev/null || die "새 런처의 코드 서명이 깨져 있어요."
-  xattr -dr com.apple.quarantine "$new" 2>/dev/null || true
-
-  write_update_finisher "$UPDATE_DIR"
-  if [ -n "$UA_PID" ]; then
-    nohup /bin/bash "$UPDATE_DIR/finish.sh" "$UPDATE_DIR" "$UA_APP" "$ver" "$UA_PID" 1 update "$PREV_DIR" >/dev/null 2>&1 &
-    echo "런처를 껐다가 v$ver 으로 다시 열어요."
-    echo "update-ready=$ver"
-  else
-    /bin/bash "$UPDATE_DIR/finish.sh" "$UPDATE_DIR" "$UA_APP" "$ver" "" 0 update "$PREV_DIR"
-  fi
+  die "자가 업데이트는 공급망 보안 정책으로 비활성화되어 있어요. 소스를 확인한 뒤 로컬에서 직접 빌드해 주세요."
 }
 # 업데이트하기 전 런처는 $PREV_DIR에 하나만 남겨 둬요. 새 버전에 문제가 있으면 그걸로 되돌려요.
 prev_version() {
